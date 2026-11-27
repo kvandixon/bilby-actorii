@@ -1,0 +1,40 @@
+FROM python:3.11-slim
+
+LABEL org.opencontainers.image.source="https://github.com/kvandixon/bilby-actorii" \
+      org.opencontainers.image.title="Bilby (ActorII) AgentBeats Purple Agent" \
+      org.opencontainers.image.description="Metacircular ActorII cognitive agent (compiled Actor 4.1 VM + self-correcting AgentHarness) packaged as an A2A-conformant AgentBeats purple agent." \
+      org.opencontainers.image.version="4.4.0" \
+      org.opencontainers.image.licenses="MIT"
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/src:/app \
+    ACTORII_IN_DOCKER=1 \
+    ACTORII_HOST_LOCKDOWN=0 \
+    ACTORII_BENCH_STRICT=1 \
+    ACTORII_DISABLE_DEMO_TWINS=1
+
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl && rm -rf /var/lib/apt/lists/* && \
+    pip install --no-cache-dir \
+        "a2a-sdk[http-server]>=0.3.20,<1.0.0" \
+        "uvicorn>=0.38.0" \
+        "httpx>=0.28.0" \
+        websockets \
+        numpy \
+        networkx \
+        pyyaml \
+        clingo
+
+COPY pyproject.toml /app/
+COPY src /app/src
+COPY deploy/arena_adapters /app/deploy/arena_adapters
+
+RUN useradd -u 10001 -m -s /bin/bash bilby && \
+    mkdir -p /workspace /home/bilby/.actorii && \
+    chown -R bilby:bilby /workspace /home/bilby /app
+USER bilby
+EXPOSE 9009
+
+ENTRYPOINT ["python3", "/app/deploy/arena_adapters/agentbeats_purple_agent.py"]
+CMD ["--host", "0.0.0.0", "--port", "9009"]

@@ -36,7 +36,9 @@ from actorii.guardrails.linter import (
 )
 from actorii.harness.active_planner import ActivePlannerBridge
 from actorii.harness.analogy_engine import AnalogyEngineBridge
+from actorii.harness.ansible_ops import AnsibleOpsBridge
 from actorii.harness.asp_solver import ASPSolverBridge
+from actorii.harness.local_coder import LocalCoderBridge
 from actorii.harness.wake_sleep import ConsolidatorBridge
 from actorii.harness.benchmark import BENCHMARK_TASKS, ActorBenchSuite
 from actorii.harness.grammar_graph import ActorGrammarGraph
@@ -74,11 +76,11 @@ DEFAULT_HARNESS_SYSTEM_PROMPT = (
     "- `Actor[#Memory]`: `graphSchema`, `cypherQuery`, `cypherQueryWith`, `cypherWrite`, `recallEpisodes`, `persistEngram`, `rollbackEngram`.\n"
     "- `Actor[#Grammar]`: `diagnoseError`, `queryConstructsForTask`.\n"
     "- `Actor[#VM]` & `Actor[#Sandbox]`: `classes(Actor[#VM])!!`, `methodsOf(Actor[#VM], #Cls)!!`, `sourceOf(Actor[#VM], #Cls, #sel)!!`, `capabilities(Actor[#Sandbox])!!`, `describe(Actor[#Twin])!!` (call `describe(Actor[#Name])!!` on any live twin for its full method signatures).\n"
-    "SECURITY & OUTPUT GUARDRAILS:\n"
-    "- Ring 0/1 classes, `AgentHarness` kernel methods, and `Actor[...]` singletons are locked (`AgentHarness` cognitive hooks `policyNote`, `transformAction`, `verifyOutcome`, `buildStepPrompt` are safely hot-patchable via `evolve(Actor[#Harness], ...)`). Never stop/disable OS/network/DNS/VPN/desktop services, touch `/etc/resolv.conf` or crontabs, or modify `~/bin/` or `ActorII/src/`.\n"
-    "- MANDATORY SKIPPY PRE-FLIGHT MONITOR: Before spawning detached `Actor[#Threads]` tasks, hot-patching `AgentHarness` hooks (`evolve`), or bulk-mutating `:ActorEpisode`/`:ActorEngram` memory (`DELETE` on core memory labels is blocked—use `SET e.archived = true`), first call `askSkippy(Actor[#Valkyrie], \"PREFLIGHT MONITOR: <code & rollback plan>\")!!` in the current turn.\n"
-    "- Casual questions: reply in 1 step (`COMPLETE: <answer>`). Structured domain facts/formulas: persist via `cypherWrite` + Actor class (`:ActorEngram`).\n"
-    "- Output ONLY raw 1993 Actor 4.1 ending in `!!` OR `COMPLETE: <answer>`. Never emit `<tool_call>` XML wrappers or markdown fences around Actor code."
+    "SECURITY & OPERATING POSTURE:\n"
+    "- Ring 0/1 kernel methods and `Actor[...]` singletons are VM-locked (`evolve(Actor[#Harness], ...)` shadow-tests and auto-versions cognitive hooks with instant rollback). Never touch OS/network/DNS/VPN/desktop services, `/etc/resolv.conf`, crontabs, `~/bin/`, or `ActorII/src/`.\n"
+    "- TRY-FAIL-LEARN: Your Ring-0 sandbox protects the host—bias toward fast trials (`dryRun`, `/tmp`, `evolve`, `Actor[#Coder]`), fail cheaply, and iterate. Only detached `Actor[#Threads]` (no `await`) or bulk `:ActorEpisode`/`:ActorEngram` writes need `askSkippy` preflight (`DELETE` is blocked—use `SET e.archived = true`).\n"
+    "- FAST PIVOT: Casual chat -> `COMPLETE:` in 1 step. Missing twin/sensor after 1 check -> stop hunting and say so. Persist structured domain facts via `cypherWrite` + `:ActorEngram`.\n"
+    "- Output ONLY raw 1993 Actor 4.1 ending in `!!` OR `COMPLETE: <answer>`. No `<tool_call>` XML or markdown fences around Actor code."
 )
 
 _OOP_BASE_CLASSES_SCHEMA = (
@@ -109,9 +111,11 @@ _TWIN_SCHEMA_REGISTRY: Dict[str, Dict[str, Any]] = {
             "192.168.", "l4t", "tegra", "gst", "gstreamer", "v4l2", "deploy",
         ),
         "signature": (
-            "`Actor[#Jetson]`: `summary(Actor[#Jetson])!!`, `telemetry(...)!!`, `discover(...)!!`, `scanLan(...)!!`, "
-            "`setHost(..., ip)!!`, `cameraStatus(...)!!`, `exec(..., cmd, 20)!!`, "
-            "`writeFile(..., \"/tmp/code.cu\", \"\"\"...\"\"\", 20)!!`, `writeAndRun(..., \"/tmp/code.cu\", \"\"\"...\"\"\", 45)!!` (.sh/.py/.cu/.cpp/.c), "
+            "`Actor[#Jetson]` (sandboxed `bilby-edge` user + local `JetsonBilby` ActorII/1.5B edge agent on `:8095`): "
+            "`summary(Actor[#Jetson])!!`, `edgeHealth(Actor[#Jetson])!!`, "
+            "`edgeAsk(..., goal, maxSteps, \"direct\"|\"harness\")!!`, `edgeEval(..., \"expr!!\")!!`, "
+            "`telemetry(...)!!`, `discover(...)!!`, `cameraStatus(...)!!`, `exec(..., cmd, 20)!!`, "
+            "`writeFile(..., \"/home/bilby-edge/workspace/code.py\", \"\"\"...\"\"\", 20)!!`, `writeAndRun(..., path, src, 45)!!`, "
             "`deployService(..., name, workDir, startCmd, port, 25)!!`, `serviceStatus(..., name, 25)!!`, `stopService(..., name)!!`, `pullFile(..., remotePath, localName, 30)!!`"
         ),
     },
@@ -288,6 +292,39 @@ _TWIN_SCHEMA_REGISTRY: Dict[str, Dict[str, Any]] = {
             "`matchReflex(..., goalOrPattern)!!`, `runConsolidationCycle(..., maxEpisodes, dryRun)!!`, `describe(...)!!`"
         ),
     },
+    "Coder": {
+        "aliases": (),
+        "keywords": (
+            "code", "coding", "bug", "debug", "fix", "patch", "review", "refactor",
+            "error", "exception", "traceback", "crash", "freeze", "broken", "syntax",
+            "javascript", "js", "html", "css", "python", "rust", "c++", "cuda", "game",
+            "script", "function", "test", "pytest", "coder", "assistant",
+        ),
+        "signature": (
+            "`Actor[#Coder]` (local 0-VRAM CPU coding partner — consult BEFORE `askSkippy` for code/debug help): "
+            "`reviewCode(Actor[#Coder], code, focus, deepThink)!!`, "
+            "`diagnoseBug(Actor[#Coder], code, errorOrSymptom, deepThink)!!`, "
+            "`suggestPatch(Actor[#Coder], code, goal, deepThink)!!`, "
+            "`askCoder(Actor[#Coder], question, deepThink)!!`, `health(Actor[#Coder])!!`, `describe(...)!!`"
+        ),
+    },
+    "Ops": {
+        "aliases": (),
+        "keywords": (
+            "log", "logs", "journal", "journalctl", "ansible", "playbook", "backup",
+            "service", "systemd", "facts", "host", "hosts", "sysadmin", "troubleshoot",
+            "httpcheck", "healthcheck", "cleanup", "valkyrie", "jetson", "ops",
+        ),
+        "signature": (
+            "`Actor[#Ops]` (OS-agnostic guarded host ops & Ansible): "
+            "`listHosts(Actor[#Ops])!!`, `hostFacts(Actor[#Ops], \"valkyrie\"|\"jetson\")!!`, "
+            "`readLogs(Actor[#Ops], host, unit, lines, since, userScope)!!`, "
+            "`serviceStatus(Actor[#Ops], host, service, userScope)!!`, "
+            "`httpCheck(Actor[#Ops], url, timeoutSec)!!`, `listPlaybooks(Actor[#Ops])!!`, "
+            "`planPlaybook(Actor[#Ops], playbook, host, varsJson)!!` (--check --diff -> planToken), "
+            "`applyPlaybook(Actor[#Ops], playbook, host, varsJson, planToken)!!`, `describe(...)!!`"
+        ),
+    },
 }
 
 _CORE_ESSENTIAL_TWINS = frozenset({"Host", "Memory", "Grammar", "VM", "Sandbox", "LLM", "Harness", "Bilby"})
@@ -315,11 +352,30 @@ _WS_CODING_ACTION_RE = re.compile(
     re.IGNORECASE,
 )
 _WS_CODING_TARGET_RE = re.compile(
-    r"(?:/workspace\b|"
-    r"(?<!#)\b[\w./-]+\.(?:py|js|ts|tsx|jsx|rs|go|c|cpp|h|hpp|java|sh|yaml|yml|json|toml|md|txt|sql|html|css|cu)\b|"
+    r"(?:/workspace\b|/app\b|TERMINAL-BENCH\s+CONTAINER\s+TASK|"
+    r"(?<!#)\b[\w./-]+\.(?:py|js|ts|tsx|jsx|rs|go|c|cpp|h|hpp|java|sh|r|yaml|yml|json|toml|md|txt|sql|html|css|cu)\b|"
     r"\b(?:workspace|repo|repository|codebase|source\s+file|script|file|files)\b)",
     re.IGNORECASE,
 )
+_SHELL_MUTATION_RE = re.compile(
+    r"(?:>>?\s*[^\s&;|]|"
+    r"\bsed\s+[^\n]*-i\b|"
+    r"\bperl\s+[^\n]*-[^\s]*i|"
+    r"\b(?:tee|patch|mv|cp|rm|mkdir|touch|chmod|chown|ln|install|dpkg|apt-get|apt|pip3?|make|cmake|ninja|gcc|g\+\+|clang|cargo|rustc|git\s+(?:clone|checkout|apply|reset|pull|init|add|commit))\b|"
+    r"\bopen\s*\([^)]*['\"][wa+])",
+    re.IGNORECASE,
+)
+_SHELL_EXIT_NONZERO_RE = re.compile(r"\[exit=([1-9]\d*)\]")
+
+
+def _is_mutating_shell_action(action: str) -> bool:
+    """Return True if an `execShell(...)` Actor action likely mutates container/workspace files or build state."""
+    s = str(action or "")
+    if "execShell(" not in s:
+        return False
+    # Ignore stderr redirection `2>&1` or `/dev/null` when checking `>` redirects
+    cleaned = re.sub(r"\b[12]?>&[12]\b|>\s*/dev/null", "", s)
+    return bool(_SHELL_MUTATION_RE.search(cleaned))
 _WS_READONLY_START_RE = re.compile(
     r"^\s*(?:explain|describe|summarize|what(?:'s|\s+is|\s+does|\s+are)\b|how\s+(?:does|do|to)\b|"
     r"why\s+(?:does|is|are)\b|list\b|show\b|check\b|inspect\b|read\b|review\b|audit\b|status\b|tell\s+me\b)",
@@ -444,13 +500,29 @@ def _strip_actor_comments_and_strings(source: str) -> str:
 
 
 def _transpile_xml_host_tool_call(text: str) -> Optional[str]:
-    """Transpile Qwen `<function=writeFile|execShell|readFile|editFile>` XML tool calls into 1993 Actor 4.1 `Actor[#Host]` expressions."""
+    """Transpile Qwen/Hermes `<function=...>` XML or `<tool_call>{JSON}</tool_call>` host tool calls into 1993 Actor 4.1 `Actor[#Host]` expressions."""
+    fn_name = ""
+    params: Dict[str, Any] = {}
     fn_m = _XML_FUNC_NAME_RE.search(text)
-    if not fn_m:
-        return None
-    fn_name = fn_m.group(1).strip().split(".")[-1].lower()
-    params = {k.lower(): v for k, v in _XML_KV_PARAM_RE.findall(text)}
-    if not params:
+    if fn_m:
+        fn_name = fn_m.group(1).strip().split(".")[-1].lower()
+        params = {k.lower(): v for k, v in _XML_KV_PARAM_RE.findall(text)}
+    else:
+        # Also support OpenAI/Hermes JSON `<tool_call>{"name": "execShell", "arguments": {...}}</tool_call>`
+        jm = re.search(r"<tool_call>\s*(\{[\s\S]*?\})\s*(?:</tool_call>|$)", text, flags=re.IGNORECASE)
+        if jm:
+            try:
+                jobj = json.loads(jm.group(1))
+                if isinstance(jobj, dict):
+                    fn_name = str(jobj.get("name") or "").strip().split(".")[-1].lower()
+                    raw_args = jobj.get("arguments") or jobj.get("parameters") or {}
+                    if isinstance(raw_args, str):
+                        raw_args = json.loads(raw_args)
+                    if isinstance(raw_args, dict):
+                        params = {str(k).lower(): str(v) if not isinstance(v, str) else v for k, v in raw_args.items()}
+            except Exception:
+                pass
+    if not fn_name or not params:
         return None
 
     if fn_name in ("writefile", "write_file", "create_file"):
@@ -471,8 +543,8 @@ def _transpile_xml_host_tool_call(text: str) -> Optional[str]:
             return f"readFile(Actor[#Host], {json.dumps(path)}, {s_ln}, {e_ln})!!"
     elif fn_name in ("editfile", "edit_file", "replace_in_file"):
         path = (params.get("path") or params.get("file_path") or "").strip()
-        old_t = params.get("oldtext") or params.get("old_text") or params.get("old_str") or ""
-        new_t = params.get("newtext") or params.get("new_text") or params.get("new_str") or ""
+        old_t = params.get("oldtext") or params.get("old_text") or params.get("old_str") or params.get("target") or ""
+        new_t = params.get("newtext") or params.get("new_text") or params.get("new_str") or params.get("replacement") or ""
         if path and old_t:
             return f"editFile(Actor[#Host], {json.dumps(path)}, {json.dumps(old_t)}, {json.dumps(new_t)})!!"
     return None
@@ -561,14 +633,30 @@ _CODE_START_LINE_RE = re.compile(
 def _strip_leading_prose_before_code(text: str) -> str:
     """If an LLM response contains conversational preamble or trailing prose around Actor 4.1 code, keep only the code."""
     s = (text or "").strip()
-    if "\n" not in s:
-        return s
     candidate_full = s if s.endswith("!!") else (s.rstrip("!") + "!!")
     try:
         if parse_actor(candidate_full):
             return s
     except Exception:
         pass
+
+    # Handle inline single-line prose glued directly before an Actor call (e.g. `I'll check it.execShell(Actor[#Host], ...)!!`)
+    inline_m = re.search(
+        r"(?:[.!?:—-]\s*|\s+)([A-Za-z_]\w*\s*\(\s*Actor\s*\[|Actor\s*\[#\w+\]\s*:=|(?:inherit|now)\s*\()",
+        s,
+    )
+    if inline_m:
+        sub = s[inline_m.start(1) :].strip()
+        if sub and _is_likely_actor_code(sub):
+            cand = sub if sub.endswith("!!") else (sub.rstrip("!") + "!!")
+            try:
+                if parse_actor(cand):
+                    return sub
+            except Exception:
+                pass
+
+    if "\n" not in s:
+        return s
 
     lines = s.splitlines()
     for i in range(1, len(lines)):
@@ -644,6 +732,14 @@ def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
     if not text:
         return "", None
 
+    # Reject empty or bang-only outputs (`!!`, `!!!!`) so they NEVER silently finalize as `COMPLETE: Done`!
+    if not text.strip("!` \t\r\n"):
+        return "", None
+    if text.startswith("!!") and len(text) > 2:
+        text = text.lstrip("!").strip()
+        if not text.strip("!` \t\r\n"):
+            return "", None
+
     # Strip outer single inline backticks if the LLM wrapped the entire line/response in `...`
     if len(text) >= 2 and text.startswith("`") and not text.startswith("```"):
         if text.endswith("`") and "`" not in text[1:-1]:
@@ -707,6 +803,9 @@ def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
     # Conversational prose detection: if the model replied in natural language without Actor code constructs,
     # treat it directly as a conversational completion unless it is mid-step planning prose ("Let me check...").
     if not _is_likely_actor_code(text):
+        cleaned_prose = _clean_complete_summary(text)
+        if not cleaned_prose:
+            return "", None
         if re.search(
             r"\b(?:let me|let's check|i'll check|i will check|let me read|let me search|let's inspect|next step|will run|now let's|now i will)\b",
             text,
@@ -716,7 +815,16 @@ def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
                 '__INCOMPLETE_REASONING_STEP__("Output executable Actor 4.1 code ending in !! instead of reasoning prose")!!',
                 None,
             )
-        return "", text.strip()
+        return "", cleaned_prose
+
+    # Strip stray trailing quote/brace punctuation emitted right after `!!` (e.g. `execShell(..., 10)!!"`)
+    if re.search(r"!![\"'}\]]+\s*$", text):
+        cand_trim = re.sub(r"(!!)[\"'}\]]+\s*$", r"\1", text)
+        try:
+            if parse_actor(cand_trim):
+                text = cand_trim
+        except Exception:
+            pass
 
     if not text.endswith("!!"):
         text = text.rstrip("!") + "!!"
@@ -731,6 +839,29 @@ def extract_actor_action(raw_text: str) -> str:
     if comp_summary is not None and not code_part:
         return f"COMPLETE: {comp_summary}"
     return code_part
+
+
+_INCOMPLETE_THOUGHT_RE = re.compile(
+    r"(?:\b(?:let me|let's|i will|i'll|i need to|i just need to|i am going to|i'm going to|"
+    r"now i'll|next i'll|first,?\s+i'll|going to check|going to inspect)\b|"
+    r"(?:^|[.!?]\s+)(?:checking|inspecting|reading|running|testing|verifying|looking|searching|"
+    r"writing|building|creating|calling|querying|trying)\b)",
+    flags=re.IGNORECASE,
+)
+
+
+def _is_incomplete_thought_prose(cleaned_check: str) -> bool:
+    """Detect mid-turn thinking-out-loud prose (e.g. 'Checking what primitives exist:') that forgot to emit Actor code."""
+    s = str(cleaned_check or "").strip()
+    if not s or len(s) >= 650:
+        return False
+    if re.search(r"\bCOMPLETE\s*:", s, flags=re.IGNORECASE):
+        return False
+    if _is_likely_actor_code(s):
+        return False
+    if s.endswith(":"):
+        return True
+    return bool(_INCOMPLETE_THOUGHT_RE.search(s))
 
 
 @actor_bridge(name="LLMBridge")
@@ -1056,19 +1187,7 @@ class LLMBridge:
                     cleaned_check = _strip_leading_prose_before_code(
                         _unwrap_xml_tool_call(str(raw_reply or "").strip())
                     )
-                    is_incomplete_thought = (
-                        bool(cleaned_check)
-                        and len(cleaned_check) < 350
-                        and not re.search(r"\bCOMPLETE\s*:", cleaned_check, flags=re.IGNORECASE)
-                        and not _is_likely_actor_code(cleaned_check)
-                        and bool(
-                            re.search(
-                                r"\b(?:let me|let's|i will|i'll|i need to)\b",
-                                cleaned_check,
-                                flags=re.IGNORECASE,
-                            )
-                        )
-                    )
+                    is_incomplete_thought = _is_incomplete_thought_prose(cleaned_check)
                     if is_incomplete_thought:
                         cont_msgs = [
                             *messages,
@@ -1118,18 +1237,8 @@ class LLMBridge:
                         _unwrap_xml_tool_call(str(raw_reply or "").strip())
                     )
                     is_incomplete_thought = (
-                        bool(cleaned_check)
-                        and len(cleaned_check) < 350
-                        and not str(raw_reply).startswith(f"[{harness_obj.name} ({harness_obj.class_name})] Processed:")
-                        and not re.search(r"\bCOMPLETE\s*:", cleaned_check, flags=re.IGNORECASE)
-                        and not _is_likely_actor_code(cleaned_check)
-                        and bool(
-                            re.search(
-                                r"\b(?:let me|let's|i will|i'll|i need to)\b",
-                                cleaned_check,
-                                flags=re.IGNORECASE,
-                            )
-                        )
+                        not str(raw_reply).startswith(f"[{harness_obj.name} ({harness_obj.class_name})] Processed:")
+                        and _is_incomplete_thought_prose(cleaned_check)
                     )
                     if is_incomplete_thought:
                         harness_obj.clearHistory()
@@ -1394,6 +1503,8 @@ class VMSandboxBridge:
             "Analogy",
             "Planner",
             "Consolidator",
+            "Coder",
+            "Ops",
         }
         alias_to_canonical: Dict[str, str] = {}
         for c_name, meta in _TWIN_SCHEMA_REGISTRY.items():
@@ -2027,15 +2138,17 @@ class VMSandboxBridge:
                 acts = t.get("actions") or []
                 compact_acts: List[str] = []
 
-                def _fmt_act(raw_a: Any) -> str:
+                def _fmt_act(raw_a: Any, is_latest: bool = False) -> str:
                     a_s = " ".join(str(raw_a).splitlines()).strip()
-                    return (a_s[:175] + "... !!") if len(a_s) > 200 else a_s
+                    limit = 420 if (is_latest or "askSkippy(" in a_s) else 200
+                    return (a_s[: limit - 25] + "... !!") if len(a_s) > limit else a_s
 
+                is_latest_turn = t is recent_turns[-1]
                 if len(acts) <= 6:
-                    compact_acts = [_fmt_act(a) for a in acts]
+                    compact_acts = [_fmt_act(a, is_latest=is_latest_turn) for a in acts]
                 else:
-                    head_acts = [_fmt_act(a) for a in acts[:2]]
-                    tail_acts = [_fmt_act(a) for a in acts[-4:]]
+                    head_acts = [_fmt_act(a, is_latest=is_latest_turn) for a in acts[:2]]
+                    tail_acts = [_fmt_act(a, is_latest=is_latest_turn) for a in acts[-4:]]
                     compact_acts = head_acts + [f"... (+{len(acts) - 6} middle steps) ..."] + tail_acts
                 act_str = f" | Executed: `{' ; '.join(compact_acts)}`" if compact_acts else ""
                 fails = t.get("failed_signals") or []
@@ -2067,6 +2180,8 @@ class VMSandboxBridge:
         in_docker = os.environ.get("ACTORII_IN_DOCKER") == "1" or Path("/.dockerenv").exists()
         is_lockdown = is_host_lockdown() and not in_docker
         consec_readonly = 0
+        consec_readonly_shell = 0
+        consec_def_only = 0
         consec_edge_probes = 0
         has_mutated = False
         ssh_self_kill_hint = False
@@ -2076,6 +2191,10 @@ class VMSandboxBridge:
                 st = s_entry.get("status", "ok")
                 raw_act = str(s_entry.get("action", ""))
                 res_obj = s_entry.get("result")
+                if st == "ok" and "Def " in raw_act and res_obj is None:
+                    consec_def_only += 1
+                else:
+                    consec_def_only = 0
                 if isinstance(res_obj, Dictionary) and not bool(res_obj.at("ok")):
                     ec = res_obj.at("exitCode")
                     if ec == 255 and "pkill -f" in raw_act:
@@ -2087,7 +2206,6 @@ class VMSandboxBridge:
                     for m in (
                         "editFile",
                         "writeFile",
-                        "execShell",
                         "storeScratch",
                         "Def ",
                         "inherit(",
@@ -2100,10 +2218,14 @@ class VMSandboxBridge:
                         "sendDocument",
                         "sendFile",
                     )
-                ):
+                ) or _is_mutating_shell_action(raw_act):
                     has_mutated = True
                     consec_readonly = 0
+                    consec_readonly_shell = 0
                     consec_edge_probes = 0
+                elif "execShell(" in raw_act:
+                    consec_readonly_shell += 1
+                    consec_readonly = 0
                 elif any(r in raw_act for r in ("searchFile", "readFile")):
                     consec_readonly += 1
                 elif "Actor[#Jetson]" in raw_act and ("exec(" in raw_act or "runCommand(" in raw_act):
@@ -2127,6 +2249,20 @@ class VMSandboxBridge:
                 f"\n[ACTION REQUIRED — {consec_readonly} CONSECUTIVE READ-ONLY STEPS WITHOUT EDITING]: "
                 "Stop searching/reading! Apply your fix NOW using `editFile(Actor[#Host], \"/workspace/...\", \"\"\"old\"\"\", \"\"\"new\"\"\")!!` "
                 "(or `writeFile` / `execShell`), then verify it with `execShell`."
+            )
+        if consec_readonly_shell >= 6 and not is_lockdown:
+            out.append(
+                f"\n[ACTION REQUIRED — {consec_readonly_shell} CONSECUTIVE EXPLORATORY SHELL PROBES WITHOUT WRITING CODE]: "
+                "Stop running repetitive read-only `execShell` probes (`python3 -c`, `curl`, `sed -n`, etc.)! "
+                "Write your implementation/solver script cleanly with `writeFile(Actor[#Host], \"...\", \"\"\"...\"\"\")!!` "
+                "(or switch to a concrete build/edit step), then run and verify it."
+            )
+        if consec_def_only >= 2:
+            out.append(
+                f"\n[ACTION REQUIRED — {consec_def_only} CONSECUTIVE METHOD REDEFINITIONS WITHOUT TESTING]: "
+                "Your class and methods are ALREADY compiled in the live VM (`Def ...!!` always returns `None` on success). "
+                "Do NOT redefine the whole class again! Execute concrete test expressions NOW to verify actual return values, "
+                "compare them against expected outputs, and patch only the specific method that fails."
             )
         if consec_edge_probes >= 3:
             out.append(
@@ -2195,17 +2331,22 @@ class VMSandboxBridge:
     def _midpoint_implementation_nudge(
         harness_obj: Any, step_entries: List[Any], step_num: int
     ) -> str:
-        """Nudge at ~50% of maxSteps on coding/deliverable goals if zero files have been written yet."""
+        """Nudge at ~35% and ~50% of maxSteps on coding/deliverable goals if zero files have been written yet."""
         if harness_obj is None or not hasattr(harness_obj, "_fields"):
             return ""
         raw_ms = harness_obj._fields.get("maxSteps")
         max_st = 0 if raw_ms is None else int(raw_ms)
-        if max_st < 12 or step_num != (max_st // 2):
+        if max_st < 12:
+            return ""
+        trigger_steps = {max_st // 2}
+        if max_st >= 18:
+            trigger_steps.add(max_st // 3)
+        if step_num not in trigger_steps:
             return ""
         goal = str(harness_obj._fields.get("goal", "") or "")
         if not _is_workspace_coding_goal(goal):
             return ""
-        write_tokens = ("writeFile(", "editFile(", "writeAndRun(", "cat >", "cat <<")
+        write_tokens = ("writeFile(", "editFile(", "writeAndRun(", "cat >", "cat <<", "sed -i", "perl -", "tee ")
         has_written = any(
             isinstance(e, dict)
             and e.get("status") == "ok"
@@ -2377,7 +2518,11 @@ class VMSandboxBridge:
             lines.append(
                 "3. Workspace `/workspace` (`Actor[#Host]`): `searchFile`, `readFile`, `editFile`, `writeFile`, `execShell(Actor[#Host], \"python3 -m pytest -q\", 15)!!`. Inspect file schemas (`head -n 5`) before parsing."
             )
-        lines.append("4. Once verified in `LAST RESULT` or scratchpad, reply `COMPLETE: <concise answer>`.")
+        lines.append(
+            "4. Once verified in `LAST RESULT` or scratchpad, reply `COMPLETE: <concise answer>`. "
+            "Never invent numbers if a query returns `nil`/`None` or fails (`cypherQuery` returns an `Array` of `Dictionary` rows: use `rows[0][#col]`); "
+            "for meta-questions about your prior turn, answer directly with `COMPLETE:` from `CONVERSATION HISTORY` without re-executing the prior tool."
+        )
         return "\n".join(lines)
 
     @actor_query
@@ -2548,13 +2693,11 @@ class VMSandboxBridge:
         stripped_chunk = _strip_actor_comments_and_strings(chunk_src or "")
         risk_kind = ""
         risk_pos: Optional[int] = None
-        m_hm = self._HARNESS_MUTATION_RE.search(stripped_chunk)
+        # Note: `evolve(Actor[#Harness], ...)` is already protected by Ring-0 CoW shadow-testing,
+        # Tier-2 call blocking, and `:ActorEngramVersion` rollback — no Skippy preflight needed.
         m_dt = self._DETACHED_THREAD_SPAWN_RE.search(stripped_chunk)
         m_lm = self._LIVE_MEMORY_BULK_MUTATION_RE.search(chunk_src or "")
-        if m_hm:
-            risk_kind = "hot-patching `AgentHarness` cognitive hooks (`evolve` / `now(AgentHarness)`)"
-            risk_pos = m_hm.start()
-        elif m_dt and "await(" not in stripped_chunk and "awaitAll(" not in stripped_chunk:
+        if m_dt and "await(" not in stripped_chunk and "awaitAll(" not in stripped_chunk:
             risk_kind = "spawning a detached background task on `Actor[#Threads]` without `await(...)`"
             risk_pos = m_dt.start()
         elif m_lm:
@@ -2654,7 +2797,10 @@ class VMSandboxBridge:
                         break
                     continue
                 # Stop scanning past an intervening successful state mutation so edit -> re-run is allowed
-                if cand_st == "ok" and any(tok in cand_action for tok in _STATE_MUTATION_TOKENS):
+                if cand_st == "ok" and (
+                    any(tok in cand_action for tok in _STATE_MUTATION_TOKENS)
+                    or _is_mutating_shell_action(cand_action)
+                ):
                     break
 
             def _consecutive_dup_warnings() -> int:
@@ -2704,7 +2850,18 @@ class VMSandboxBridge:
                 elif isinstance(prev_res, dict) and isinstance(prev_res.get("exitCode"), int) and prev_res["exitCode"] != 0:
                     shell_exit_code = int(prev_res["exitCode"])
                     shell_stderr = str(prev_res.get("stderr") or "")[:280].strip()
+                elif isinstance(prev_res, str):
+                    em = _SHELL_EXIT_NONZERO_RE.search(prev_res)
+                    if em:
+                        shell_exit_code = int(em.group(1))
+                        shell_stderr = prev_res[em.end() :].strip()[:280]
 
+                strict_bench = os.environ.get("ACTORII_BENCH_STRICT") == "1"
+                alt_hint = (
+                    "write/edit your implementation script with `writeFile`/`editFile`, change strategy, "
+                    if strict_bench
+                    else "consult `recallProduct(Actor[#ProductLearner], \"<product>\", \"<topic>\")!!` for a different approach, "
+                )
                 if dup_count >= 2:
                     if shell_exit_code is not None:
                         dup_msg = (
@@ -2720,8 +2877,7 @@ class VMSandboxBridge:
                             f"in Step {matched_prev.get('step')} and returned `nil` (`None`) — it is side-effect only "
                             "or an empty lookup, so re-running it will NOT produce new output! "
                             f"(scratchpad={scratch_str}). Pivot now: inspect the target variable/file/collection "
-                            "(e.g. `readScratch`, `readFile`, or `describe(Actor[#Twin])!!`), consult "
-                            "`recallProduct(Actor[#ProductLearner], \"<product>\", \"<topic>\")!!` if unsure of the API, "
+                            f"(e.g. `readScratch`, `readFile`, or `describe(Actor[#Twin])!!`), {alt_hint}"
                             "or move to the next step / finalize with `COMPLETE: <summary>`."
                         )
                     else:
@@ -2729,7 +2885,7 @@ class VMSandboxBridge:
                             f"DuplicateStepWarning [ESCALATED #{dup_count}]: This exact expression already succeeded "
                             f"in Step {matched_prev.get('step')} — its value (`{prev_res!r}`) is ALREADY in `LAST RESULT` "
                             f"(scratchpad={scratch_str}). Do NOT re-run it! Either act on that value in your next step, "
-                            "consult `recallProduct(Actor[#ProductLearner], \"<product>\", \"<topic>\")!!` for a different approach, "
+                            f"{alt_hint}"
                             "or finalize now with `COMPLETE: <summary>`."
                         )
                 else:
@@ -2745,9 +2901,12 @@ class VMSandboxBridge:
                             f"executed in Step {matched_prev.get('step')} (result={prev_res!r}, "
                             f"scratchpad={scratch_str}). "
                             "Do NOT repeat identical code! If the values in SCRATCHPAD or LAST RESULT already answer the goal, reply "
-                            "`COMPLETE: <summary>`. If you are unsure of the exact driver/command for a device or library, call "
-                            "`recallProduct(Actor[#ProductLearner], \"<product>\", \"<topic>\")!!` or `learnProduct(Actor[#ProductLearner], \"<product>\", \"<topic>\")!!` "
-                            "instead of repeating the same probe! If a method value is wrong, inspect `sourceOf(Actor[#VM], #ClassName, #selector)!!`."
+                            "`COMPLETE: <summary>`. Otherwise take a genuinely NEW action ("
+                            + (
+                                "write/edit your deliverable file with `writeFile`/`editFile`, test a different hypothesis, or inspect a different file)."
+                                if strict_bench
+                                else "call `recallProduct(Actor[#ProductLearner], \"<product>\", \"<topic>\")!!` or inspect `sourceOf(Actor[#VM], #ClassName, #selector)!!`)."
+                            )
                         )
                 harness_obj._fields["lastError"] = dup_msg
                 dup_entry = {
@@ -2902,7 +3061,6 @@ class VMSandboxBridge:
             )
             if (
                 prior_ws_guards < 1
-                and os.environ.get("ACTORII_BENCH_STRICT") != "1"
                 and (not is_lockdown or "/workspace" in current_goal)
                 and _is_workspace_coding_goal(current_goal)
             ):
@@ -2913,15 +3071,29 @@ class VMSandboxBridge:
                 ]
                 has_ws_edit = any(
                     re.search(r"\b(?:editFile|writeFile|writeAndRun)\s*\(", str(e.get("action", "")))
+                    or _is_mutating_shell_action(str(e.get("action", "")))
                     for e in ok_steps
                 )
                 has_verify_cmd = any(
                     re.search(r"\bexecShell\s*\(", str(e.get("action", "")))
                     for e in ok_steps
                 )
-                if not has_ws_edit and not has_verify_cmd:
+                claims_file_edit = bool(
+                    re.search(
+                        r"\b(?:fixed|patched|updated|edited|implemented|wrote|created|modified)\b[^.\n]{0,60}"
+                        r"(?:/[\w./-]+|\b[\w.-]+\.(?:py|cpp|cc|c|h|hpp|r|rs|go|js|ts|sh|txt|json|yaml|yml|md|cfg|conf)\b)",
+                        summary,
+                        flags=re.IGNORECASE,
+                    )
+                )
+                is_strict = os.environ.get("ACTORII_BENCH_STRICT") == "1"
+                if (not has_ws_edit and claims_file_edit) or (not is_strict and not has_ws_edit and not has_verify_cmd):
                     ws_msg = (
-                        "WorkspaceVerificationGuard: This goal asks to modify/create code or files, "
+                        "WorkspaceVerificationGuard: You claimed to have fixed/modified a file in `COMPLETE:`, "
+                        "but ZERO file edits/writes (`editFile`, `writeFile`, or mutating shell edit) executed in this turn! "
+                        "Apply your actual fix now, rebuild/re-run your verification command, and confirm it passes before finalizing with `COMPLETE:`."
+                        if (not has_ws_edit and claims_file_edit)
+                        else "WorkspaceVerificationGuard: This goal asks to modify/create code or files, "
                         "but you emitted `COMPLETE:` with zero workspace edits/writes (`editFile`/`writeFile`) "
                         "and zero test/verification commands (`execShell`) executed in this turn. "
                         "Apply and verify the change (and run tests, e.g. `execShell(Actor[#Host], \"python3 -m pytest -q\", 30)!!`) "
@@ -3611,6 +3783,12 @@ def bootstrap_agent_harness(
     )
     active_vm.expose_object(consolidator_py, global_key="#Consolidator")
 
+    coder_py = LocalCoderBridge()
+    active_vm.expose_object(coder_py, global_key="#Coder")
+
+    ops_py = AnsibleOpsBridge()
+    active_vm.expose_object(ops_py, global_key="#Ops")
+
     thermo_mac_env = os.environ.get("ACTORII_THERMO_MAC", "").strip()
     if not disable_demo or thermo_mac_env:
         thermo_mac = thermo_mac_env or "00:11:22:33:44:55"
@@ -3694,12 +3872,14 @@ __all__ = [
     "ActorBenchSuite",
     "ActorMemoryGraph",
     "AnalogyEngineBridge",
+    "AnsibleOpsBridge",
     "ASPSolverBridge",
     "BENCHMARK_TASKS",
     "ConsolidatorBridge",
     "DEFAULT_HARNESS_SYSTEM_PROMPT",
     "HARNESS_ACT_PATH",
     "HARNESS_SYSTEM_PROMPT",
+    "LocalCoderBridge",
     "VMSandboxBridge",
     "bootstrap_agent_harness",
     "extract_actor_action",
