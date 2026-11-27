@@ -80,87 +80,51 @@ Confirm each trial directory contains:
 
 ## 3. AgentBeats (`agentbeats.dev` — Berkeley RDI Purple Agent)
 
-### 3.1 Build `linux/amd64` Purple-Agent Docker Image
-AgentBeats requires reproducible `linux/amd64` Docker images pushed to a public registry (e.g., GHCR) that start cleanly without local-only host mounts and honor `--host`, `--port`, and `--card-url`.
+### 3.1 Build & Publish `linux/amd64` Purple-Agent Docker Image (`a2a-sdk 0.3.x`)
+AgentBeats requires reproducible `linux/amd64` Docker images pushed to a public registry (GHCR) that start cleanly without local-only host mounts and honor `--host`, `--port`, and `--card-url` with full A2A v0.3 (`streaming=True` + `streaming=False`) compliance.
 
-Example `Dockerfile.agentbeats` (built from `/home/skippy/projects/ActorII`):
-```dockerfile
-FROM python:3.11-slim
+- Dockerfile: [`deploy/arena_adapters/Dockerfile.agentbeats`](file:///home/skippy/projects/ActorII/deploy/arena_adapters/Dockerfile.agentbeats) (pins `a2a-sdk[http-server]>=0.3.20,<1.0.0`, `uvicorn>=0.38.0`, `clingo`, OCI repo labels).
+- CI Publisher: [`.github/workflows/publish-agentbeats-purple.yml`](file:///home/skippy/projects/ActorII/.github/workflows/publish-agentbeats-purple.yml) builds `linux/amd64`, runs `/health` + `/.well-known/agent-card.json` smoke validation, and pushes:
+  - `ghcr.io/kvandixon/bilby-actorii-purple:4.4.0`
+  - `ghcr.io/kvandixon/bilby-actorii-purple:latest`
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app/src:/app \
-    ACTORII_IN_DOCKER=1 \
-    ACTORII_HOST_LOCKDOWN=0 \
-    ACTORII_BENCH_STRICT=1 \
-    ACTORII_DISABLE_DEMO_TWINS=1
-
-WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/* && \
-    pip install --no-cache-dir websockets clingo networkx pyyaml
-
-COPY pyproject.toml /app/
-COPY src /app/src
-COPY deploy/arena_adapters/agentbeats_purple_agent.py /app/deploy/arena_adapters/agentbeats_purple_agent.py
-
-RUN useradd -u 10001 -m -s /bin/bash bilby && mkdir -p /workspace && chown -R bilby:bilby /workspace /app
-USER bilby
-EXPOSE 9009
-
-ENTRYPOINT ["python3", "/app/deploy/arena_adapters/agentbeats_purple_agent.py"]
-CMD ["--host", "0.0.0.0", "--port", "9009"]
-```
-
-Build and push `linux/amd64`:
+Manual local build & push (requires `gh auth refresh -h github.com -s write:packages,read:packages` or a PAT with `write:packages`):
 ```bash
 cd /home/skippy/projects/ActorII
 docker buildx build \
   --platform linux/amd64 \
-  -f Dockerfile.agentbeats \
-  -t ghcr.io/<org>/bilby-actorii-purple:4.4.0 \
+  -f deploy/arena_adapters/Dockerfile.agentbeats \
+  -t ghcr.io/kvandixon/bilby-actorii-purple:4.4.0 \
+  -t ghcr.io/kvandixon/bilby-actorii-purple:latest \
   --push .
 ```
 
-### 3.2 Local Validation (A2A Contract Smoke Test)
-Start the container (or run locally) and verify discovery + health + JSON-RPC endpoints:
+### 3.2 Local Validation (Official `a2a-sdk` Conformance + Multi-Turn `context_id`)
+Supported LLM env vars (auto-resolved in priority order):
+- `ACTORII_LLM_MODEL` + `ACTORII_LLM_ENDPOINT` (or `OPENAI_BASE_URL`)
+- `AGENT_LLM` (official AgentBeats `scenario.toml` LiteLLM format, e.g. `openai/gpt-4o-mini`, `gemini/gemini-2.5-flash`, `deepseek/deepseek-chat`, `openrouter/...`)
+- Cloud credentials matched automatically by target endpoint: `ACTORII_LLM_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`.
 
 ```bash
 docker run --rm -p 9009:9009 \
-  -e ACTORII_LLM_ENDPOINT="https://<provider>/v1/chat/completions" \
-  -e ACTORII_LLM_MODEL="<model>" \
+  -e AGENT_LLM="openai/gpt-4o-mini" \
   -e OPENAI_API_KEY="${OPENAI_API_KEY:-}" \
-  ghcr.io/<org>/bilby-actorii-purple:4.4.0 \
-  --host 0.0.0.0 --port 9009 --card-url http://127.0.0.1:9009
+  ghcr.io/kvandixon/bilby-actorii-purple:4.4.0 \
+  --host 0.0.0.0 --port 9009 --card-url http://127.0.0.1:9009/
 
-# 1. Health check (zero LLM calls)
+# 1. Health check (zero LLM calls; verifies backend="a2a-sdk")
 curl -sf http://127.0.0.1:9009/health | jq .
 
-# 2. A2A Agent Card discovery (both paths supported)
-curl -sf http://127.0.0.1:9009/.well-known/agent.json | jq .
+# 2. A2A Agent Card discovery (v0.3 primary + legacy alias)
 curl -sf http://127.0.0.1:9009/.well-known/agent-card.json | jq .
-
-# 3. A2A JSON-RPC 2.0 `message/send`
-curl -sf -X POST http://127.0.0.1:9009/ \
-  -H "Content-Type: application/json" \
-  -d '{
-    "jsonrpc": "2.0",
-    "id": "smoke-1",
-    "method": "message/send",
-    "params": {
-      "message": {
-        "role": "user",
-        "parts": [{"kind": "text", "text": "Reply with OK and the sum of 2 + 2."}]
-      }
-    }
-  }' | jq .
+curl -sf http://127.0.0.1:9009/.well-known/agent.json | jq .
 ```
 
 ### 3.3 Public Registration & Submission on `agentbeats.dev`
-1. Ensure the GHCR image `ghcr.io/<org>/bilby-actorii-purple:4.4.0` has **Public** package visibility.
-2. Sign in to `https://agentbeats.dev` and register a new **Purple Agent**:
-   - **Image URI**: `ghcr.io/<org>/bilby-actorii-purple:4.4.0`
-   - **Port**: `9009`
-   - **Agent Card Path**: `/.well-known/agent.json` (also serves `/.well-known/agent-card.json`)
-   - **Required Secrets / Env Vars**: `ACTORII_LLM_ENDPOINT`, `ACTORII_LLM_MODEL`, and provider API key if using a hosted LLM.
-3. Trigger a validation assessment against a target **Green Agent** (e.g., SWE-bench, Terminal-Bench, or domain arena green agent) via the AgentBeats portal or competition GitHub Actions workflow.
-4. Confirm the assessment completes cleanly and publish the verified run to the public AgentBeats leaderboard.
+1. Confirm the GHCR package `ghcr.io/kvandixon/bilby-actorii-purple:4.4.0` has **Public** visibility.
+2. Sign in to `https://agentbeats.dev` → **Register Agent** → select **Purple**:
+   - **Agent Name**: `Bilby (ActorII v4.4.0)`
+   - **Docker Image**: `ghcr.io/kvandixon/bilby-actorii-purple:4.4.0`
+   - **Repository URL**: `https://github.com/kvandixon/bilby-actorii`
+   - Copy your assigned `agentbeats_id`.
+3. Submit to a target Green Agent leaderboard via **Quick Submit** on `agentbeats.dev` or by forking a `RDI-Foundation/*-agentbeats-leaderboard` repo (`tau2-agentbeats-leaderboard`, `Pi-Bench-agentbeats-leaderboard`, `officeqa-agentbeats-leaderboard`, `terminal-bench-leaderboard`), setting `agentbeats_id` and `AGENT_LLM` in `scenario.toml`, and adding your cloud LLM API secret (`OPENAI_API_KEY` / `GEMINI_API_KEY`) in GitHub Actions Secrets.

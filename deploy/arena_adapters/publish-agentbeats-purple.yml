@@ -4,17 +4,20 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    tags:
+      - "v*"
     paths:
       - "deploy/arena_adapters/Dockerfile.agentbeats"
       - "deploy/arena_adapters/agentbeats_purple_agent.py"
       - "src/actorii/**"
+      - ".github/workflows/publish-agentbeats-purple.yml"
 
 permissions:
   contents: read
   packages: write
 
 jobs:
-  build-and-push:
+  build-test-and-push:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -23,6 +26,38 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Build linux/amd64 image locally for A2A smoke validation
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/arena_adapters/Dockerfile.agentbeats
+          platforms: linux/amd64
+          load: true
+          tags: bilby-actorii-purple:ci-test
+
+      - name: Run A2A health and agent-card conformance smoke test
+        run: |
+          docker run -d --name bilby-ci-smoke -p 9009:9009 bilby-actorii-purple:ci-test --host 0.0.0.0 --port 9009 --card-url http://127.0.0.1:9009/
+          trap 'docker logs bilby-ci-smoke || true; docker rm -f bilby-ci-smoke || true' EXIT
+          timeout 30 bash -c 'until curl -sf http://127.0.0.1:9009/health > /dev/null; do sleep 1; done'
+          curl -sf http://127.0.0.1:9009/health | python3 -c '
+          import json, sys
+          h = json.load(sys.stdin)
+          assert h["ok"] is True and h["backend"] == "a2a-sdk", h
+          print("HEALTH OK:", h)
+          '
+          for p in "/.well-known/agent-card.json" "/.well-known/agent.json"; do
+            curl -sf "http://127.0.0.1:9009${p}" | python3 -c '
+            import json, sys
+            c = json.load(sys.stdin)
+            for k in ("name", "description", "url", "version", "capabilities", "defaultInputModes", "defaultOutputModes", "skills"):
+                assert k in c, f"missing {k}"
+            assert c["capabilities"].get("streaming") is True, c["capabilities"]
+            assert c["skills"], "skills must be non-empty"
+            print("CARD OK:", c["name"], c["version"], c["url"])
+            '
+          done
+
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
@@ -30,7 +65,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push linux/amd64 image
+      - name: Build and push linux/amd64 image to GHCR
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -40,3 +75,4 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository_owner }}/bilby-actorii-purple:4.4.0
             ghcr.io/${{ github.repository_owner }}/bilby-actorii-purple:latest
+            ghcr.io/${{ github.repository_owner }}/bilby-actorii-purple:sha-${{ github.sha }}
