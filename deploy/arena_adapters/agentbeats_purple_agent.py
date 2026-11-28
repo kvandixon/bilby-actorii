@@ -30,6 +30,7 @@ import collections
 import datetime as _dt
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -173,6 +174,185 @@ def _strip_complete_prefix(text: str) -> str:
     return s
 
 
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_CODE_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
+_TAU2_USER_MSG_MARKERS = (
+    "\n\nNow here are the user messages:\n",
+    "\nNow here are the user messages:\n",
+)
+
+
+def _extract_json_values_from_text(text: str) -> List[Any]:
+    """Scan arbitrary text and decode top-level JSON objects/arrays via `JSONDecoder.raw_decode`."""
+    decoder = json.JSONDecoder()
+    found: List[Any] = []
+    idx = 0
+    n = len(text)
+    while idx < n:
+        ch = text[idx]
+        if ch in "{[":
+            try:
+                val, end = decoder.raw_decode(text, idx)
+                found.append(val)
+                idx = end
+                continue
+            except json.JSONDecodeError:
+                pass
+        idx += 1
+    return found
+
+
+def detect_external_json_tool_protocol(prompt: str) -> Optional[Dict[str, Any]]:
+    """Detect A2A Green-Agent prompts (e.g. Tau2, policy tool-call arenas) that supply external
+    OpenAI-style function schemas on Turn 1 and require raw JSON `{"name": ..., "arguments": ...}`
+    responses on every turn.
+
+    Returns protocol metadata (`tool_names`, `respond_tool`, `protocol_header`, `initial_user_msg`,
+    `system_prompt`) or `None` for normal autonomous ActorII tasks.
+    """
+    text = str(prompt or "")
+    if '"type": "function"' not in text and '"type":"function"' not in text:
+        return None
+    low = text.lower()
+    asks_json_action = (
+        "respond in json" in low
+        or "json format" in low
+        or ('"name"' in text and '"arguments"' in text)
+    )
+    if not asks_json_action:
+        return None
+
+    tool_names: List[str] = []
+    seen: set[str] = set()
+    for val in _extract_json_values_from_text(text):
+        items = val if isinstance(val, list) else [val]
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            if item.get("type") == "function" and isinstance(item.get("function"), dict):
+                fn_name = str(item["function"].get("name") or "").strip()
+                if fn_name and fn_name not in seen:
+                    seen.add(fn_name)
+                    tool_names.append(fn_name)
+
+    if not tool_names:
+        return None
+
+    protocol_header = text
+    initial_user_msg: Optional[str] = None
+    for marker in _TAU2_USER_MSG_MARKERS:
+        if marker in text:
+            head, tail = text.split(marker, 1)
+            protocol_header = head.strip()
+            initial_user_msg = tail.strip()
+            break
+
+    respond_tool = "respond" if "respond" in seen else None
+    tools_csv = ", ".join(tool_names)
+    system_prompt = (
+        "You are Bilby (ActorII), a rigorous, policy-compliant AI agent operating in an external "
+        "JSON tool-calling environment.\n\n"
+        "CRITICAL OUTPUT CONTRACT (MUST FOLLOW ON EVERY SINGLE TURN):\n"
+        "1. Output ONLY ONE raw, valid JSON object with exact keys \"name\" and \"arguments\" — "
+        "NO markdown code fences, NO prose before or after, NO commentary.\n"
+        f"2. \"name\" MUST be one of the exact allowed tools: [{tools_csv}].\n"
+        "3. Whenever you need to inspect records, look up details, or modify state, invoke the "
+        "appropriate tool directly in JSON. NEVER tell the user \"Let me check...\" or "
+        "\"Let me fetch that...\" instead of invoking the tool.\n"
+        "4. Strictly follow EVERY rule in the domain policy below: verify user/record state via "
+        "tools before acting, check eligibility and constraints carefully, and obtain explicit "
+        "user confirmation before irreversible actions whenever policy requires it.\n"
+        "5. Only call \"respond\" when you actually need to reply to the user, ask for missing "
+        "information, or request confirmation.\n\n"
+        "--- DOMAIN POLICY & TOOL DEFINITIONS ---\n"
+        f"{protocol_header}"
+    )
+
+    return {
+        "tool_names": tool_names,
+        "respond_tool": respond_tool,
+        "protocol_header": protocol_header,
+        "initial_user_msg": initial_user_msg,
+        "system_prompt": system_prompt,
+    }
+
+
+def parse_and_validate_json_tool_call(
+    raw_text: str,
+    *,
+    allowed_tools: List[str],
+    respond_tool: Optional[str] = "respond",
+) -> Tuple[Optional[str], Optional[str]]:
+    """Extract and validate a single JSON tool call `{"name": ..., "arguments": {...}}`.
+
+    Returns `(canonical_json_str, None)` on success, or `(None, error_reason)` on failure.
+    """
+    cleaned = _THINK_BLOCK_RE.sub("", str(raw_text or "")).strip()
+    cleaned = _strip_complete_prefix(cleaned)
+    if not cleaned:
+        return None, "empty response"
+
+    candidates: List[str] = [cleaned]
+    for m in _CODE_FENCE_RE.finditer(cleaned):
+        inner = m.group(1).strip()
+        if inner:
+            candidates.append(inner)
+
+    parsed_obj: Optional[Dict[str, Any]] = None
+    for cand in candidates:
+        try:
+            obj = json.loads(cand)
+            if isinstance(obj, list) and obj and isinstance(obj[0], dict):
+                obj = obj[0]
+            if isinstance(obj, dict) and "name" in obj:
+                parsed_obj = obj
+                break
+        except json.JSONDecodeError:
+            pass
+        for val in _extract_json_values_from_text(cand):
+            if isinstance(val, list) and val and isinstance(val[0], dict):
+                val = val[0]
+            if isinstance(val, dict) and "name" in val:
+                parsed_obj = val
+                break
+        if parsed_obj is not None:
+            break
+
+    if parsed_obj is None:
+        return None, "output is not a valid JSON object containing 'name' and 'arguments'"
+
+    name = str(parsed_obj.get("name") or "").strip()
+    if not name:
+        return None, "JSON object has empty 'name'"
+
+    if allowed_tools and name not in allowed_tools:
+        return None, f"unknown tool name {name!r}; must be one of {allowed_tools}"
+
+    args = parsed_obj.get("arguments")
+    if args is None:
+        args = {}
+    elif isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except json.JSONDecodeError:
+            return None, "'arguments' is a non-JSON string; must be a JSON object"
+    if not isinstance(args, dict):
+        return None, f"'arguments' must be a JSON object, got {type(args).__name__}"
+
+    if respond_tool and name == respond_tool:
+        if "content" not in args:
+            for alt_key in ("message", "text", "response", "reply"):
+                if isinstance(args.get(alt_key), str) and args[alt_key].strip():
+                    args = {"content": args[alt_key]}
+                    break
+        content_val = args.get("content")
+        if not isinstance(content_val, str) or not content_val.strip():
+            return None, f"'{respond_tool}' tool requires non-empty string 'arguments.content'"
+
+    canonical = json.dumps({"name": name, "arguments": args}, ensure_ascii=False)
+    return canonical, None
+
+
 def resolve_runtime_llm_config(
     model: Optional[str] = None,
     endpoint: Optional[str] = None,
@@ -310,7 +490,7 @@ def extract_prompt_from_a2a_params(params: Dict[str, Any]) -> Tuple[str, Optiona
 
 
 class _ContextSession:
-    """Isolated per-`context_id` ActorII VM + AgentHarness session."""
+    """Isolated per-`context_id` ActorII VM + AgentHarness (or external JSON-tool) session."""
 
     def __init__(self, context_id: str) -> None:
         self.context_id = context_id
@@ -319,6 +499,10 @@ class _ContextSession:
         self.harness: Any = None
         self.sandbox: Any = None
         self.turn_count: int = 0
+        # Active when the Green Agent supplies external JSON function schemas (e.g. Tau2)
+        self.json_tool_protocol: Optional[Dict[str, Any]] = None
+        self.json_tool_messages: List[Dict[str, str]] = []
+        self.llm_client: Any = None
 
 
 class BilbyPurpleRuntime:
@@ -335,6 +519,7 @@ class BilbyPurpleRuntime:
         enable_engrams: bool = False,
         max_contexts: int = MAX_CONTEXT_SESSIONS,
         runner: Optional[Callable[[str, int], Dict[str, Any]]] = None,
+        json_tool_llm: Optional[Callable[[List[Dict[str, str]]], str]] = None,
     ) -> None:
         resolved_model, resolved_endpoint = resolve_runtime_llm_config(model=model, endpoint=endpoint)
         self.model = resolved_model
@@ -345,6 +530,7 @@ class BilbyPurpleRuntime:
         self.enable_engrams = bool(enable_engrams)
         self.max_contexts = max(1, int(max_contexts))
         self._custom_runner = runner
+        self._json_tool_llm = json_tool_llm
 
         self._lock = threading.Lock()
         self._sessions: "collections.OrderedDict[str, _ContextSession]" = collections.OrderedDict()
@@ -358,7 +544,10 @@ class BilbyPurpleRuntime:
     @property
     def is_bootstrapped(self) -> bool:
         with self._lock:
-            return any(s.vm is not None and s.harness is not None for s in self._sessions.values())
+            return any(
+                (s.vm is not None and s.harness is not None) or s.json_tool_protocol is not None
+                for s in self._sessions.values()
+            )
 
     @property
     def active_contexts(self) -> int:
@@ -377,17 +566,31 @@ class BilbyPurpleRuntime:
                 self._sessions.popitem(last=False)
             return sess
 
+    def _configure_llm_env_locked(self) -> None:
+        os.environ.setdefault("ACTORII_HOST_LOCKDOWN", "0")
+        os.environ.setdefault("ACTORII_BENCH_STRICT", "1")
+        os.environ.setdefault("ACTORII_DISABLE_DEMO_TWINS", "1")
+        os.environ["ACTORII_LLM_MODEL"] = self.model
+        if self.endpoint:
+            os.environ["ACTORII_LLM_ENDPOINT"] = self.endpoint
+        matched_key = resolve_endpoint_api_key(self.endpoint)
+        if matched_key and not os.environ.get("ACTORII_LLM_API_KEY", "").strip():
+            os.environ["ACTORII_LLM_API_KEY"] = matched_key
+
+    def _ensure_llm_client_locked(self, sess: _ContextSession) -> Any:
+        if sess.llm_client is None:
+            self._configure_llm_env_locked()
+            from actorii.ai import ValkyrieLLMClient
+
+            sess.llm_client = ValkyrieLLMClient(
+                endpoint=self.endpoint,
+                model=self.model,
+            )
+        return sess.llm_client
+
     def _ensure_session_bootstrapped_locked(self, sess: _ContextSession) -> Tuple[Any, Any, Any]:
         if sess.vm is None or sess.harness is None:
-            os.environ.setdefault("ACTORII_HOST_LOCKDOWN", "0")
-            os.environ.setdefault("ACTORII_BENCH_STRICT", "1")
-            os.environ.setdefault("ACTORII_DISABLE_DEMO_TWINS", "1")
-            os.environ["ACTORII_LLM_MODEL"] = self.model
-            if self.endpoint:
-                os.environ["ACTORII_LLM_ENDPOINT"] = self.endpoint
-            matched_key = resolve_endpoint_api_key(self.endpoint)
-            if matched_key and not os.environ.get("ACTORII_LLM_API_KEY", "").strip():
-                os.environ["ACTORII_LLM_API_KEY"] = matched_key
+            self._configure_llm_env_locked()
 
             from actorii.harness import bootstrap_agent_harness
 
@@ -403,6 +606,78 @@ class BilbyPurpleRuntime:
                 memory_namespace=f"agentbeats_{uuid.uuid4().hex[:8]}",
             )
         return sess.vm, sess.harness, sess.sandbox
+
+    def _execute_json_tool_turn_locked(
+        self,
+        sess: _ContextSession,
+        prompt: str,
+        *,
+        is_first_turn: bool,
+    ) -> Dict[str, Any]:
+        proto = sess.json_tool_protocol
+        assert proto is not None
+        allowed_tools: List[str] = proto["tool_names"]
+        respond_tool: Optional[str] = proto["respond_tool"]
+
+        if is_first_turn:
+            sess.json_tool_messages = [{"role": "system", "content": proto["system_prompt"]}]
+            turn_user_content = proto["initial_user_msg"] or "Begin the conversation."
+        else:
+            turn_user_content = prompt
+
+        sess.json_tool_messages.append({"role": "user", "content": turn_user_content})
+
+        def _invoke(msgs: List[Dict[str, str]]) -> str:
+            if self._json_tool_llm is not None:
+                return str(self._json_tool_llm(msgs))
+            client = self._ensure_llm_client_locked(sess)
+            return str(client.complete_messages(msgs, max_tokens=1600, temperature=0.0))
+
+        attempt_msgs = [dict(m) for m in sess.json_tool_messages]
+        last_raw = ""
+        canonical_json: Optional[str] = None
+        steps_used = 0
+        for attempt in range(3):
+            steps_used = attempt + 1
+            last_raw = _invoke(attempt_msgs)
+            parsed, err = parse_and_validate_json_tool_call(
+                last_raw,
+                allowed_tools=allowed_tools,
+                respond_tool=respond_tool,
+            )
+            if parsed is not None:
+                canonical_json = parsed
+                break
+            attempt_msgs.append({"role": "assistant", "content": last_raw or "(empty)"})
+            attempt_msgs.append(
+                {
+                    "role": "user",
+                    "content": (
+                        f"FORMAT ERROR: {err}. Output ONLY a single raw valid JSON object "
+                        f'{{"name": "<tool>", "arguments": {{...}}}} with no markdown fences and '
+                        f"no extra prose. Allowed tools: [{', '.join(allowed_tools)}]. "
+                        "If you need to look up or change data, invoke the tool directly rather "
+                        "than promising to do so."
+                    ),
+                }
+            )
+
+        if canonical_json is None:
+            fallback_text = _strip_complete_prefix(_THINK_BLOCK_RE.sub("", last_raw).strip())
+            if respond_tool:
+                canonical_json = json.dumps(
+                    {"name": respond_tool, "arguments": {"content": fallback_text or "How can I help you?"}},
+                    ensure_ascii=False,
+                )
+            else:
+                canonical_json = fallback_text
+
+        sess.json_tool_messages.append({"role": "assistant", "content": canonical_json})
+        return {
+            "reply": canonical_json,
+            "status": "completed",
+            "steps": steps_used,
+        }
 
     def execute_turn(
         self,
@@ -425,16 +700,30 @@ class BilbyPurpleRuntime:
                 except TypeError:
                     exec_out = self._custom_runner(prompt, steps_budget)
             else:
-                vm, harness, _sandbox = self._ensure_session_bootstrapped_locked(sess)
-                raw = vm.eval_chunk(
-                    f"runGoal(Actor[#Harness], {json.dumps(prompt)}, {steps_budget})!!"
-                )
-                fields = getattr(harness, "_fields", {}) or {}
-                exec_out = {
-                    "reply": _strip_complete_prefix(str(raw or "")),
-                    "status": str(fields.get("status", "completed") or "completed"),
-                    "steps": int(fields.get("stepCount", 0) or 0),
-                }
+                is_first_json_turn = False
+                if sess.turn_count == 1 and sess.json_tool_protocol is None:
+                    detected = detect_external_json_tool_protocol(prompt)
+                    if detected is not None:
+                        sess.json_tool_protocol = detected
+                        is_first_json_turn = True
+
+                if sess.json_tool_protocol is not None:
+                    exec_out = self._execute_json_tool_turn_locked(
+                        sess,
+                        prompt,
+                        is_first_turn=is_first_json_turn,
+                    )
+                else:
+                    vm, harness, _sandbox = self._ensure_session_bootstrapped_locked(sess)
+                    raw = vm.eval_chunk(
+                        f"runGoal(Actor[#Harness], {json.dumps(prompt)}, {steps_budget})!!"
+                    )
+                    fields = getattr(harness, "_fields", {}) or {}
+                    exec_out = {
+                        "reply": _strip_complete_prefix(str(raw or "")),
+                        "status": str(fields.get("status", "completed") or "completed"),
+                        "steps": int(fields.get("stepCount", 0) or 0),
+                    }
 
             reply_text = _strip_complete_prefix(str(exec_out.get("reply") or ""))
             return {
