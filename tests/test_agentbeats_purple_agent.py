@@ -17,6 +17,7 @@ from deploy.arena_adapters.agentbeats_purple_agent import (
     detect_external_json_tool_protocol,
     normalize_provider_model_and_endpoint,
     parse_and_validate_json_tool_call,
+    parse_terminal_bench_shell_v1,
     resolve_endpoint_api_key,
     resolve_runtime_llm_config,
 )
@@ -326,3 +327,44 @@ def test_json_tool_multi_turn_pins_system_and_self_corrects() -> None:
     assert seen_calls[0][0]["role"] == "system"
     assert seen_calls[2][0]["content"] == seen_calls[0][0]["content"]
     assert [m["role"] for m in seen_calls[2]] == ["system", "user", "assistant", "user"]
+
+
+def test_terminal_bench_shell_v1_multi_step_bridge() -> None:
+    assert parse_terminal_bench_shell_v1("plain text") is None
+    assert parse_terminal_bench_shell_v1('{"kind": "task", "protocol": "terminal-bench-shell-v1", "instruction": "fix git"}') is not None
+
+    def _fake_tb_worker(instruction: str, exec_cb: Any) -> str:
+        assert instruction == "Create /app/hello.txt containing OK"
+        rc1, out1, _ = exec_cb("ls -la /app", 15)
+        assert rc1 == 0 and "app" in out1
+        rc2, _, _ = exec_cb("echo OK > /app/hello.txt", 30)
+        assert rc2 == 0
+        return "Created /app/hello.txt with OK."
+
+    rt = BilbyPurpleRuntime(model="openai/gpt-4o-mini", tb_shell_worker=_fake_tb_worker)
+    r1 = rt.execute_turn(
+        json.dumps(
+            {
+                "kind": "task",
+                "protocol": "terminal-bench-shell-v1",
+                "instruction": "Create /app/hello.txt containing OK",
+            }
+        ),
+        context_id="tb-ctx-1",
+    )
+    m1 = json.loads(r1["reply"])
+    assert m1 == {"kind": "exec_request", "command": "ls -la /app", "timeout": 15}
+
+    r2 = rt.execute_turn(
+        json.dumps({"kind": "exec_result", "exit_code": 0, "stdout": "drwxr-xr-x app", "stderr": ""}),
+        context_id="tb-ctx-1",
+    )
+    m2 = json.loads(r2["reply"])
+    assert m2 == {"kind": "exec_request", "command": "echo OK > /app/hello.txt", "timeout": 30}
+
+    r3 = rt.execute_turn(
+        json.dumps({"kind": "exec_result", "exit_code": 0, "stdout": "", "stderr": ""}),
+        context_id="tb-ctx-1",
+    )
+    m3 = json.loads(r3["reply"])
+    assert m3 == {"kind": "final", "output": "Created /app/hello.txt with OK."}

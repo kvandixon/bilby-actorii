@@ -26,11 +26,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import collections
 import datetime as _dt
 import json
 import os
+import queue
 import re
+import shlex
 import sys
 import threading
 import time
@@ -353,6 +356,186 @@ def parse_and_validate_json_tool_call(
     return canonical, None
 
 
+_HOST_ONLY_TWINS = (
+    "Valkyrie", "System", "Jetson", "Pantry", "Hue",
+    "Telegram", "Proxy", "Ops", "Thermometer", "ThermoUI",
+    "Network", "NetTopo", "ProductLearner", "Web",
+)
+
+
+def parse_terminal_bench_shell_v1(prompt: str) -> Optional[Dict[str, Any]]:
+    """Detect incoming `terminal-bench-shell-v1` JSON protocol envelopes (`task` or `exec_result`)."""
+    s = str(prompt or "").strip()
+    if not s.startswith("{"):
+        return None
+    try:
+        payload = json.loads(s)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    kind = payload.get("kind")
+    if kind == "task" and (
+        payload.get("protocol") == "terminal-bench-shell-v1"
+        or isinstance(payload.get("instruction"), str)
+    ):
+        return payload
+    if kind == "exec_result" and "exit_code" in payload:
+        return payload
+    return None
+
+
+def _build_a2a_remote_host_bridge(
+    exec_fn: Callable[[str, int], Tuple[int, str, str]],
+) -> Any:
+    """Wrap an A2A `terminal-bench-shell-v1` exec callback as an ActorII `Actor[#Host]` bridge."""
+    from actorii.bridge import actor_bridge, actor_command, actor_query
+
+    @actor_bridge
+    class A2ARemoteHostBridge:
+        def __init__(self, fn: Callable[[str, int], Tuple[int, str, str]]) -> None:
+            self._fn = fn
+
+        def _exec_raw(self, command: str, timeout_sec: int = 60) -> Tuple[int, str, str]:
+            cmd = str(command or "")
+            if not cmd.strip():
+                return 1, "", "empty command"
+            capped = max(1, min(300, int(timeout_sec or 60)))
+            return self._fn(cmd, capped)
+
+        @actor_command
+        def execShell(self, command: str, timeout: int = 60) -> str:
+            rc, out, err = self._exec_raw(str(command), timeout_sec=int(timeout or 60))
+            parts = []
+            if out.strip():
+                parts.append(out.rstrip())
+            if err.strip():
+                parts.append(f"[stderr]\n{err.rstrip()}")
+            body = "\n".join(parts) if parts else "(no output)"
+            if len(body) > 6000:
+                body = body[:5900] + f"\n... [truncated {len(body) - 5900} chars]"
+            return f"[exit={rc}]\n{body}"
+
+        @actor_query
+        def readFile(self, path: str, startLine: int = 1, endLine: int = 200) -> str:
+            s = max(1, int(startLine or 1))
+            e = max(s, int(endLine or 200))
+            cmd = f"sed -n '{s},{e}p' {shlex.quote(str(path))}"
+            rc, out, err = self._exec_raw(cmd, timeout_sec=15)
+            return out if rc == 0 else f"ERROR (rc={rc}): {err or out}"
+
+        @actor_command
+        def writeFile(self, path: str, content: str) -> str:
+            b64 = base64.b64encode(str(content).encode("utf-8")).decode("ascii")
+            qpath = shlex.quote(str(path))
+            cmd = f"mkdir -p $(dirname {qpath}) && printf %s {shlex.quote(b64)} | base64 -d > {qpath}"
+            rc, out, err = self._exec_raw(cmd, timeout_sec=15)
+            return f"Wrote {len(str(content))} bytes to {path}" if rc == 0 else f"ERROR (rc={rc}): {err or out}"
+
+        @actor_command
+        def editFile(self, path: str, target: str, replacement: str) -> str:
+            qpath = shlex.quote(str(path))
+            rc, out, err = self._exec_raw(f"base64 {qpath} | tr -d '\\r\\n'", timeout_sec=15)
+            if rc != 0:
+                return f"ERROR (rc={rc}): {err or out}"
+            try:
+                content = base64.b64decode(out.strip().encode("ascii")).decode("utf-8", errors="replace")
+            except Exception as exc:
+                return f"ERROR: failed to decode {path}: {exc}"
+            t_str = str(target)
+            r_str = str(replacement)
+            if t_str not in content:
+                return f"ERROR: target not found in {path} (read the file first to copy the exact lines)"
+            updated = content.replace(t_str, r_str, 1)
+            b64_new = base64.b64encode(updated.encode("utf-8")).decode("ascii")
+            w_cmd = f"printf %s {shlex.quote(b64_new)} | base64 -d > {qpath}"
+            rc2, out2, err2 = self._exec_raw(w_cmd, timeout_sec=15)
+            return f"Edited {path}" if rc2 == 0 else f"ERROR (rc={rc2}): {err2 or out2}"
+
+        @actor_query
+        def listFiles(self, path: str = ".") -> str:
+            rc, out, err = self._exec_raw(f"ls -la {shlex.quote(str(path))}", timeout_sec=15)
+            return out if rc == 0 else f"ERROR (rc={rc}): {err or out}"
+
+        @actor_query
+        def searchFile(self, pattern: str, path: str = ".") -> str:
+            rc, out, err = self._exec_raw(
+                f"grep -rn {shlex.quote(str(pattern))} {shlex.quote(str(path))} | head -n 60",
+                timeout_sec=15,
+            )
+            return out if out.strip() else f"(no matches, rc={rc})"
+
+    return A2ARemoteHostBridge(exec_fn)
+
+
+class _TBShellSession:
+    """Two-queue worker session driving ActorII `AgentHarness` over A2A `terminal-bench-shell-v1`."""
+
+    def __init__(
+        self,
+        *,
+        worker_fn: Callable[[str, Callable[[str, int], Tuple[int, str, str]]], str],
+    ) -> None:
+        self._worker_fn = worker_fn
+        self._outbound: "queue.Queue[Dict[str, Any]]" = queue.Queue(maxsize=1)
+        self._inbound: "queue.Queue[Optional[Tuple[int, str, str]]]" = queue.Queue(maxsize=1)
+        self._closed = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+        self.done = False
+        self.exec_count = 0
+
+    def _exec_callback(self, command: str, timeout: int) -> Tuple[int, str, str]:
+        if self._closed.is_set():
+            raise RuntimeError("terminal-bench-shell-v1 session closed")
+        self.exec_count += 1
+        self._outbound.put(
+            {
+                "kind": "exec_request",
+                "command": str(command),
+                "timeout": int(max(1, min(300, int(timeout or 60)))),
+            }
+        )
+        res = self._inbound.get()
+        if res is None or self._closed.is_set():
+            raise RuntimeError("terminal-bench-shell-v1 session closed")
+        return res
+
+    def _run_worker(self, instruction: str) -> None:
+        try:
+            output = self._worker_fn(instruction, self._exec_callback)
+            self.done = True
+            if not self._closed.is_set():
+                self._outbound.put({"kind": "final", "output": str(output or "")})
+        except Exception as exc:
+            self.done = True
+            if not self._closed.is_set():
+                self._outbound.put(
+                    {"kind": "final", "output": f"ERROR ({type(exc).__name__}): {exc}"}
+                )
+
+    def start(self, instruction: str) -> Dict[str, Any]:
+        self._thread = threading.Thread(
+            target=self._run_worker,
+            args=(instruction,),
+            daemon=True,
+        )
+        self._thread.start()
+        return self._outbound.get()
+
+    def feed_result(self, exit_code: int, stdout: str, stderr: str) -> Dict[str, Any]:
+        if self.done:
+            return {"kind": "final", "output": "Task already completed."}
+        self._inbound.put((int(exit_code), str(stdout or ""), str(stderr or "")))
+        return self._outbound.get()
+
+    def close(self) -> None:
+        self._closed.set()
+        try:
+            self._inbound.put_nowait(None)
+        except queue.Full:
+            pass
+
+
 def resolve_runtime_llm_config(
     model: Optional[str] = None,
     endpoint: Optional[str] = None,
@@ -490,7 +673,7 @@ def extract_prompt_from_a2a_params(params: Dict[str, Any]) -> Tuple[str, Optiona
 
 
 class _ContextSession:
-    """Isolated per-`context_id` ActorII VM + AgentHarness (or external JSON-tool) session."""
+    """Isolated per-`context_id` ActorII VM + AgentHarness (or external JSON-tool / TB shell) session."""
 
     def __init__(self, context_id: str) -> None:
         self.context_id = context_id
@@ -503,6 +686,13 @@ class _ContextSession:
         self.json_tool_protocol: Optional[Dict[str, Any]] = None
         self.json_tool_messages: List[Dict[str, str]] = []
         self.llm_client: Any = None
+        # Active when the Green Agent speaks `terminal-bench-shell-v1`
+        self.tb_shell_session: Optional[_TBShellSession] = None
+
+    def close(self) -> None:
+        if self.tb_shell_session is not None:
+            self.tb_shell_session.close()
+            self.tb_shell_session = None
 
 
 class BilbyPurpleRuntime:
@@ -520,6 +710,9 @@ class BilbyPurpleRuntime:
         max_contexts: int = MAX_CONTEXT_SESSIONS,
         runner: Optional[Callable[[str, int], Dict[str, Any]]] = None,
         json_tool_llm: Optional[Callable[[List[Dict[str, str]]], str]] = None,
+        tb_shell_worker: Optional[
+            Callable[[str, Callable[[str, int], Tuple[int, str, str]]], str]
+        ] = None,
     ) -> None:
         resolved_model, resolved_endpoint = resolve_runtime_llm_config(model=model, endpoint=endpoint)
         self.model = resolved_model
@@ -531,6 +724,7 @@ class BilbyPurpleRuntime:
         self.max_contexts = max(1, int(max_contexts))
         self._custom_runner = runner
         self._json_tool_llm = json_tool_llm
+        self._tb_shell_worker = tb_shell_worker
 
         self._lock = threading.Lock()
         self._sessions: "collections.OrderedDict[str, _ContextSession]" = collections.OrderedDict()
@@ -545,7 +739,9 @@ class BilbyPurpleRuntime:
     def is_bootstrapped(self) -> bool:
         with self._lock:
             return any(
-                (s.vm is not None and s.harness is not None) or s.json_tool_protocol is not None
+                (s.vm is not None and s.harness is not None)
+                or s.json_tool_protocol is not None
+                or s.tb_shell_session is not None
                 for s in self._sessions.values()
             )
 
@@ -563,7 +759,8 @@ class BilbyPurpleRuntime:
             sess = _ContextSession(context_id)
             self._sessions[context_id] = sess
             while len(self._sessions) > self.max_contexts:
-                self._sessions.popitem(last=False)
+                _, evicted = self._sessions.popitem(last=False)
+                evicted.close()
             return sess
 
     def _configure_llm_env_locked(self) -> None:
@@ -679,6 +876,95 @@ class BilbyPurpleRuntime:
             "steps": steps_used,
         }
 
+    def _run_tb_shell_actor_worker(
+        self,
+        instruction: str,
+        exec_callback: Callable[[str, int], Tuple[int, str, str]],
+    ) -> str:
+        """Bootstrap an isolated ActorII VM + AgentHarness wired to `exec_callback` via `Actor[#Host]`."""
+        self._configure_llm_env_locked()
+        tb_steps = max(60, self.max_steps)
+        from actorii.core import Symbol
+        from actorii.harness import bootstrap_agent_harness
+
+        vm, _harness, _sandbox = bootstrap_agent_harness(
+            name="Bilby",
+            model=self.model,
+            endpoint=self.endpoint,
+            max_steps=tb_steps,
+            max_failures=12,
+            gas_limit=self.gas_limit,
+            enable_guardrails=True,
+            enable_memory_graph=self.enable_memory_graph,
+            enable_engrams=self.enable_engrams,
+            memory_namespace=f"tb_a2a_{uuid.uuid4().hex[:8]}",
+        )
+        prev_lock = getattr(vm, "lock_system_singletons", True)
+        vm.lock_system_singletons = False
+        try:
+            bridge = _build_a2a_remote_host_bridge(exec_callback)
+            vm.expose_object(bridge, global_key="#Host")
+            actor_pool = vm.global_vars.get("Actor")
+            if isinstance(actor_pool, dict):
+                for host_only_key in _HOST_ONLY_TWINS:
+                    actor_pool.pop(host_only_key, None)
+                    actor_pool.pop(Symbol(host_only_key), None)
+        finally:
+            vm.lock_system_singletons = prev_lock
+
+        goal_text = (
+            "TERMINAL-BENCH CONTAINER TASK (live Docker environment bound to `Actor[#Host]`):\n"
+            "- On Step 1, immediately emit an Actor 4.1 command ending in `!!` "
+            '(e.g. `execShell(Actor[#Host], "ls -la /app", 15)!!`) to inspect the container.\n'
+            '- Prefer `writeFile(Actor[#Host], path, """...""")!!` and `editFile(Actor[#Host], path, """old""", """new""")!!` '
+            "over brittle nested shell quoting (`perl -0pi`, `sed -i`, multiline `python3 -c`). Both work even without `python3` in the container.\n"
+            "- When compiling inside Docker, use modest parallelism (`make -j4`, never `-j28`) to avoid container OOM/swap hangs; "
+            "when a build or test fails, inspect the FIRST error (`head -40`), not just `tail -20`.\n"
+            "- Before replying `COMPLETE: <summary>`, verify EVERY requirement in the instruction — including edge cases, "
+            "cancellation/error paths, exact output file formats, and exhaustive candidate checks.\n\n"
+            f"TASK INSTRUCTION:\n{instruction}"
+        )
+        raw = vm.eval_chunk(f"runGoal(Actor[#Harness], {json.dumps(goal_text)}, {tb_steps})!!")
+        return _strip_complete_prefix(str(raw or ""))
+
+    def _execute_tb_shell_turn_locked(
+        self,
+        sess: _ContextSession,
+        payload: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        kind = payload.get("kind")
+        if kind == "task":
+            if sess.tb_shell_session is not None:
+                sess.tb_shell_session.close()
+            worker_fn = self._tb_shell_worker or self._run_tb_shell_actor_worker
+            sess.tb_shell_session = _TBShellSession(worker_fn=worker_fn)
+            instruction = str(payload.get("instruction") or "")
+            out_msg = sess.tb_shell_session.start(instruction)
+        elif kind == "exec_result":
+            if sess.tb_shell_session is None:
+                out_msg = {"kind": "final", "output": "ERROR: exec_result received with no active task session."}
+            else:
+                out_msg = sess.tb_shell_session.feed_result(
+                    int(payload.get("exit_code", 0) or 0),
+                    str(payload.get("stdout", "") or ""),
+                    str(payload.get("stderr", "") or ""),
+                )
+        else:
+            out_msg = {"kind": "final", "output": f"ERROR: unsupported terminal-bench-shell-v1 kind {kind!r}"}
+
+        if out_msg.get("kind") == "final" and sess.tb_shell_session is not None:
+            steps_n = sess.tb_shell_session.exec_count
+            sess.tb_shell_session.close()
+            sess.tb_shell_session = None
+        else:
+            steps_n = sess.tb_shell_session.exec_count if sess.tb_shell_session is not None else 0
+
+        return {
+            "reply": json.dumps(out_msg, ensure_ascii=False),
+            "status": "completed",
+            "steps": steps_n,
+        }
+
     def execute_turn(
         self,
         prompt: str,
@@ -700,30 +986,34 @@ class BilbyPurpleRuntime:
                 except TypeError:
                     exec_out = self._custom_runner(prompt, steps_budget)
             else:
-                is_first_json_turn = False
-                if sess.turn_count == 1 and sess.json_tool_protocol is None:
-                    detected = detect_external_json_tool_protocol(prompt)
-                    if detected is not None:
-                        sess.json_tool_protocol = detected
-                        is_first_json_turn = True
-
-                if sess.json_tool_protocol is not None:
-                    exec_out = self._execute_json_tool_turn_locked(
-                        sess,
-                        prompt,
-                        is_first_turn=is_first_json_turn,
-                    )
+                tb_payload = parse_terminal_bench_shell_v1(prompt)
+                if tb_payload is not None:
+                    exec_out = self._execute_tb_shell_turn_locked(sess, tb_payload)
                 else:
-                    vm, harness, _sandbox = self._ensure_session_bootstrapped_locked(sess)
-                    raw = vm.eval_chunk(
-                        f"runGoal(Actor[#Harness], {json.dumps(prompt)}, {steps_budget})!!"
-                    )
-                    fields = getattr(harness, "_fields", {}) or {}
-                    exec_out = {
-                        "reply": _strip_complete_prefix(str(raw or "")),
-                        "status": str(fields.get("status", "completed") or "completed"),
-                        "steps": int(fields.get("stepCount", 0) or 0),
-                    }
+                    is_first_json_turn = False
+                    if sess.turn_count == 1 and sess.json_tool_protocol is None:
+                        detected = detect_external_json_tool_protocol(prompt)
+                        if detected is not None:
+                            sess.json_tool_protocol = detected
+                            is_first_json_turn = True
+
+                    if sess.json_tool_protocol is not None:
+                        exec_out = self._execute_json_tool_turn_locked(
+                            sess,
+                            prompt,
+                            is_first_turn=is_first_json_turn,
+                        )
+                    else:
+                        vm, harness, _sandbox = self._ensure_session_bootstrapped_locked(sess)
+                        raw = vm.eval_chunk(
+                            f"runGoal(Actor[#Harness], {json.dumps(prompt)}, {steps_budget})!!"
+                        )
+                        fields = getattr(harness, "_fields", {}) or {}
+                        exec_out = {
+                            "reply": _strip_complete_prefix(str(raw or "")),
+                            "status": str(fields.get("status", "completed") or "completed"),
+                            "steps": int(fields.get("stepCount", 0) or 0),
+                        }
 
             reply_text = _strip_complete_prefix(str(exec_out.get("reply") or ""))
             return {
