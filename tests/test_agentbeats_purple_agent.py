@@ -14,7 +14,9 @@ from deploy.arena_adapters.agentbeats_purple_agent import (
     BilbyPurpleRuntime,
     build_agent_card,
     create_server,
+    detect_external_json_tool_protocol,
     normalize_provider_model_and_endpoint,
+    parse_and_validate_json_tool_call,
     resolve_endpoint_api_key,
     resolve_runtime_llm_config,
 )
@@ -214,3 +216,113 @@ def test_stdlib_a2a_server_no_duplicate_reply_and_context_isolation() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+_SAMPLE_TAU2_TURN1 = """# Airline Agent Policy
+Always verify reservation details before modifying bookings.
+
+Here's a list of tools you can use (you can use at most one tool at a time):
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "get_reservation_details",
+      "description": "Fetch reservation details.",
+      "parameters": {"type": "object", "properties": {"reservation_id": {"type": "string"}}}
+    }
+  }
+]
+
+Additionally, you can respond to the user with the following call:
+{
+  "type": "function",
+  "function": {
+    "name": "respond",
+    "description": "Respond directly to the user.",
+    "parameters": {"type": "object", "properties": {"content": {"type": "string"}}}
+  }
+}
+
+Please respond in JSON format.
+The JSON should contain:
+- "name": the tool call function name.
+- "arguments": the arguments for the tool call.
+
+Now here are the user messages:
+Hi, can you check reservation RES123?"""
+
+
+def test_detect_external_json_tool_protocol() -> None:
+    assert detect_external_json_tool_protocol("Compute 27 * 14 and reply with ONLY the integer.") is None
+
+    proto = detect_external_json_tool_protocol(_SAMPLE_TAU2_TURN1)
+    assert proto is not None
+    assert proto["tool_names"] == ["get_reservation_details", "respond"]
+    assert proto["respond_tool"] == "respond"
+    assert proto["initial_user_msg"] == "Hi, can you check reservation RES123?"
+    assert "Airline Agent Policy" in proto["system_prompt"]
+    assert "valid JSON object" in proto["system_prompt"]
+
+
+def test_parse_and_validate_json_tool_call() -> None:
+    allowed = ["get_reservation_details", "respond"]
+
+    # Markdown fenced + thinking tags
+    raw = '<think>need lookup</think>\n```json\n{"name": "get_reservation_details", "arguments": {"reservation_id": "RES123"}}\n```'
+    parsed, err = parse_and_validate_json_tool_call(raw, allowed_tools=allowed)
+    assert err is None
+    assert json.loads(parsed or "") == {
+        "name": "get_reservation_details",
+        "arguments": {"reservation_id": "RES123"},
+    }
+
+    # Unknown tool rejected
+    parsed2, err2 = parse_and_validate_json_tool_call(
+        '{"name": "nonexistent_tool", "arguments": {}}', allowed_tools=allowed
+    )
+    assert parsed2 is None and err2 is not None and "unknown tool name" in err2
+
+    # Plain prose rejected
+    parsed3, err3 = parse_and_validate_json_tool_call(
+        "Let me fetch the reservation details now.", allowed_tools=allowed
+    )
+    assert parsed3 is None and err3 is not None
+
+
+def test_json_tool_multi_turn_pins_system_and_self_corrects() -> None:
+    seen_calls: list[list[dict[str, str]]] = []
+    scripted = iter(
+        [
+            # Turn 1 attempt 1: bad prose -> triggers self-correction
+            "Let me fetch the reservation details now.",
+            # Turn 1 attempt 2: valid JSON tool call
+            '{"name": "get_reservation_details", "arguments": {"reservation_id": "RES123"}}',
+            # Turn 2 after tool result: valid respond JSON
+            '```json\n{"name": "respond", "arguments": {"content": "Your flight is on time."}}\n```',
+        ]
+    )
+
+    def _fake_llm(messages: list[dict[str, str]]) -> str:
+        seen_calls.append(messages)
+        return next(scripted)
+
+    rt = BilbyPurpleRuntime(model="openai/gpt-4o-mini", json_tool_llm=_fake_llm)
+    t1 = rt.execute_turn(_SAMPLE_TAU2_TURN1, context_id="tau2-ep-1")
+    assert json.loads(t1["reply"]) == {
+        "name": "get_reservation_details",
+        "arguments": {"reservation_id": "RES123"},
+    }
+    assert t1["steps"] == 2
+
+    t2 = rt.execute_turn(
+        "Tool 'get_reservation_details' result: {\"status\": \"on_time\"}",
+        context_id="tau2-ep-1",
+    )
+    assert json.loads(t2["reply"]) == {
+        "name": "respond",
+        "arguments": {"content": "Your flight is on time."},
+    }
+    # Verify byte-identical pinned system prompt across turns and clean history (no transient retry noise)
+    assert seen_calls[0][0]["role"] == "system"
+    assert seen_calls[2][0]["content"] == seen_calls[0][0]["content"]
+    assert [m["role"] for m in seen_calls[2]] == ["system", "user", "assistant", "user"]
