@@ -36,11 +36,13 @@ def make_proxy_handler(
     *,
     heartbeat_sec: float = 15.0,
     fast_path_sec: float = 1.5,
+    default_reasoning_effort: str = "",
 ) -> type[http.server.BaseHTTPRequestHandler]:
     upstream = upstream_base.rstrip("/")
     expected = f"Bearer {bearer_token}".encode("utf-8")
     hb_interval = max(1.0, float(heartbeat_sec))
     fp_wait = max(0.05, float(fast_path_sec))
+    def_effort = str(default_reasoning_effort or "").strip().lower()
 
     class _AuthProxyHandler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -282,6 +284,9 @@ def make_proxy_handler(
                     parsed_req = json.loads(req_body.decode("utf-8", errors="replace"))
                     if isinstance(parsed_req, dict):
                         wants_stream = bool(parsed_req.get("stream"))
+                        if def_effort and "reasoning_effort" not in parsed_req:
+                            parsed_req["reasoning_effort"] = def_effort
+                            req_body = json.dumps(parsed_req).encode("utf-8")
                 except json.JSONDecodeError:
                     pass
 
@@ -339,6 +344,11 @@ def main() -> int:
     parser.add_argument("--upstream", default="http://127.0.0.1:8080")
     parser.add_argument("--token-file", default=os.path.expanduser("~/.actorii/agentbeats_tunnel_token"))
     parser.add_argument("--heartbeat-sec", type=float, default=15.0)
+    parser.add_argument(
+        "--default-reasoning-effort",
+        default="",
+        help="Optional default reasoning_effort (e.g. 'medium' or 'low') injected when omitted by client",
+    )
     args = parser.parse_args()
 
     token = os.environ.get("VALKYRIE_TUNNEL_TOKEN", "").strip()
@@ -354,11 +364,16 @@ def main() -> int:
 
     server = http.server.ThreadingHTTPServer(
         (args.host, args.port),
-        make_proxy_handler(args.upstream, token, heartbeat_sec=args.heartbeat_sec),
+        make_proxy_handler(
+            args.upstream,
+            token,
+            heartbeat_sec=args.heartbeat_sec,
+            default_reasoning_effort=args.default_reasoning_effort,
+        ),
     )
     print(
         f"[llm-auth-proxy] listening on http://{args.host}:{args.port} -> {args.upstream} "
-        f"(auth=Bearer, sse_heartbeat={args.heartbeat_sec}s, token_file={args.token_file})",
+        f"(auth=Bearer, sse_heartbeat={args.heartbeat_sec}s, default_effort={args.default_reasoning_effort or 'upstream'}, token_file={args.token_file})",
         flush=True,
     )
     try:

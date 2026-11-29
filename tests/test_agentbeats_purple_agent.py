@@ -12,6 +12,7 @@ import pytest
 from deploy.arena_adapters.agentbeats_purple_agent import (
     ADAPTER_PROVIDER_ENDPOINTS,
     BilbyPurpleRuntime,
+    _TaskWallBudgetReached,
     _build_a2a_remote_host_bridge,
     build_agent_card,
     create_server,
@@ -539,3 +540,32 @@ def test_tunnel_proxy_sse_queue_heartbeats_and_fast_error(monkeypatch: pytest.Mo
         proxy.server_close()
         up.shutdown()
         up.server_close()
+
+
+def test_remote_host_bridge_spin_guard_and_wall_budget() -> None:
+    import time
+
+    def _noop_exec(cmd: str, timeout: int):
+        return 0, "ok", ""
+
+    bridge = _build_a2a_remote_host_bridge(_noop_exec, max_steps=12, wall_budget_sec=0.15)
+    # 4 consecutive curl calls trigger spin-guard
+    out = ""
+    for i in range(4):
+        out = bridge.execShell(f"curl -s http://example.invalid/{i}", 10)
+    assert "[spin-guard]" in out
+    assert "[budget-notice]" in out
+
+    # After wall budget elapses, next command cleanly stops execution and marks harness complete
+    class _FakeHarness:
+        def __init__(self) -> None:
+            self._fields = {"status": "running"}
+
+    fh = _FakeHarness()
+    bridge2 = _build_a2a_remote_host_bridge(_noop_exec, max_steps=12, wall_budget_sec=0.12, harness=fh)
+    bridge2.execShell("ls /app", 10)
+    time.sleep(0.15)
+    stop_out = bridge2.execShell("ls /app", 10)
+    assert "[wall-budget-reached]" in stop_out
+    assert bridge2.wall_budget_exceeded is True
+    assert str(fh._fields["status"]).lstrip("#") == "complete"

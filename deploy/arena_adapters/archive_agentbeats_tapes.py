@@ -81,7 +81,14 @@ def _load_cf_cancel_timestamps(tunnel_log_path: Optional[Path]) -> List[datetime
     return out
 
 
+_SOFT_WRAPPER_RE = re.compile(r'timeout(?:\s+-k\s+\d+)?\s+\d+\s+"\$_s"\s+-c\s+\'(.*?)\'\s+<\s+/dev/null')
+
+
 def _summarize_cmd(cmd: str, max_len: int = 180) -> str:
+    # Unwrap soft-timeout shell wrapper if present so film reviews show the real inner command
+    sm = _SOFT_WRAPPER_RE.search(cmd)
+    if sm:
+        cmd = sm.group(1).replace("'\"'\"'", "'")
     bm = _WRITEFILE_B64_RE.search(cmd)
     if bm:
         try:
