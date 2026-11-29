@@ -20,8 +20,10 @@ image persistence with modern LLM reasoning and dynamic bytecode synthesis:
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
+import random
 import re
 import socket
 import threading
@@ -329,21 +331,218 @@ class ValkyrieLLMClient:
         with self._lock:
             return dict(self.last_call_stats)
 
+    _RETRYABLE_HTTP_CODES = frozenset({408, 429, 500, 502, 503, 504, 520, 522, 524})
+    _TRANSIENT_DROP_TYPES = (
+        http.client.RemoteDisconnected,
+        http.client.IncompleteRead,
+        http.client.BadStatusLine,
+        ConnectionResetError,
+        BrokenPipeError,
+        ConnectionAbortedError,
+    )
+
+    @classmethod
+    def _is_retryable_transient_error(cls, exc: Exception) -> bool:
+        """Return True for transient gateway/rate-limit/connection-drop errors worth retrying with backoff.
+
+        Deliberately excludes local `ConnectionRefusedError` and HTTP 400/401/403/404 so offline tests
+        and auth errors fail fast instead of stalling in retry loops.
+        """
+        if isinstance(exc, urllib.error.HTTPError):
+            return getattr(exc, "code", 0) in cls._RETRYABLE_HTTP_CODES
+        if isinstance(exc, cls._TRANSIENT_DROP_TYPES):
+            return True
+        if isinstance(exc, urllib.error.URLError):
+            reason = getattr(exc, "reason", None)
+            if isinstance(reason, cls._TRANSIENT_DROP_TYPES):
+                return True
+            if isinstance(reason, OSError) and not isinstance(
+                reason, (ConnectionRefusedError, TimeoutError, socket.timeout)
+            ):
+                r_low = str(reason).lower()
+                if any(k in r_low for k in ("reset by peer", "broken pipe", "eof occurred", "remote end closed")):
+                    return True
+        return False
+
+    @staticmethod
+    def _retry_delay_seconds(exc: Exception, attempt: int, base_sec: float) -> float:
+        """Compute bounded exponential backoff (honoring numeric `Retry-After` when supplied)."""
+        if isinstance(exc, urllib.error.HTTPError) and exc.headers is not None:
+            ra = (exc.headers.get("Retry-After") or "").strip()
+            if ra:
+                try:
+                    return max(0.5, min(30.0, float(ra)))
+                except ValueError:
+                    pass
+        backoff = min(25.0, max(0.1, base_sec) * (2 ** attempt))
+        jitter = random.uniform(0.0, min(0.5, backoff * 0.25))
+        return backoff + jitter
+
+    @staticmethod
+    def _max_retries_and_base() -> Tuple[int, float]:
+        raw_n = os.environ.get("ACTORII_LLM_MAX_RETRIES", "4").strip()
+        raw_b = os.environ.get("ACTORII_LLM_RETRY_BASE_SEC", "2.0").strip()
+        try:
+            max_r = max(0, min(8, int(raw_n)))
+        except ValueError:
+            max_r = 4
+        try:
+            base_s = max(0.0, min(15.0, float(raw_b)))
+        except ValueError:
+            base_s = 2.0
+        return max_r, base_s
+
+    @staticmethod
+    def _should_use_sse_stream(url: str) -> bool:
+        """Enable SSE streaming automatically on remote OpenAI-compatible endpoints (defeating ~100s proxy idle cuts)."""
+        if "/api/chat" in url:
+            return False
+        mode = os.environ.get("ACTORII_LLM_STREAM", "auto").strip().lower()
+        if mode in ("0", "false", "off", "no"):
+            return False
+        if mode in ("1", "true", "on", "yes"):
+            return True
+        u = str(url or "").lower()
+        is_local = any(h in u for h in ("127.0.0.1", "localhost", "host.docker.internal", "[::1]"))
+        return not is_local
+
     @staticmethod
     def _is_fallback_eligible_error(exc: Exception) -> bool:
-        """Allow fallback to secondary local endpoint only on connection refusal or 502/503/504 gateway errors (never HTTP 4xx or full timeouts)."""
+        """Allow fallback to secondary local endpoint only on connection refusal or 502/503/504/52x gateway errors (never HTTP 4xx or full timeouts)."""
         if isinstance(exc, (TimeoutError, socket.timeout)):
             return False
         if isinstance(exc, urllib.error.HTTPError):
-            return getattr(exc, "code", 0) in (502, 503, 504)
+            return getattr(exc, "code", 0) in (500, 502, 503, 504, 520, 522, 524)
         if isinstance(exc, urllib.error.URLError):
             reason = getattr(exc, "reason", None)
             if isinstance(reason, (TimeoutError, socket.timeout)):
                 return False
             return True
-        if isinstance(exc, (ConnectionError, ConnectionRefusedError)):
+        if isinstance(exc, (ConnectionError, ConnectionRefusedError, http.client.RemoteDisconnected, http.client.IncompleteRead)):
             return True
         return False
+
+    @classmethod
+    def _parse_sse_stream(cls, resp: Any) -> Dict[str, Any]:
+        """Reassemble an OpenAI-compatible `text/event-stream` response (ignoring `: keep-alive` comments)."""
+        content_parts: List[str] = []
+        reasoning_parts: List[str] = []
+        finish_reason: Optional[str] = None
+        usage: Dict[str, Any] = {}
+        stream_error: Optional[Tuple[int, str]] = None
+
+        for raw_line in resp:
+            line = (
+                raw_line.decode("utf-8", errors="replace")
+                if isinstance(raw_line, (bytes, bytearray))
+                else str(raw_line)
+            ).strip()
+            if not line or line.startswith(":"):
+                continue
+            if not line.startswith("data:"):
+                continue
+            data_str = line[5:].strip()
+            if not data_str or data_str == "[DONE]":
+                continue
+            try:
+                chunk = json.loads(data_str)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(chunk, dict):
+                continue
+            if "error" in chunk and isinstance(chunk["error"], dict):
+                err_obj = chunk["error"]
+                code = int(err_obj.get("code") or 502)
+                msg = str(err_obj.get("message") or err_obj)
+                stream_error = (code, msg)
+                continue
+            if isinstance(chunk.get("usage"), dict) and chunk["usage"]:
+                usage = chunk["usage"]
+            choices = chunk.get("choices") or []
+            if choices and isinstance(choices[0], dict):
+                ch0 = choices[0]
+                if ch0.get("finish_reason") is not None:
+                    finish_reason = ch0.get("finish_reason")
+                delta = ch0.get("delta") or ch0.get("message") or {}
+                if isinstance(delta, dict):
+                    c_piece = delta.get("content")
+                    if isinstance(c_piece, str) and c_piece:
+                        content_parts.append(c_piece)
+                    r_piece = delta.get("reasoning_content")
+                    if isinstance(r_piece, str) and r_piece:
+                        reasoning_parts.append(r_piece)
+
+        if stream_error is not None and not content_parts and not reasoning_parts:
+            code, msg = stream_error
+            raise urllib.error.HTTPError(
+                url=getattr(resp, "url", ""),
+                code=code,
+                msg=msg,
+                hdrs=getattr(resp, "headers", None),
+                fp=None,
+            )
+
+        msg_obj: Dict[str, Any] = {"role": "assistant", "content": "".join(content_parts)}
+        if reasoning_parts:
+            msg_obj["reasoning_content"] = "".join(reasoning_parts)
+        return {
+            "choices": [{"index": 0, "message": msg_obj, "finish_reason": finish_reason}],
+            "usage": usage,
+        }
+
+    def _post_json_or_sse(
+        self,
+        url: str,
+        payload: Dict[str, Any],
+        headers: Dict[str, str],
+    ) -> Tuple[Dict[str, Any], str]:
+        """POST to `url` with transient-error retry/backoff and transparent JSON/SSE decoding."""
+        max_retries, base_sec = self._max_retries_and_base()
+        cur_payload = dict(payload)
+        req_headers = dict(headers)
+        if cur_payload.get("stream"):
+            req_headers.setdefault("Accept", "text/event-stream, application/json")
+
+        last_exc: Optional[Exception] = None
+        for attempt in range(max_retries + 1):
+            data = json.dumps(cur_payload).encode("utf-8")
+            req = urllib.request.Request(url, data=data, headers=req_headers, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    resp_headers = getattr(resp, "headers", None)
+                    ct = (
+                        (resp_headers.get("Content-Type") or "").lower()
+                        if resp_headers is not None and hasattr(resp_headers, "get")
+                        else ""
+                    )
+                    if "text/event-stream" in ct:
+                        parsed = self._parse_sse_stream(resp)
+                        return parsed, ""
+                    raw = resp.read().decode("utf-8", errors="replace")
+                    stripped = raw.lstrip()
+                    if stripped.startswith(("data:", ":")):
+                        parsed = self._parse_sse_stream(raw.splitlines(keepends=True))
+                        return parsed, raw
+                    return json.loads(raw), raw
+            except urllib.error.HTTPError as exc:
+                # If a provider rejects `stream_options` with HTTP 400, strip it once and retry immediately
+                if exc.code == 400 and "stream_options" in cur_payload:
+                    cur_payload.pop("stream_options", None)
+                    last_exc = exc
+                    continue
+                last_exc = exc
+                if attempt < max_retries and self._is_retryable_transient_error(exc):
+                    time.sleep(self._retry_delay_seconds(exc, attempt, base_sec))
+                    continue
+                raise
+            except Exception as exc:
+                last_exc = exc
+                if attempt < max_retries and self._is_retryable_transient_error(exc):
+                    time.sleep(self._retry_delay_seconds(exc, attempt, base_sec))
+                    continue
+                raise
+        assert last_exc is not None
+        raise last_exc
 
     def complete_messages(
         self,
@@ -507,13 +706,16 @@ class ValkyrieLLMClient:
                 max(int(max_tokens or 4096), think_budget + 2048) if is_thinking else max_tokens
             )
             eff_temp = 0.6 if is_thinking else (max(float(temperature), 0.55) if is_dup_retry else temperature)
+            use_stream = self._should_use_sse_stream(url)
             payload = {
                 "model": self.model,
                 "messages": messages,
                 "max_tokens": eff_max_tokens,
                 "temperature": eff_temp,
-                "stream": False,
+                "stream": use_stream,
             }
+            if use_stream and "googleapis.com" not in url.lower():
+                payload["stream_options"] = {"include_usage": True}
             if is_dup_retry:
                 payload["presence_penalty"] = 0.5
             if is_raw_synthesis:
@@ -532,16 +734,7 @@ class ValkyrieLLMClient:
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
 
-        data = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(
-            url,
-            data=data,
-            headers=headers,
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-            parsed = json.loads(raw)
+        parsed, raw = self._post_json_or_sse(url, payload, headers)
 
         usage = parsed.get("usage") or {}
         p_tok = int(usage.get("prompt_tokens") or 0)
@@ -607,43 +800,39 @@ class ValkyrieLLMClient:
                             ),
                         }
                     )
+                followup_stream = self._should_use_sse_stream(url)
                 followup_payload: Dict[str, Any] = {
                     "model": self.model,
                     "messages": followup_msgs,
                     "max_tokens": max(int(max_tokens or 2048), 4096),
                     "temperature": 0.2,
-                    "stream": False,
+                    "stream": followup_stream,
                 }
+                if followup_stream and "googleapis.com" not in url.lower():
+                    followup_payload["stream_options"] = {"include_usage": True}
                 if is_local_engine:
                     followup_payload["chat_template_kwargs"] = {"enable_thinking": False}
                     followup_payload["force_no_think"] = True
                 try:
-                    req2 = urllib.request.Request(
-                        url,
-                        data=json.dumps(followup_payload).encode("utf-8"),
-                        headers=headers,
-                        method="POST",
-                    )
-                    with urllib.request.urlopen(req2, timeout=self.timeout) as resp2:
-                        parsed2 = json.loads(resp2.read().decode("utf-8", errors="replace"))
-                        u2 = parsed2.get("usage") or {}
-                        p2 = int(u2.get("prompt_tokens") or 0)
-                        c2 = int(u2.get("completion_tokens") or 0)
-                        t2 = int(u2.get("total_tokens") or (p2 + c2))
-                        p_tok += p2
-                        c_tok += c2
-                        t_tok += t2
-                        self._record_usage_and_stats(p2, c2, t2, calls=1)
-                        choices2 = parsed2.get("choices") or []
-                        msg2 = (choices2[0].get("message", {}) if choices2 and isinstance(choices2[0], dict) else {})
-                        cont_text = (msg2.get("content") or "").strip()
-                        if is_partial_complete and cont_text:
-                            if cont_text.upper().startswith("COMPLETE:"):
-                                cont_text = cont_text[len("COMPLETE:"):].lstrip()
-                            sep = "" if content.endswith(("\n", " ", "-", "—")) else " "
-                            content = f"{content}{sep}{cont_text}"
-                        elif cont_text:
-                            content = cont_text
+                    parsed2, _ = self._post_json_or_sse(url, followup_payload, headers)
+                    u2 = parsed2.get("usage") or {}
+                    p2 = int(u2.get("prompt_tokens") or 0)
+                    c2 = int(u2.get("completion_tokens") or 0)
+                    t2 = int(u2.get("total_tokens") or (p2 + c2))
+                    p_tok += p2
+                    c_tok += c2
+                    t_tok += t2
+                    self._record_usage_and_stats(p2, c2, t2, calls=1)
+                    choices2 = parsed2.get("choices") or []
+                    msg2 = (choices2[0].get("message", {}) if choices2 and isinstance(choices2[0], dict) else {})
+                    cont_text = (msg2.get("content") or "").strip()
+                    if is_partial_complete and cont_text:
+                        if cont_text.upper().startswith("COMPLETE:"):
+                            cont_text = cont_text[len("COMPLETE:"):].lstrip()
+                        sep = "" if content.endswith(("\n", " ", "-", "—")) else " "
+                        content = f"{content}{sep}{cont_text}"
+                    elif cont_text:
+                        content = cont_text
                 except Exception:
                     pass
                 # Never leak raw `reasoning_content` chain-of-thought as user-facing content!
