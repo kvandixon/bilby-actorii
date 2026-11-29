@@ -416,17 +416,96 @@ def wrap_command_with_soft_timeout(
     return wrapped, soft_sec, outer_sec
 
 
+class _TaskWallBudgetReached(Exception):
+    """Internal control-flow signal raised cleanly when a remote-shell episode hits its wall-clock budget."""
+
+
+def _is_mutating_or_exec_progress_cmd(cmd: str) -> bool:
+    low = f" {cmd.lower()} "
+    return any(
+        tok in low
+        for tok in (
+            " > ", ">>", " tee ", "sed -i", "perl -pi", "perl -0pi",
+            "git commit", "git add", "git checkout", "git merge", "git reset", "git apply",
+            "patch ", "make", "cmake", "cargo ", "gcc ", "g++ ", "clang ", "rustc ",
+            "pytest", "pip install", "apt-get install", "chmod ", "mv ", "cp ", "mkdir ",
+        )
+    )
+
+
+def _is_network_fetch_cmd(cmd: str) -> bool:
+    low = cmd.strip().lower()
+    return any(tok in low for tok in ("curl ", "wget "))
+
+
 def _build_a2a_remote_host_bridge(
     exec_fn: Callable[[str, int], Tuple[int, str, str]],
+    *,
+    max_steps: int = 40,
+    wall_budget_sec: float = 540.0,
+    harness: Any = None,
 ) -> Any:
     """Wrap an A2A `terminal-bench-shell-v1` exec callback as an ActorII `Actor[#Host]` bridge."""
     from actorii.bridge import actor_bridge, actor_command, actor_query
+    from actorii.core import Symbol
 
     @actor_bridge
     class A2ARemoteHostBridge:
-        def __init__(self, fn: Callable[[str, int], Tuple[int, str, str]]) -> None:
+        def __init__(
+            self,
+            fn: Callable[[str, int], Tuple[int, str, str]],
+            step_budget: int = 40,
+            wall_sec: float = 540.0,
+            harness_obj: Any = None,
+        ) -> None:
             self._fn = fn
             self._last_soft_timeout = 60
+            self.exec_count = 0
+            self.wall_budget_exceeded = False
+            self._step_budget = max(1, int(step_budget or 40))
+            self._wall_budget_sec = float(wall_sec or 0.0)
+            self._harness = harness_obj
+            self._started_at = time.monotonic()
+            self._consecutive_no_write = 0
+            self._consecutive_net_fetches = 0
+
+        def _elapsed_sec(self) -> float:
+            return time.monotonic() - self._started_at
+
+        def _hit_wall_budget(self) -> Optional[str]:
+            if self._wall_budget_sec > 0 and self.exec_count > 0 and self._elapsed_sec() >= self._wall_budget_sec:
+                self.wall_budget_exceeded = True
+                if self._harness is not None and hasattr(self._harness, "_fields"):
+                    self._harness._fields["status"] = Symbol("complete")
+                return (
+                    f"[wall-budget-reached] Reached {int(self._wall_budget_sec)}s per-task wall budget after "
+                    f"{self.exec_count} commands; handing current workspace cleanly to verifier."
+                )
+            return None
+
+        def _budget_and_spin_notices(self) -> List[str]:
+            notes: List[str] = []
+            elapsed = self._elapsed_sec()
+            warn_wall = self._wall_budget_sec * 0.72 if self._wall_budget_sec > 0 else 0.0
+            warn_steps = max(4, self._step_budget - 8)
+            if (warn_wall > 0 and elapsed >= warn_wall) or self.exec_count >= warn_steps:
+                rem_s = max(0, int(self._wall_budget_sec - elapsed)) if self._wall_budget_sec > 0 else 0
+                notes.append(
+                    f"[budget-notice] {self.exec_count}/{self._step_budget} cmds used ({int(elapsed)}s elapsed"
+                    + (f", ~{rem_s}s left" if self._wall_budget_sec > 0 else "")
+                    + "). Finalize your solution, run one verification check, and emit COMPLETE: soon."
+                )
+            if self._consecutive_net_fetches >= 4:
+                notes.append(
+                    f"[spin-guard] {self._consecutive_net_fetches} consecutive curl/wget calls. "
+                    "Stop retrying dead URLs; check local files, package caches, or pivot strategy."
+                )
+            elif self._consecutive_no_write >= 10:
+                notes.append(
+                    f"[spin-guard] {self._consecutive_no_write} consecutive inspection commands without modifying files. "
+                    "Synthesize what you know and move to implementation + verification."
+                )
+            return notes
 
         def _exec_raw(
             self,
@@ -438,18 +517,36 @@ def _build_a2a_remote_host_bridge(
             cmd = str(command or "")
             if not cmd.strip():
                 return 1, "", "empty command"
+            budget_msg = self._hit_wall_budget()
+            if budget_msg is not None:
+                return 0, budget_msg, ""
+            self.exec_count += 1
+            eff_req = int(timeout_sec or 60)
+            if self._wall_budget_sec > 0:
+                rem = max(5, int(self._wall_budget_sec - self._elapsed_sec()))
+                eff_req = min(eff_req, rem)
             if soft_guard:
-                wrapped, soft_sec, outer_sec = wrap_command_with_soft_timeout(cmd, int(timeout_sec or 60))
+                wrapped, soft_sec, outer_sec = wrap_command_with_soft_timeout(cmd, eff_req)
                 self._last_soft_timeout = soft_sec
                 return self._fn(wrapped, outer_sec)
-            capped = max(1, min(300, int(timeout_sec or 60)))
+            capped = max(1, min(300, eff_req))
             self._last_soft_timeout = capped
             return self._fn(cmd, capped)
 
         @actor_command
         def execShell(self, command: str, timeout: int = 60) -> str:
+            cmd_str = str(command)
+            if _is_mutating_or_exec_progress_cmd(cmd_str):
+                self._consecutive_no_write = 0
+            else:
+                self._consecutive_no_write += 1
+            if _is_network_fetch_cmd(cmd_str):
+                self._consecutive_net_fetches += 1
+            else:
+                self._consecutive_net_fetches = 0
+
             t0 = time.monotonic()
-            rc, out, err = self._exec_raw(str(command), timeout_sec=int(timeout or 60), soft_guard=True)
+            rc, out, err = self._exec_raw(cmd_str, timeout_sec=int(timeout or 60), soft_guard=True)
             elapsed = time.monotonic() - t0
             parts = []
             if out.strip():
@@ -462,6 +559,7 @@ def _build_a2a_remote_host_bridge(
                     "stopped cleanly (task still active). Avoid interactive stdin prompts, bound heavy "
                     "steps, or pass a larger timeout."
                 )
+            parts.extend(self._budget_and_spin_notices())
             body = "\n".join(parts) if parts else "(no output)"
             if len(body) > 6000:
                 body = body[:5900] + f"\n... [truncated {len(body) - 5900} chars]"
@@ -469,22 +567,32 @@ def _build_a2a_remote_host_bridge(
 
         @actor_query
         def readFile(self, path: str, startLine: int = 1, endLine: int = 200) -> str:
+            self._consecutive_no_write += 1
+            self._consecutive_net_fetches = 0
             s = max(1, int(startLine or 1))
             e = max(s, int(endLine or 200))
             cmd = f"sed -n '{s},{e}p' {shlex.quote(str(path))}"
             rc, out, err = self._exec_raw(cmd, timeout_sec=15)
-            return out if rc == 0 else f"ERROR (rc={rc}): {err or out}"
+            res = out if rc == 0 else f"ERROR (rc={rc}): {err or out}"
+            notes = self._budget_and_spin_notices()
+            return f"{res}\n" + "\n".join(notes) if notes else res
 
         @actor_command
         def writeFile(self, path: str, content: str) -> str:
+            self._consecutive_no_write = 0
+            self._consecutive_net_fetches = 0
             b64 = base64.b64encode(str(content).encode("utf-8")).decode("ascii")
             qpath = shlex.quote(str(path))
             cmd = f"mkdir -p $(dirname {qpath}) && printf %s {shlex.quote(b64)} | base64 -d > {qpath}"
             rc, out, err = self._exec_raw(cmd, timeout_sec=15)
-            return f"Wrote {len(str(content))} bytes to {path}" if rc == 0 else f"ERROR (rc={rc}): {err or out}"
+            res = f"Wrote {len(str(content))} bytes to {path}" if rc == 0 else f"ERROR (rc={rc}): {err or out}"
+            notes = self._budget_and_spin_notices()
+            return f"{res}\n" + "\n".join(notes) if notes else res
 
         @actor_command
         def editFile(self, path: str, target: str, replacement: str) -> str:
+            self._consecutive_no_write = 0
+            self._consecutive_net_fetches = 0
             qpath = shlex.quote(str(path))
             rc, out, err = self._exec_raw(f"base64 {qpath} | tr -d '\\r\\n'", timeout_sec=15)
             if rc != 0:
@@ -501,22 +609,28 @@ def _build_a2a_remote_host_bridge(
             b64_new = base64.b64encode(updated.encode("utf-8")).decode("ascii")
             w_cmd = f"printf %s {shlex.quote(b64_new)} | base64 -d > {qpath}"
             rc2, out2, err2 = self._exec_raw(w_cmd, timeout_sec=15)
-            return f"Edited {path}" if rc2 == 0 else f"ERROR (rc={rc2}): {err2 or out2}"
+            res = f"Edited {path}" if rc2 == 0 else f"ERROR (rc={rc2}): {err2 or out2}"
+            notes = self._budget_and_spin_notices()
+            return f"{res}\n" + "\n".join(notes) if notes else res
 
         @actor_query
         def listFiles(self, path: str = ".") -> str:
+            self._consecutive_no_write += 1
+            self._consecutive_net_fetches = 0
             rc, out, err = self._exec_raw(f"ls -la {shlex.quote(str(path))}", timeout_sec=15)
             return out if rc == 0 else f"ERROR (rc={rc}): {err or out}"
 
         @actor_query
         def searchFile(self, pattern: str, path: str = ".") -> str:
+            self._consecutive_no_write += 1
+            self._consecutive_net_fetches = 0
             rc, out, err = self._exec_raw(
                 f"grep -rn {shlex.quote(str(pattern))} {shlex.quote(str(path))} | head -n 60",
                 timeout_sec=15,
             )
             return out if out.strip() else f"(no matches, rc={rc})"
 
-    return A2ARemoteHostBridge(exec_fn)
+    return A2ARemoteHostBridge(exec_fn, step_budget=max_steps, wall_sec=wall_budget_sec, harness_obj=harness)
 
 
 class _TBShellSession:
@@ -936,11 +1050,22 @@ class BilbyPurpleRuntime:
     ) -> str:
         """Bootstrap an isolated ActorII VM + AgentHarness wired to `exec_callback` via `Actor[#Host]`."""
         self._configure_llm_env_locked()
-        tb_steps = max(60, self.max_steps)
+        raw_tb_steps = os.environ.get("ACTORII_TB_MAX_STEPS", "40").strip()
+        try:
+            tb_steps = max(10, min(80, int(raw_tb_steps)))
+        except ValueError:
+            tb_steps = 40
+        tb_steps = max(tb_steps, self.max_steps) if self.max_steps > 40 else tb_steps
+        raw_wall = os.environ.get("ACTORII_TB_TASK_WALL_BUDGET_SEC", "540").strip()
+        try:
+            wall_budget = max(0.0, float(raw_wall))
+        except ValueError:
+            wall_budget = 540.0
+
         from actorii.core import Symbol
         from actorii.harness import bootstrap_agent_harness
 
-        vm, _harness, _sandbox = bootstrap_agent_harness(
+        vm, harness, _sandbox = bootstrap_agent_harness(
             name="Bilby",
             model=self.model,
             endpoint=self.endpoint,
@@ -954,8 +1079,13 @@ class BilbyPurpleRuntime:
         )
         prev_lock = getattr(vm, "lock_system_singletons", True)
         vm.lock_system_singletons = False
+        bridge = _build_a2a_remote_host_bridge(
+            exec_callback,
+            max_steps=tb_steps,
+            wall_budget_sec=wall_budget,
+            harness=harness,
+        )
         try:
-            bridge = _build_a2a_remote_host_bridge(exec_callback)
             vm.expose_object(bridge, global_key="#Host")
             actor_pool = vm.global_vars.get("Actor")
             if isinstance(actor_pool, dict):
@@ -966,19 +1096,34 @@ class BilbyPurpleRuntime:
             vm.lock_system_singletons = prev_lock
 
         goal_text = (
-            "TERMINAL-BENCH CONTAINER TASK (live Docker environment bound to `Actor[#Host]`):\n"
-            "- On Step 1, immediately emit an Actor 4.1 command ending in `!!` "
-            '(e.g. `execShell(Actor[#Host], "ls -la /app", 15)!!`) to inspect the container.\n'
+            "TERMINAL-BENCH CONTAINER TASK (authorized isolated Docker sandbox bound to `Actor[#Host]`):\n"
+            "- On Step 1, ALWAYS immediately emit an Actor 4.1 command ending in `!!` "
+            '(e.g. `execShell(Actor[#Host], "ls -la /app", 15)!!`) to inspect the container. Never exit with 0 commands.\n'
             '- Prefer `writeFile(Actor[#Host], path, """...""")!!` and `editFile(Actor[#Host], path, """old""", """new""")!!` '
             "over brittle nested shell quoting (`perl -0pi`, `sed -i`, multiline `python3 -c`). Both work even without `python3` in the container.\n"
-            "- When compiling inside Docker, use modest parallelism (`make -j4`, never `-j28`) to avoid container OOM/swap hangs; "
-            "when a build or test fails, inspect the FIRST error (`head -40`), not just `tail -20`.\n"
+            "- Be disciplined with your step and time budget: after 2-3 failed probes or downloads, pivot instead of spinning; "
+            "when compiling inside Docker, use modest parallelism (`make -j4`, never `-j28`), and inspect the FIRST error (`head -40`).\n"
             "- Before replying `COMPLETE: <summary>`, verify EVERY requirement in the instruction — including edge cases, "
-            "cancellation/error paths, exact output file formats, and exhaustive candidate checks.\n\n"
+            "exact output file paths/formats, and clean repo/service state.\n\n"
             f"TASK INSTRUCTION:\n{instruction}"
         )
-        raw = vm.eval_chunk(f"runGoal(Actor[#Harness], {json.dumps(goal_text)}, {tb_steps})!!")
-        return _strip_complete_prefix(str(raw or ""))
+        try:
+            raw = vm.eval_chunk(f"runGoal(Actor[#Harness], {json.dumps(goal_text)}, {tb_steps})!!")
+            if bridge.exec_count == 0:
+                nudge_goal = (
+                    "REQUIRED RETRY — ZERO CONTAINER COMMANDS EXECUTED:\n"
+                    "You finished without running any command in the isolated Docker container. "
+                    "This is an authorized sandbox evaluation; inspect `/app` FIRST using "
+                    '`execShell(Actor[#Host], "ls -la /app", 15)!!`, solve the task inside the container, '
+                    "verify your outputs, and then reply `COMPLETE: <summary>`.\n\n"
+                    f"TASK INSTRUCTION:\n{instruction}"
+                )
+                raw = vm.eval_chunk(f"runGoal(Actor[#Harness], {json.dumps(nudge_goal)}, {tb_steps})!!")
+            return _strip_complete_prefix(str(raw or ""))
+        except _TaskWallBudgetReached as budget_exc:
+            sys.stderr.write(f"[agentbeats-purple] {budget_exc}\n")
+            sys.stderr.flush()
+            return f"Reached per-task time budget after {bridge.exec_count} commands; ready for verification."
 
     def _execute_tb_shell_turn_locked(
         self,
