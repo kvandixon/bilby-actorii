@@ -385,6 +385,37 @@ def parse_terminal_bench_shell_v1(prompt: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+def wrap_command_with_soft_timeout(
+    command: str,
+    requested_timeout: int = 60,
+    *,
+    max_outer_timeout: int = 300,
+    headroom_sec: int = 20,
+) -> Tuple[str, int, int]:
+    """Wrap a shell command with a POSIX-portable inner soft timeout and `< /dev/null` stdin guard.
+
+    Returns `(wrapped_command, soft_timeout_sec, outer_timeout_sec)` so an external evaluator's
+    hard per-command timeout (`outer_timeout_sec`) is never tripped by interactive binaries or
+    long-running commands; instead, the container's `timeout` returns `exit=124` cleanly and
+    preserves the active episode.
+    """
+    max_outer = max(10, int(max_outer_timeout or 300))
+    headroom = max(5, min(headroom_sec, max_outer // 3))
+    req = max(1, min(max_outer, int(requested_timeout or 60)))
+    soft_sec = min(req, max_outer - headroom)
+    outer_sec = min(max_outer, soft_sec + headroom)
+    qcmd = shlex.quote(str(command))
+    wrapped = (
+        f"_s=sh; command -v bash >/dev/null 2>&1 && _s=bash; "
+        f"if command -v timeout >/dev/null 2>&1; then "
+        f"if timeout --help 2>&1 | grep -q -- '-k'; then "
+        f"timeout -k 5 {soft_sec} \"$_s\" -c {qcmd} < /dev/null; "
+        f"else timeout {soft_sec} \"$_s\" -c {qcmd} < /dev/null; fi; "
+        f"else \"$_s\" -c {qcmd} < /dev/null; fi"
+    )
+    return wrapped, soft_sec, outer_sec
+
+
 def _build_a2a_remote_host_bridge(
     exec_fn: Callable[[str, int], Tuple[int, str, str]],
 ) -> Any:
@@ -395,22 +426,42 @@ def _build_a2a_remote_host_bridge(
     class A2ARemoteHostBridge:
         def __init__(self, fn: Callable[[str, int], Tuple[int, str, str]]) -> None:
             self._fn = fn
+            self._last_soft_timeout = 60
 
-        def _exec_raw(self, command: str, timeout_sec: int = 60) -> Tuple[int, str, str]:
+        def _exec_raw(
+            self,
+            command: str,
+            timeout_sec: int = 60,
+            *,
+            soft_guard: bool = True,
+        ) -> Tuple[int, str, str]:
             cmd = str(command or "")
             if not cmd.strip():
                 return 1, "", "empty command"
+            if soft_guard:
+                wrapped, soft_sec, outer_sec = wrap_command_with_soft_timeout(cmd, int(timeout_sec or 60))
+                self._last_soft_timeout = soft_sec
+                return self._fn(wrapped, outer_sec)
             capped = max(1, min(300, int(timeout_sec or 60)))
+            self._last_soft_timeout = capped
             return self._fn(cmd, capped)
 
         @actor_command
         def execShell(self, command: str, timeout: int = 60) -> str:
-            rc, out, err = self._exec_raw(str(command), timeout_sec=int(timeout or 60))
+            t0 = time.monotonic()
+            rc, out, err = self._exec_raw(str(command), timeout_sec=int(timeout or 60), soft_guard=True)
+            elapsed = time.monotonic() - t0
             parts = []
             if out.strip():
                 parts.append(out.rstrip())
             if err.strip():
                 parts.append(f"[stderr]\n{err.rstrip()}")
+            if rc == 124 or (rc == 137 and elapsed >= max(1.0, self._last_soft_timeout - 2.0)):
+                parts.append(
+                    f"[soft-timeout] Command reached its {self._last_soft_timeout}s soft timeout and was "
+                    "stopped cleanly (task still active). Avoid interactive stdin prompts, bound heavy "
+                    "steps, or pass a larger timeout."
+                )
             body = "\n".join(parts) if parts else "(no output)"
             if len(body) > 6000:
                 body = body[:5900] + f"\n... [truncated {len(body) - 5900} chars]"
@@ -508,6 +559,8 @@ class _TBShellSession:
                 self._outbound.put({"kind": "final", "output": str(output or "")})
         except Exception as exc:
             self.done = True
+            sys.stderr.write(f"[agentbeats-purple] _TBShellSession worker error ({type(exc).__name__}): {exc}\n")
+            sys.stderr.flush()
             if not self._closed.is_set():
                 self._outbound.put(
                     {"kind": "final", "output": f"ERROR ({type(exc).__name__}): {exc}"}

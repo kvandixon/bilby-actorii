@@ -1221,6 +1221,8 @@ class LLMBridge:
                         extracted_action=extract_actor_action(str(raw_reply or "")),
                     )
                 except Exception as exc:
+                    if os.environ.get("ACTORII_BENCH_STRICT") == "1" or os.environ.get("ACTORII_LLM_FAIL_FAST_ON_ERROR") == "1":
+                        raise
                     mem_keys = sorted(str(k).lstrip("#") for k in harness_obj.memory()._entries.keys())
                     raw_reply = (
                         f"[{harness_obj.name} ({harness_obj.class_name})] Processed: {prompt_str} "

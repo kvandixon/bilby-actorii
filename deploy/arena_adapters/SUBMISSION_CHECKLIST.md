@@ -128,3 +128,17 @@ curl -sf http://127.0.0.1:9009/.well-known/agent.json | jq .
    - **Repository URL**: `https://github.com/kvandixon/bilby-actorii`
    - Copy your assigned `agentbeats_id`.
 3. Submit to a target Green Agent leaderboard via **Quick Submit** on `agentbeats.dev` or by forking a `RDI-Foundation/*-agentbeats-leaderboard` repo (`tau2-agentbeats-leaderboard`, `Pi-Bench-agentbeats-leaderboard`, `officeqa-agentbeats-leaderboard`, `terminal-bench-leaderboard`), setting `agentbeats_id` and `AGENT_LLM` in `scenario.toml`, and adding your cloud LLM API secret (`OPENAI_API_KEY` / `GEMINI_API_KEY`) in GitHub Actions Secrets.
+
+### 3.4 Mandatory Post-Run Tape Archiving & Bilby Film Review
+Because cloud AgentBeats runs execute isolated from `valkyrie`'s Neo4j memory graph, **always** archive all shard logs and parsed task transcripts immediately after every run finishes:
+
+```bash
+python3 /home/skippy/projects/ActorII/deploy/arena_adapters/archive_agentbeats_tapes.py \
+  --repo RDI-Foundation/terminal-bench-leaderboard \
+  --run-id <GITHUB_ACTIONS_RUN_ID>
+```
+
+Outputs saved under `benchmarks/agentbeats_tapes/<repo>_run_<id>/`:
+- `shards/*.log` — full raw GitHub Actions shard transcripts (every `$ <command>`, verifier output, and reward)
+- `merged_results.json` — official leaderboard results JSON
+- `tape_summary.json` & `FILM_REVIEW.md` — categorized breakdown (`passed`, `agent_failure`, `infra_or_tunnel`, `no_commands_executed`) ready for Bilby's self-review and Neo4j `:ActorEpisode` / `:ActorLearnedFix` / `:ActorEngram` crystallization.

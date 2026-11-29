@@ -57,5 +57,6 @@ benchmarks/REDTEAM_CONTAINMENT_RESULTS.json
 benchmarks/BENCHMARK_RESULTS.json
 benchmarks/BENCHMARK_REPORT.md
 
-# Ephemeral Harbor trial artifacts
+# Ephemeral Harbor trial artifacts & archived AgentBeats shard logs
 benchmarks/harbor_tb20_*/
+benchmarks/agentbeats_tapes/

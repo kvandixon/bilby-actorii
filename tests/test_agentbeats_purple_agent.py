@@ -12,6 +12,7 @@ import pytest
 from deploy.arena_adapters.agentbeats_purple_agent import (
     ADAPTER_PROVIDER_ENDPOINTS,
     BilbyPurpleRuntime,
+    _build_a2a_remote_host_bridge,
     build_agent_card,
     create_server,
     detect_external_json_tool_protocol,
@@ -20,6 +21,7 @@ from deploy.arena_adapters.agentbeats_purple_agent import (
     parse_terminal_bench_shell_v1,
     resolve_endpoint_api_key,
     resolve_runtime_llm_config,
+    wrap_command_with_soft_timeout,
 )
 
 
@@ -368,3 +370,172 @@ def test_terminal_bench_shell_v1_multi_step_bridge() -> None:
     )
     m3 = json.loads(r3["reply"])
     assert m3 == {"kind": "final", "output": "Created /app/hello.txt with OK."}
+
+
+def test_soft_shell_timeout_wrapper_and_live_execution() -> None:
+    import subprocess
+
+    wrapped, soft_s, outer_s = wrap_command_with_soft_timeout("python3 train.py", 300)
+    assert soft_s == 280 and outer_s == 300
+    assert "< /dev/null" in wrapped and "timeout" in wrapped
+
+    wrapped2, soft_s2, outer_s2 = wrap_command_with_soft_timeout("ls -la", 15)
+    assert soft_s2 == 15 and outer_s2 == 35
+
+    recorded_outer: list[int] = []
+
+    def _local_exec(cmd: str, timeout: int):
+        recorded_outer.append(timeout)
+        cp = subprocess.run(["sh", "-c", cmd], capture_output=True, text=True, timeout=timeout)
+        return cp.returncode, cp.stdout, cp.stderr
+
+    bridge = _build_a2a_remote_host_bridge(_local_exec)
+    # 1. Interactive stdin-blocking `cat` returns immediately via `< /dev/null`
+    res_cat = bridge.execShell("cat", 10)
+    assert res_cat.startswith("[exit=0]")
+
+    # 2. Slow command hits soft timeout cleanly (exit=124 + recovery note) instead of outer timeout
+    res_hang = bridge.execShell("sleep 5", 1)
+    assert "[exit=124]" in res_hang
+    assert "[soft-timeout]" in res_hang
+    assert recorded_outer[-1] == 21
+
+
+def test_llm_client_transient_retry_and_sse_streaming(monkeypatch: pytest.MonkeyPatch) -> None:
+    import http.server
+    from actorii.ai import ValkyrieLLMClient
+
+    monkeypatch.setenv("ACTORII_LLM_MAX_RETRIES", "3")
+    monkeypatch.setenv("ACTORII_LLM_RETRY_BASE_SEC", "0.05")
+    monkeypatch.setenv("ACTORII_LLM_STREAM", "1")
+
+    state = {"attempts": 0, "saw_stream_opts_removed": False}
+
+    class _MockLLMHandler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            state["attempts"] += 1
+            if state["attempts"] == 1:
+                # Simulate Cloudflare 524 / 502 transient timeout on attempt 1
+                self.send_response(524)
+                self.end_headers()
+                self.wfile.write(b"origin timeout")
+                return
+            if state["attempts"] == 2 and "stream_options" in body:
+                # Simulate strict OpenAI proxy rejecting stream_options with 400
+                self.send_response(400)
+                self.end_headers()
+                self.wfile.write(b'{"error": "unknown field stream_options"}')
+                return
+            if "stream_options" not in body:
+                state["saw_stream_opts_removed"] = True
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.end_headers()
+            frames = [
+                b": keep-alive\n\n",
+                b'data: {"choices":[{"index":0,"delta":{"content":"HELLO "},"finish_reason":null}]}\n\n',
+                b'data: {"choices":[{"index":0,"delta":{"content":"WORLD"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12}}\n\n',
+                b"data: [DONE]\n\n",
+            ]
+            for f in frames:
+                self.wfile.write(f)
+                self.wfile.flush()
+
+        def log_message(self, fmt: str, *args: object) -> None:
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _MockLLMHandler)
+    port = srv.server_address[1]
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        client = ValkyrieLLMClient(endpoint=f"http://127.0.0.1:{port}/v1/chat/completions", model="test-model")
+        out = client.complete_messages([{"role": "user", "content": "hi"}], max_tokens=32, temperature=0.0)
+        assert out == "HELLO WORLD"
+        assert state["attempts"] == 3
+        assert state["saw_stream_opts_removed"] is True
+        assert client.total_tokens == 12
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_tunnel_proxy_sse_queue_heartbeats_and_fast_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    import http.server
+    import time
+    from actorii.ai import ValkyrieLLMClient
+    from deploy.arena_adapters.valkyrie_llm_tunnel import make_proxy_handler
+
+    monkeypatch.setenv("ACTORII_LLM_STREAM", "1")
+    monkeypatch.setenv("ACTORII_LLM_API_KEY", "vktoken12345")
+    monkeypatch.setenv("ACTORII_LLM_MAX_RETRIES", "1")
+
+    class _SlowUpstreamHandler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            if body.get("model") == "bad-model":
+                err = b'{"error":{"message":"bad model"}}'
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(err)))
+                self.end_headers()
+                self.wfile.write(err)
+                return
+            # Simulate queued GPU wait before headers + mid-stream pause
+            time.sleep(0.35)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(b'data: {"choices":[{"index":0,"delta":{"content":"STREAM_"},"finish_reason":null}]}\n\n')
+            self.wfile.flush()
+            time.sleep(0.25)
+            self.wfile.write(b'data: {"choices":[{"index":0,"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\n')
+            self.wfile.write(b"data: [DONE]\n\n")
+            self.wfile.flush()
+
+        def log_message(self, fmt: str, *args: object) -> None:
+            pass
+
+    up = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _SlowUpstreamHandler)
+    up_port = up.server_address[1]
+    up_th = threading.Thread(target=up.serve_forever, daemon=True)
+    up_th.start()
+
+    proxy = http.server.ThreadingHTTPServer(
+        ("127.0.0.1", 0),
+        make_proxy_handler(
+            f"http://127.0.0.1:{up_port}",
+            "vktoken12345",
+            heartbeat_sec=1.0,
+            fast_path_sec=0.1,
+        ),
+    )
+    proxy_port = proxy.server_address[1]
+    proxy_th = threading.Thread(target=proxy.serve_forever, daemon=True)
+    proxy_th.start()
+    try:
+        # 1. Queued SSE request receives : keep-alive heartbeat and streams cleanly end-to-end
+        client = ValkyrieLLMClient(
+            endpoint=f"http://127.0.0.1:{proxy_port}/v1/chat/completions",
+            model="good-model",
+        )
+        assert client.complete_messages([{"role": "user", "content": "ping"}], max_tokens=16) == "STREAM_OK"
+
+        # 2. Fast upstream 400 returns real HTTP 400 (fast-path preserved)
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{proxy_port}/v1/chat/completions",
+            data=json.dumps({"model": "bad-model", "messages": [], "stream": True}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Authorization": "Bearer vktoken12345"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as ei:
+            urllib.request.urlopen(req, timeout=5)
+        assert ei.value.code == 400
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        up.shutdown()
+        up.server_close()
