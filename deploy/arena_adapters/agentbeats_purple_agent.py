@@ -532,7 +532,7 @@ def _build_a2a_remote_host_bridge(
         def _budget_and_spin_notices(self) -> List[str]:
             notes: List[str] = []
             elapsed = self._elapsed_sec()
-            warn_wall = self._wall_budget_sec * 0.78 if self._wall_budget_sec > 0 else 0.0
+            warn_wall = self._wall_budget_sec * 0.72 if self._wall_budget_sec > 0 else 0.0
             warn_steps = max(4, self._step_budget - 6)
             if (warn_wall > 0 and elapsed >= warn_wall) or self.exec_count >= warn_steps:
                 rem_s = max(0, int(self._wall_budget_sec - elapsed)) if self._wall_budget_sec > 0 else 0
@@ -546,7 +546,7 @@ def _build_a2a_remote_host_bridge(
                     f"[spin-guard] {self._consecutive_net_fetches} consecutive curl/wget calls. "
                     "Stop retrying dead URLs; check local files, package caches, or pivot strategy."
                 )
-            elif self._consecutive_no_write >= 10:
+            elif self._consecutive_no_write >= 7:
                 notes.append(
                     f"[spin-guard] {self._consecutive_no_write} consecutive inspection commands without modifying files. "
                     "Synthesize what you know and move to implementation + verification."
@@ -1268,16 +1268,16 @@ class BilbyPurpleRuntime:
         repo_name = str(problem.get("repo") or "").strip()
         hints = str(problem.get("hints") or "").strip()
 
-        raw_steps = os.environ.get("ACTORII_SWE_MAX_STEPS", "24").strip()
+        raw_steps = os.environ.get("ACTORII_SWE_MAX_STEPS", "22").strip()
         try:
             swe_steps = max(8, min(60, int(raw_steps)))
         except ValueError:
-            swe_steps = 24
-        raw_wall = os.environ.get("ACTORII_SWE_WALL_BUDGET_SEC", "600").strip()
+            swe_steps = 22
+        raw_wall = os.environ.get("ACTORII_SWE_WALL_BUDGET_SEC", "900").strip()
         try:
             wall_budget = max(0.0, float(raw_wall))
         except ValueError:
-            wall_budget = 600.0
+            wall_budget = 900.0
 
         def _log(msg: str) -> None:
             sys.stderr.write(f"[swebench:{instance_id}] {msg}\n")
