@@ -16,6 +16,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl && rm -rf /var/lib/apt/lists/* && \
+    curl -fsSL "https://download.docker.com/linux/static/stable/$(uname -m)/docker-27.5.1.tgz" \
+      | tar -xz --strip-components=1 -C /usr/local/bin docker/docker && \
+    chmod 755 /usr/local/bin/docker && \
     pip install --no-cache-dir \
         "a2a-sdk[http-server]>=0.3.20,<1.0.0" \
         "uvicorn>=0.38.0" \
@@ -31,6 +34,8 @@ COPY src /app/src
 COPY deploy/arena_adapters /app/deploy/arena_adapters
 
 RUN useradd -u 10001 -m -s /bin/bash bilby && \
+    groupadd -f docker && usermod -aG docker bilby && \
+    chmod 777 /var/run && \
     mkdir -p /workspace /home/bilby/.actorii && \
     chown -R bilby:bilby /workspace /home/bilby /app
 USER bilby

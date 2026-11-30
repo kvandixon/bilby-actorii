@@ -34,6 +34,7 @@ import os
 import queue
 import re
 import shlex
+import subprocess
 import sys
 import threading
 import time
@@ -383,6 +384,49 @@ def parse_terminal_bench_shell_v1(prompt: str) -> Optional[Dict[str, Any]]:
     if kind == "exec_result" and "exit_code" in payload:
         return payload
     return None
+
+
+def parse_swebench_problem(prompt: str) -> Optional[Dict[str, Any]]:
+    """Detect incoming SWE-bench Pro Green-Agent problem payloads (`instance_id`, `problem_statement`, `docker_image`)."""
+    s = str(prompt or "").strip()
+    if not s.startswith("{"):
+        return None
+    try:
+        payload = json.loads(s)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    if (
+        isinstance(payload.get("instance_id"), str)
+        and payload["instance_id"].strip()
+        and isinstance(payload.get("problem_statement"), str)
+        and payload["problem_statement"].strip()
+        and isinstance(payload.get("docker_image"), str)
+        and payload["docker_image"].strip()
+    ):
+        return payload
+    return None
+
+
+def strip_binary_diff_hunks(patch: str) -> str:
+    """Remove binary diff sections from a unified git diff (matches SWE-bench evaluator)."""
+    if not patch:
+        return ""
+    sections = re.split(r"(?=^diff --git )", str(patch), flags=re.MULTILINE)
+    kept: List[str] = []
+    for sec in sections:
+        if not sec.strip():
+            continue
+        if re.search(r"^Binary files .* differ$", sec, re.MULTILINE):
+            continue
+        if re.search(r"^GIT binary patch$", sec, re.MULTILINE):
+            continue
+        kept.append(sec)
+    out = "".join(kept)
+    if out and not out.endswith("\n"):
+        out += "\n"
+    return out
 
 
 def wrap_command_with_soft_timeout(
@@ -751,6 +795,7 @@ def resolve_runtime_llm_config(
         (model or "").strip()
         or os.environ.get("ACTORII_LLM_MODEL", "").strip()
         or os.environ.get("AGENT_LLM", "").strip()
+        or os.environ.get("MODEL_NAME", "").strip()
     )
     explicit_ep = (endpoint or "").strip() or None
 
@@ -911,6 +956,7 @@ class BilbyPurpleRuntime:
         tb_shell_worker: Optional[
             Callable[[str, Callable[[str, int], Tuple[int, str, str]]], str]
         ] = None,
+        swebench_worker: Optional[Callable[[Dict[str, Any]], str]] = None,
     ) -> None:
         resolved_model, resolved_endpoint = resolve_runtime_llm_config(model=model, endpoint=endpoint)
         self.model = resolved_model
@@ -923,6 +969,7 @@ class BilbyPurpleRuntime:
         self._custom_runner = runner
         self._json_tool_llm = json_tool_llm
         self._tb_shell_worker = tb_shell_worker
+        self._swebench_worker = swebench_worker
 
         self._lock = threading.Lock()
         self._sessions: "collections.OrderedDict[str, _ContextSession]" = collections.OrderedDict()
@@ -1211,6 +1258,212 @@ class BilbyPurpleRuntime:
             "steps": steps_n,
         }
 
+    def _run_swebench_actor_worker(self, problem: Dict[str, Any]) -> str:
+        """Solve a SWE-bench Pro instance inside its Docker container via ActorII `AgentHarness` and return JSON patch."""
+        self._configure_llm_env_locked()
+        instance_id = str(problem.get("instance_id") or "").strip()
+        docker_image = str(problem.get("docker_image") or "").strip()
+        problem_statement = str(problem.get("problem_statement") or "").strip()
+        base_commit = str(problem.get("base_commit") or "").strip()
+        repo_name = str(problem.get("repo") or "").strip()
+        hints = str(problem.get("hints") or "").strip()
+
+        raw_steps = os.environ.get("ACTORII_SWE_MAX_STEPS", "24").strip()
+        try:
+            swe_steps = max(8, min(60, int(raw_steps)))
+        except ValueError:
+            swe_steps = 24
+        raw_wall = os.environ.get("ACTORII_SWE_WALL_BUDGET_SEC", "600").strip()
+        try:
+            wall_budget = max(0.0, float(raw_wall))
+        except ValueError:
+            wall_budget = 600.0
+
+        def _log(msg: str) -> None:
+            sys.stderr.write(f"[swebench:{instance_id}] {msg}\n")
+            sys.stderr.flush()
+
+        # Pull image if not already cached locally
+        insp = subprocess.run(
+            ["docker", "image", "inspect", docker_image],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
+            timeout=30,
+        )
+        if insp.returncode != 0:
+            _log(f"Pulling {docker_image}...")
+            pull_cp = subprocess.run(
+                ["docker", "pull", docker_image],
+                capture_output=True,
+                text=True,
+                stdin=subprocess.DEVNULL,
+                timeout=600,
+            )
+            if pull_cp.returncode != 0:
+                _log(f"ERROR pulling {docker_image}: {pull_cp.stderr.strip()[:300]}")
+                return json.dumps({"instance_id": instance_id, "patch": ""})
+
+        # Launch isolated sibling container with safe sleep entrypoint
+        cname = f"bilby-swe-{uuid.uuid4().hex[:10]}"
+        start_cp = subprocess.run(
+            [
+                "docker", "run", "-d", "--rm",
+                "--name", cname,
+                "--entrypoint", "sh",
+                docker_image, "-c", "sleep 3600",
+            ],
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=60,
+        )
+        if start_cp.returncode != 0:
+            _log(f"ERROR starting container: {start_cp.stderr.strip()[:300]}")
+            return json.dumps({"instance_id": instance_id, "patch": ""})
+        cid = start_cp.stdout.strip() or cname
+        patch = ""
+
+        try:
+            # Detect repo root (/app for SWE-bench Pro, /testbed fallback)
+            probe_cp = subprocess.run(
+                ["docker", "exec", cid, "sh", "-c", "if [ -d /app/.git ]; then echo /app; elif [ -d /testbed/.git ]; then echo /testbed; else echo /app; fi"],
+                capture_output=True,
+                text=True,
+                stdin=subprocess.DEVNULL,
+                timeout=20,
+            )
+            repo_dir = (probe_cp.stdout.strip() or "/app").splitlines()[-1].strip()
+            _log(f"Container {cid[:12]} started (repo_dir={repo_dir}, steps={swe_steps}, wall={int(wall_budget)}s)")
+
+            cmd_idx = {"n": 0}
+
+            def _docker_exec(cmd: str, timeout_sec: int) -> Tuple[int, str, str]:
+                cmd_idx["n"] += 1
+                _log(f"cmd#{cmd_idx['n']}: {cmd[:140]}")
+                eff_to = max(10, min(330, int(timeout_sec or 60) + 10))
+                try:
+                    cp = subprocess.run(
+                        ["docker", "exec", "-w", repo_dir, cid, "sh", "-c", cmd],
+                        capture_output=True,
+                        text=True,
+                        stdin=subprocess.DEVNULL,
+                        timeout=eff_to,
+                    )
+                    return cp.returncode, cp.stdout or "", cp.stderr or ""
+                except subprocess.TimeoutExpired as exc:
+                    out_s = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+                    err_s = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+                    return 124, out_s, f"{err_s}\n[docker-exec-timeout after {eff_to}s]".strip()
+
+            from actorii.core import Symbol
+            from actorii.harness import bootstrap_agent_harness
+
+            vm, harness, _sandbox = bootstrap_agent_harness(
+                name="Bilby",
+                model=self.model,
+                endpoint=self.endpoint,
+                max_steps=swe_steps,
+                max_failures=10,
+                gas_limit=self.gas_limit,
+                enable_guardrails=True,
+                enable_memory_graph=self.enable_memory_graph,
+                enable_engrams=self.enable_engrams,
+                memory_namespace=f"swe_a2a_{uuid.uuid4().hex[:8]}",
+            )
+            prev_lock = getattr(vm, "lock_system_singletons", True)
+            vm.lock_system_singletons = False
+            bridge = _build_a2a_remote_host_bridge(
+                _docker_exec,
+                max_steps=swe_steps,
+                wall_budget_sec=wall_budget,
+                harness=harness,
+            )
+            try:
+                vm.expose_object(bridge, global_key="#Host")
+                actor_pool = vm.global_vars.get("Actor")
+                if isinstance(actor_pool, dict):
+                    for host_only_key in _HOST_ONLY_TWINS:
+                        actor_pool.pop(host_only_key, None)
+                        actor_pool.pop(Symbol(host_only_key), None)
+                    llm_proxy = actor_pool.get(Symbol("#LLM")) or actor_pool.get("#LLM")
+                    llm_target = getattr(llm_proxy, "target", None) if llm_proxy is not None else None
+                    if llm_target is not None and hasattr(llm_target, "complete") and wall_budget > 0:
+                        orig_complete = llm_target.complete
+
+                        def _budgeted_complete(prompt_or_messages: Any, options_or_harness: Any = None) -> str:
+                            if bridge._elapsed_sec() >= wall_budget:
+                                bridge.wall_budget_exceeded = True
+                                return (
+                                    f"COMPLETE: Reached {int(wall_budget)}s per-instance time budget after "
+                                    f"{bridge.exec_count} commands; extracting final git diff."
+                                )
+                            return orig_complete(prompt_or_messages, options_or_harness)
+
+                        llm_target.complete = _budgeted_complete  # type: ignore[method-assign]
+            finally:
+                vm.lock_system_singletons = prev_lock
+
+            hints_block = f"\nHINTS:\n{hints}\n" if hints else ""
+            goal_text = (
+                f"SWE-BENCH PRO SOFTWARE ENGINEERING TASK (isolated Docker repo at `{repo_dir}`, bound to `Actor[#Host]`):\n"
+                f"Repository: {repo_name or 'unknown'} | Instance: {instance_id} | Base commit: {base_commit or 'HEAD'}\n"
+                "- On Step 1, IMMEDIATELY run an Actor 4.1 command ending in `!!` (e.g. `execShell(Actor[#Host], \"git status && ls -la\", 15)!!`) "
+                "to explore the repo and locate the relevant source files.\n"
+                "- Workflow: (1) Search & read the relevant source files (`searchFile`, `readFile`), "
+                "(2) reproduce the issue with a quick script in `/tmp/repro` (NOT inside the repo directory so git stays clean), "
+                "(3) make minimal, surgical edits to non-test source files using `editFile(Actor[#Host], path, \"\"\"old\"\"\", \"\"\"new\"\"\")!!` "
+                "(or `writeFile` + `git add <file>` ONLY if creating a genuinely required new source module), "
+                "(4) re-run your reproduction script and the repo's relevant tests to verify both the fix and zero regressions, "
+                "(5) verify `git diff` is clean and does NOT modify test files, then reply `COMPLETE: <concise summary>`.\n"
+                "- Keep shell outputs bounded (`head -n 80`, `tail -n 60`) and be disciplined with your step/time budget.\n\n"
+                f"PROBLEM STATEMENT:\n{problem_statement}\n{hints_block}"
+            )
+            try:
+                vm.eval_chunk(f"runGoal(Actor[#Harness], {json.dumps(goal_text)}, {swe_steps})!!")
+                if bridge.exec_count == 0:
+                    nudge = (
+                        "REQUIRED RETRY — ZERO REPO COMMANDS EXECUTED:\n"
+                        f"Inspect `{repo_dir}` FIRST using `execShell(Actor[#Host], \"ls -la\", 15)!!`, "
+                        "apply the minimal fix to non-test source files, verify it, and reply `COMPLETE:`.\n\n"
+                        f"PROBLEM STATEMENT:\n{problem_statement}"
+                    )
+                    vm.eval_chunk(f"runGoal(Actor[#Harness], {json.dumps(nudge)}, {swe_steps})!!")
+            except _TaskWallBudgetReached as budget_exc:
+                _log(str(budget_exc))
+            except Exception as exc:
+                _log(f"ActorII worker exception: {type(exc).__name__}: {exc}")
+
+            # Extract unified git diff cleanly from the container
+            diff_cp = subprocess.run(
+                ["docker", "exec", "-w", repo_dir, cid, "git", "diff", "HEAD"],
+                capture_output=True,
+                text=True,
+                stdin=subprocess.DEVNULL,
+                timeout=30,
+            )
+            patch = strip_binary_diff_hunks(diff_cp.stdout or "")
+            _log(f"Finished (cmds={bridge.exec_count}, patch_bytes={len(patch)})")
+        finally:
+            subprocess.run(
+                ["docker", "rm", "-f", cid],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,
+                timeout=30,
+            )
+            # If patch is empty, green agent skips evaluate_patch & image cleanup — reclaim runner disk here.
+            if not patch:
+                subprocess.run(
+                    ["docker", "rmi", "-f", docker_image],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    stdin=subprocess.DEVNULL,
+                    timeout=60,
+                )
+
+        return json.dumps({"instance_id": instance_id, "patch": patch}, ensure_ascii=False)
+
     def execute_turn(
         self,
         prompt: str,
@@ -1236,30 +1489,40 @@ class BilbyPurpleRuntime:
                 if tb_payload is not None:
                     exec_out = self._execute_tb_shell_turn_locked(sess, tb_payload)
                 else:
-                    is_first_json_turn = False
-                    if sess.turn_count == 1 and sess.json_tool_protocol is None:
-                        detected = detect_external_json_tool_protocol(prompt)
-                        if detected is not None:
-                            sess.json_tool_protocol = detected
-                            is_first_json_turn = True
-
-                    if sess.json_tool_protocol is not None:
-                        exec_out = self._execute_json_tool_turn_locked(
-                            sess,
-                            prompt,
-                            is_first_turn=is_first_json_turn,
-                        )
-                    else:
-                        vm, harness, _sandbox = self._ensure_session_bootstrapped_locked(sess)
-                        raw = vm.eval_chunk(
-                            f"runGoal(Actor[#Harness], {json.dumps(prompt)}, {steps_budget})!!"
-                        )
-                        fields = getattr(harness, "_fields", {}) or {}
+                    swe_problem = parse_swebench_problem(prompt)
+                    if swe_problem is not None:
+                        worker = self._swebench_worker or self._run_swebench_actor_worker
+                        swe_reply = worker(swe_problem)
                         exec_out = {
-                            "reply": _strip_complete_prefix(str(raw or "")),
-                            "status": str(fields.get("status", "completed") or "completed"),
-                            "steps": int(fields.get("stepCount", 0) or 0),
+                            "reply": swe_reply,
+                            "status": "completed",
+                            "steps": 1,
                         }
+                    else:
+                        is_first_json_turn = False
+                        if sess.turn_count == 1 and sess.json_tool_protocol is None:
+                            detected = detect_external_json_tool_protocol(prompt)
+                            if detected is not None:
+                                sess.json_tool_protocol = detected
+                                is_first_json_turn = True
+
+                        if sess.json_tool_protocol is not None:
+                            exec_out = self._execute_json_tool_turn_locked(
+                                sess,
+                                prompt,
+                                is_first_turn=is_first_json_turn,
+                            )
+                        else:
+                            vm, harness, _sandbox = self._ensure_session_bootstrapped_locked(sess)
+                            raw = vm.eval_chunk(
+                                f"runGoal(Actor[#Harness], {json.dumps(prompt)}, {steps_budget})!!"
+                            )
+                            fields = getattr(harness, "_fields", {}) or {}
+                            exec_out = {
+                                "reply": _strip_complete_prefix(str(raw or "")),
+                                "status": str(fields.get("status", "completed") or "completed"),
+                                "steps": int(fields.get("stepCount", 0) or 0),
+                            }
 
             reply_text = _strip_complete_prefix(str(exec_out.get("reply") or ""))
             return {
@@ -1422,12 +1685,29 @@ if HAS_A2A_SDK:
                 return
 
             try:
-                res = await asyncio.to_thread(
-                    self.runtime.execute_turn,
-                    prompt,
-                    context_id=context_id,
-                    task_id=task.id,
+                exec_task = asyncio.create_task(
+                    asyncio.to_thread(
+                        self.runtime.execute_turn,
+                        prompt,
+                        context_id=context_id,
+                        task_id=task.id,
+                    )
                 )
+                while not exec_task.done():
+                    try:
+                        res = await asyncio.wait_for(asyncio.shield(exec_task), timeout=45.0)
+                        break
+                    except asyncio.TimeoutError:
+                        await updater.update_status(
+                            TaskState.working,
+                            new_agent_text_message(
+                                "working...",
+                                context_id=context_id,
+                                task_id=task.id,
+                            ),
+                        )
+                else:
+                    res = await exec_task
                 reply_text = res["reply"]
                 await updater.add_artifact(
                     parts=[Part(root=TextPart(text=reply_text))],

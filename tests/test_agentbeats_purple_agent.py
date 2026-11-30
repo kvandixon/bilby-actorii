@@ -19,9 +19,11 @@ from deploy.arena_adapters.agentbeats_purple_agent import (
     detect_external_json_tool_protocol,
     normalize_provider_model_and_endpoint,
     parse_and_validate_json_tool_call,
+    parse_swebench_problem,
     parse_terminal_bench_shell_v1,
     resolve_endpoint_api_key,
     resolve_runtime_llm_config,
+    strip_binary_diff_hunks,
     wrap_command_with_soft_timeout,
 )
 
@@ -698,5 +700,55 @@ def test_tb_worker_llm_turn_wall_budget_stops_no_host_spin(monkeypatch: pytest.M
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_swebench_problem_parsing_binary_strip_and_dispatch(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert parse_swebench_problem("hello world") is None
+    assert parse_swebench_problem('{"kind": "task", "instruction": "ls"}') is None
+
+    payload = {
+        "instance_id": "instance_demo__repo-1234",
+        "problem_statement": "Fix null pointer in parser.py",
+        "docker_image": "jefzda/sweap-images:demo.repo-1234",
+        "base_commit": "abc123",
+        "repo": "demo/repo",
+    }
+    parsed = parse_swebench_problem(json.dumps(payload))
+    assert parsed is not None and parsed["instance_id"] == "instance_demo__repo-1234"
+
+    raw_diff = (
+        "diff --git a/foo.py b/foo.py\n"
+        "--- a/foo.py\n"
+        "+++ b/foo.py\n"
+        "@@ -1 +1 @@\n"
+        "-x = 1\n"
+        "+x = 2\n"
+        "diff --git a/icon.png b/icon.png\n"
+        "Binary files a/icon.png and b/icon.png differ\n"
+    )
+    cleaned = strip_binary_diff_hunks(raw_diff)
+    assert "foo.py" in cleaned and "icon.png" not in cleaned
+
+    monkeypatch.delenv("ACTORII_LLM_MODEL", raising=False)
+    monkeypatch.delenv("ACTORII_LLM_ENDPOINT", raising=False)
+    monkeypatch.delenv("VALKYRIE_LLM_URL", raising=False)
+    monkeypatch.delenv("AGENT_LLM", raising=False)
+    monkeypatch.setenv("MODEL_NAME", "openai/inkling-2-mini-sq-15")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://proxy.example/v1")
+    assert resolve_runtime_llm_config() == ("inkling-2-mini-sq-15", "https://proxy.example/v1/chat/completions")
+
+    seen: list[dict[str, Any]] = []
+
+    def _fake_swe(prob: dict[str, Any]) -> str:
+        seen.append(prob)
+        return json.dumps({"instance_id": prob["instance_id"], "patch": cleaned})
+
+    rt = BilbyPurpleRuntime(model="openai/gpt-4o-mini", swebench_worker=_fake_swe)
+    res = rt.execute_turn(json.dumps(payload), context_id="swe-1")
+    out_obj = json.loads(res["reply"])
+    assert out_obj["instance_id"] == "instance_demo__repo-1234"
+    assert "+x = 2" in out_obj["patch"]
+    assert len(seen) == 1
+
 
 
