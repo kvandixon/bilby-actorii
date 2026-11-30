@@ -441,28 +441,30 @@ def _is_network_fetch_cmd(cmd: str) -> bool:
 def _build_a2a_remote_host_bridge(
     exec_fn: Callable[[str, int], Tuple[int, str, str]],
     *,
-    max_steps: int = 40,
-    wall_budget_sec: float = 540.0,
+    max_steps: int = 32,
+    wall_budget_sec: float = 780.0,
     harness: Any = None,
 ) -> Any:
     """Wrap an A2A `terminal-bench-shell-v1` exec callback as an ActorII `Actor[#Host]` bridge."""
     from actorii.bridge import actor_bridge, actor_command, actor_query
     from actorii.core import Symbol
 
+    _B64_CHUNK_CHARS = 32768
+
     @actor_bridge
     class A2ARemoteHostBridge:
         def __init__(
             self,
             fn: Callable[[str, int], Tuple[int, str, str]],
-            step_budget: int = 40,
-            wall_sec: float = 540.0,
+            step_budget: int = 32,
+            wall_sec: float = 780.0,
             harness_obj: Any = None,
         ) -> None:
             self._fn = fn
             self._last_soft_timeout = 60
             self.exec_count = 0
             self.wall_budget_exceeded = False
-            self._step_budget = max(1, int(step_budget or 40))
+            self._step_budget = max(1, int(step_budget or 32))
             self._wall_budget_sec = float(wall_sec or 0.0)
             self._harness = harness_obj
             self._started_at = time.monotonic()
@@ -486,8 +488,8 @@ def _build_a2a_remote_host_bridge(
         def _budget_and_spin_notices(self) -> List[str]:
             notes: List[str] = []
             elapsed = self._elapsed_sec()
-            warn_wall = self._wall_budget_sec * 0.72 if self._wall_budget_sec > 0 else 0.0
-            warn_steps = max(4, self._step_budget - 8)
+            warn_wall = self._wall_budget_sec * 0.78 if self._wall_budget_sec > 0 else 0.0
+            warn_steps = max(4, self._step_budget - 6)
             if (warn_wall > 0 and elapsed >= warn_wall) or self.exec_count >= warn_steps:
                 rem_s = max(0, int(self._wall_budget_sec - elapsed)) if self._wall_budget_sec > 0 else 0
                 notes.append(
@@ -513,6 +515,7 @@ def _build_a2a_remote_host_bridge(
             timeout_sec: int = 60,
             *,
             soft_guard: bool = True,
+            count_step: bool = True,
         ) -> Tuple[int, str, str]:
             cmd = str(command or "")
             if not cmd.strip():
@@ -520,7 +523,8 @@ def _build_a2a_remote_host_bridge(
             budget_msg = self._hit_wall_budget()
             if budget_msg is not None:
                 return 0, budget_msg, ""
-            self.exec_count += 1
+            if count_step:
+                self.exec_count += 1
             eff_req = int(timeout_sec or 60)
             if self._wall_budget_sec > 0:
                 rem = max(5, int(self._wall_budget_sec - self._elapsed_sec()))
@@ -532,6 +536,37 @@ def _build_a2a_remote_host_bridge(
             capped = max(1, min(300, eff_req))
             self._last_soft_timeout = capped
             return self._fn(cmd, capped)
+
+        def _write_bytes_chunked(self, path: str, data: bytes) -> Tuple[int, str, str]:
+            """Write arbitrary-sized bytes safely under Linux MAX_ARG_STRLEN (128 KiB)."""
+            b64 = base64.b64encode(data).decode("ascii")
+            qpath = shlex.quote(str(path))
+            if len(b64) <= _B64_CHUNK_CHARS:
+                cmd = f"mkdir -p $(dirname {qpath}) && printf %s {shlex.quote(b64)} | base64 -d > {qpath}"
+                return self._exec_raw(cmd, timeout_sec=15, count_step=True)
+            tmp_b64 = f"/tmp/.ab_w_{uuid.uuid4().hex[:12]}.b64"
+            qtmp = shlex.quote(tmp_b64)
+            self.exec_count += 1
+            try:
+                for offset in range(0, len(b64), _B64_CHUNK_CHARS):
+                    chunk = b64[offset : offset + _B64_CHUNK_CHARS]
+                    redir = ">" if offset == 0 else ">>"
+                    rc, out, err = self._exec_raw(
+                        f"printf %s {shlex.quote(chunk)} {redir} {qtmp}",
+                        timeout_sec=15,
+                        soft_guard=False,
+                        count_step=False,
+                    )
+                    if rc != 0:
+                        self._exec_raw(f"rm -f {qtmp}", timeout_sec=5, soft_guard=False, count_step=False)
+                        return rc, out, err
+                decode_cmd = (
+                    f"mkdir -p $(dirname {qpath}) && base64 -d {qtmp} > {qpath}; "
+                    f"_rc=$?; rm -f {qtmp}; exit $_rc"
+                )
+                return self._exec_raw(decode_cmd, timeout_sec=20, soft_guard=False, count_step=False)
+            except Exception as exc:
+                return 1, "", str(exc)
 
         @actor_command
         def execShell(self, command: str, timeout: int = 60) -> str:
@@ -581,10 +616,8 @@ def _build_a2a_remote_host_bridge(
         def writeFile(self, path: str, content: str) -> str:
             self._consecutive_no_write = 0
             self._consecutive_net_fetches = 0
-            b64 = base64.b64encode(str(content).encode("utf-8")).decode("ascii")
-            qpath = shlex.quote(str(path))
-            cmd = f"mkdir -p $(dirname {qpath}) && printf %s {shlex.quote(b64)} | base64 -d > {qpath}"
-            rc, out, err = self._exec_raw(cmd, timeout_sec=15)
+            raw_bytes = str(content).encode("utf-8")
+            rc, out, err = self._write_bytes_chunked(path, raw_bytes)
             res = f"Wrote {len(str(content))} bytes to {path}" if rc == 0 else f"ERROR (rc={rc}): {err or out}"
             notes = self._budget_and_spin_notices()
             return f"{res}\n" + "\n".join(notes) if notes else res
@@ -594,7 +627,7 @@ def _build_a2a_remote_host_bridge(
             self._consecutive_no_write = 0
             self._consecutive_net_fetches = 0
             qpath = shlex.quote(str(path))
-            rc, out, err = self._exec_raw(f"base64 {qpath} | tr -d '\\r\\n'", timeout_sec=15)
+            rc, out, err = self._exec_raw(f"base64 {qpath} | tr -d '\\r\\n'", timeout_sec=15, count_step=False)
             if rc != 0:
                 return f"ERROR (rc={rc}): {err or out}"
             try:
@@ -606,9 +639,7 @@ def _build_a2a_remote_host_bridge(
             if t_str not in content:
                 return f"ERROR: target not found in {path} (read the file first to copy the exact lines)"
             updated = content.replace(t_str, r_str, 1)
-            b64_new = base64.b64encode(updated.encode("utf-8")).decode("ascii")
-            w_cmd = f"printf %s {shlex.quote(b64_new)} | base64 -d > {qpath}"
-            rc2, out2, err2 = self._exec_raw(w_cmd, timeout_sec=15)
+            rc2, out2, err2 = self._write_bytes_chunked(path, updated.encode("utf-8"))
             res = f"Edited {path}" if rc2 == 0 else f"ERROR (rc={rc2}): {err2 or out2}"
             notes = self._budget_and_spin_notices()
             return f"{res}\n" + "\n".join(notes) if notes else res
@@ -1050,17 +1081,17 @@ class BilbyPurpleRuntime:
     ) -> str:
         """Bootstrap an isolated ActorII VM + AgentHarness wired to `exec_callback` via `Actor[#Host]`."""
         self._configure_llm_env_locked()
-        raw_tb_steps = os.environ.get("ACTORII_TB_MAX_STEPS", "40").strip()
+        raw_tb_steps = os.environ.get("ACTORII_TB_MAX_STEPS", "32").strip()
         try:
             tb_steps = max(10, min(80, int(raw_tb_steps)))
         except ValueError:
-            tb_steps = 40
-        tb_steps = max(tb_steps, self.max_steps) if self.max_steps > 40 else tb_steps
-        raw_wall = os.environ.get("ACTORII_TB_TASK_WALL_BUDGET_SEC", "540").strip()
+            tb_steps = 32
+        tb_steps = max(tb_steps, self.max_steps) if self.max_steps > 32 else tb_steps
+        raw_wall = os.environ.get("ACTORII_TB_TASK_WALL_BUDGET_SEC", "780").strip()
         try:
             wall_budget = max(0.0, float(raw_wall))
         except ValueError:
-            wall_budget = 540.0
+            wall_budget = 780.0
 
         from actorii.core import Symbol
         from actorii.harness import bootstrap_agent_harness
@@ -1092,6 +1123,23 @@ class BilbyPurpleRuntime:
                 for host_only_key in _HOST_ONLY_TWINS:
                     actor_pool.pop(host_only_key, None)
                     actor_pool.pop(Symbol(host_only_key), None)
+                # Enforce per-task wall-clock deadline at every LLM turn too, preventing
+                # multi-minute pure-VM/no-host-tool spins (e.g. feal-linear-cryptanalysis).
+                llm_proxy = actor_pool.get(Symbol("#LLM")) or actor_pool.get("#LLM")
+                llm_target = getattr(llm_proxy, "target", None) if llm_proxy is not None else None
+                if llm_target is not None and hasattr(llm_target, "complete") and wall_budget > 0:
+                    orig_complete = llm_target.complete
+
+                    def _budgeted_complete(prompt_or_messages: Any, options_or_harness: Any = None) -> str:
+                        if bridge._elapsed_sec() >= wall_budget:
+                            bridge.wall_budget_exceeded = True
+                            return (
+                                f"COMPLETE: Reached {int(wall_budget)}s per-task time budget after "
+                                f"{bridge.exec_count} commands; handing current workspace cleanly to verifier."
+                            )
+                        return orig_complete(prompt_or_messages, options_or_harness)
+
+                    llm_target.complete = _budgeted_complete  # type: ignore[method-assign]
         finally:
             vm.lock_system_singletons = prev_lock
 

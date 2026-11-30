@@ -548,8 +548,8 @@ def test_remote_host_bridge_spin_guard_and_wall_budget() -> None:
     def _noop_exec(cmd: str, timeout: int):
         return 0, "ok", ""
 
-    bridge = _build_a2a_remote_host_bridge(_noop_exec, max_steps=12, wall_budget_sec=0.15)
-    # 4 consecutive curl calls trigger spin-guard
+    bridge = _build_a2a_remote_host_bridge(_noop_exec, max_steps=10, wall_budget_sec=0.15)
+    # 4 consecutive curl calls trigger spin-guard and budget notice (warn_steps = 10 - 6 = 4)
     out = ""
     for i in range(4):
         out = bridge.execShell(f"curl -s http://example.invalid/{i}", 10)
@@ -569,3 +569,134 @@ def test_remote_host_bridge_spin_guard_and_wall_budget() -> None:
     assert "[wall-budget-reached]" in stop_out
     assert bridge2.wall_budget_exceeded is True
     assert str(fh._fields["status"]).lstrip("#") == "complete"
+
+
+def test_remote_host_bridge_chunked_large_write_and_edit(tmp_path: Any) -> None:
+    import subprocess
+
+    seen_cmd_lens: list[int] = []
+
+    def _local_exec(cmd: str, timeout: int):
+        seen_cmd_lens.append(len(cmd))
+        # Simulate Linux MAX_ARG_STRLEN (128 KiB) guardrail
+        assert len(cmd) < 65536, f"Command exceeded chunk budget: {len(cmd)} bytes"
+        cp = subprocess.run(["sh", "-c", cmd], capture_output=True, text=True, timeout=timeout)
+        return cp.returncode, cp.stdout, cp.stderr
+
+    bridge = _build_a2a_remote_host_bridge(_local_exec, max_steps=20, wall_budget_sec=60.0)
+    target = tmp_path / "bottle_big.py"
+    # ~160 KB file (> Linux 128 KiB MAX_ARG_STRLEN when base64-encoded!)
+    big_content = ("# line padding 0123456789abcdef\n" * 5000) + "def _hkey(s):\n    return s\n"
+    assert len(big_content) > 150000
+
+    res_w = bridge.writeFile(str(target), big_content)
+    assert res_w.startswith("Wrote ")
+    assert target.read_text(encoding="utf-8") == big_content
+    assert bridge.exec_count == 1
+    assert len(seen_cmd_lens) > 2  # Must have chunked into multiple exec calls
+    assert max(seen_cmd_lens) < 40000
+
+    res_e = bridge.editFile(str(target), "def _hkey(s):\n    return s\n", "def _hkey(s):\n    return s.strip()\n")
+    assert res_e.startswith("Edited ")
+    assert "return s.strip()" in target.read_text(encoding="utf-8")
+    assert bridge.exec_count == 2
+    assert max(seen_cmd_lens) < 40000
+
+
+def test_tunnel_proxy_numeric_default_reasoning_effort() -> None:
+    import http.server
+    from deploy.arena_adapters.valkyrie_llm_tunnel import make_proxy_handler
+
+    captured: list[dict[str, Any]] = []
+
+    class _CaptureHandler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            n = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(n).decode("utf-8"))
+            captured.append(body)
+            resp = json.dumps({"choices": [{"message": {"content": "ok"}}]}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(resp)))
+            self.end_headers()
+            self.wfile.write(resp)
+
+        def log_message(self, fmt: str, *args: object) -> None:
+            pass
+
+    up = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _CaptureHandler)
+    up_port = up.server_address[1]
+    threading.Thread(target=up.serve_forever, daemon=True).start()
+    proxy = http.server.ThreadingHTTPServer(
+        ("127.0.0.1", 0),
+        make_proxy_handler(
+            f"http://127.0.0.1:{up_port}",
+            "vktok999",
+            default_reasoning_effort="0.45",
+        ),
+    )
+    proxy_port = proxy.server_address[1]
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    try:
+        for payload in (
+            {"model": "m", "messages": [{"role": "user", "content": "a"}]},
+            {"model": "m", "messages": [{"role": "user", "content": "b"}], "reasoning_effort": "high"},
+        ):
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{proxy_port}/v1/chat/completions",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json", "Authorization": "Bearer vktok999"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=5) as r:
+                assert r.status == 200
+        assert captured[0]["reasoning_effort"] == 0.45
+        assert isinstance(captured[0]["reasoning_effort"], float)
+        assert captured[1]["reasoning_effort"] == "high"
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        up.shutdown()
+        up.server_close()
+
+
+def test_tb_worker_llm_turn_wall_budget_stops_no_host_spin(monkeypatch: pytest.MonkeyPatch) -> None:
+    import http.server
+    import time
+
+    calls = {"n": 0}
+
+    class _SpinningLLM(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            n = int(self.headers.get("Content-Length", "0"))
+            _ = self.rfile.read(n)
+            calls["n"] += 1
+            time.sleep(0.08)
+            # Emit pure VM computation (no Actor[#Host] call) like feal-linear-cryptanalysis spin
+            body = json.dumps({"choices": [{"message": {"content": "1 + 1!!"}}]}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, fmt: str, *args: object) -> None:
+            pass
+
+    monkeypatch.setenv("ACTORII_TB_MAX_STEPS", "10")
+    monkeypatch.setenv("ACTORII_TB_TASK_WALL_BUDGET_SEC", "0.15")
+    monkeypatch.setenv("ACTORII_LLM_STREAM", "0")
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _SpinningLLM)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        rt = BilbyPurpleRuntime(model="test-model", endpoint=f"http://127.0.0.1:{port}/v1/chat/completions")
+        out = rt._run_tb_shell_actor_worker("Test spin stop", lambda cmd, to: (0, "ok", ""))
+        assert "time budget" in out.lower()
+        assert calls["n"] < 5  # Must stop early via LLM wall-budget wrapper instead of burning all 10 steps
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+

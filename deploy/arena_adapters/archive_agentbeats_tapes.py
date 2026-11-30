@@ -258,6 +258,8 @@ def _extract_merged_outcomes(merged_results: Optional[Dict[str, Any]]) -> Dict[s
 def _classify_task(
     rec: Dict[str, Any],
     cf_cancel_times: List[datetime],
+    *,
+    has_tunnel_log: bool = False,
 ) -> Tuple[str, bool]:
     """Return `(category, cf_abort_matched)` for a parsed task record."""
     verify_dt = _parse_iso_sec(str(rec.get("verify_at") or "")) if rec.get("verify_at") else None
@@ -269,7 +271,11 @@ def _classify_task(
                 break
 
     vgap = rec.get("verify_gap_sec")
-    suspected_cf_timeout = cf_matched or (isinstance(vgap, (int, float)) and vgap >= 115.0)
+    # If an authoritative tunnel log is present with 0 CF cancels, high verify_gap is queue latency, not a CF abort.
+    if has_tunnel_log and not cf_cancel_times:
+        suspected_cf_timeout = False
+    else:
+        suspected_cf_timeout = cf_matched or (isinstance(vgap, (int, float)) and vgap >= 115.0)
 
     reward = float(rec.get("reward") or 0.0)
     err = str(rec.get("error") or "")
@@ -298,8 +304,29 @@ def _build_review_artifacts(
     all_tasks: List[Dict[str, Any]],
     cf_cancel_times: List[datetime],
     out_dir: Path,
+    has_tunnel_log: bool = False,
 ) -> Dict[str, Any]:
     merged_outcomes = _extract_merged_outcomes(merged_results)
+
+    # Ensure tasks present in merged_results.json but missing from truncated shard logs still count in totals.
+    seen_names = {r["task"] for r in all_tasks}
+    for tname, mo in sorted(merged_outcomes.items()):
+        if tname not in seen_names:
+            all_tasks.append(
+                {
+                    "task": tname,
+                    "shard": "merged_only",
+                    "started_at": None,
+                    "verify_at": None,
+                    "verify_gap_sec": None,
+                    "max_turn_gap_sec": 0.0,
+                    "commands": [],
+                    "reward": float(mo.get("reward") or 0.0) if "reward" in mo else 0.0,
+                    "status": "error" if mo.get("error") else ("passed" if float(mo.get("reward") or 0.0) > 0 else "failed"),
+                    "error": str(mo["error"]) if mo.get("error") else None,
+                    "signals": [],
+                }
+            )
 
     buckets: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     passed_despite_cf = 0
@@ -319,7 +346,7 @@ def _build_review_artifacts(
             else:
                 rec["status"] = "failed"
 
-        cat, cf_hit = _classify_task(rec, cf_cancel_times)
+        cat, cf_hit = _classify_task(rec, cf_cancel_times, has_tunnel_log=has_tunnel_log)
         rec["category"] = cat
         rec["cf_abort_correlated"] = cf_hit
         rec["vision_or_media"] = tname in _VISION_MEDIA_TASKS
@@ -468,6 +495,7 @@ def reparse_local_archive(out_dir: Path, tunnel_log: Optional[Path] = None) -> D
         all_tasks=all_tasks,
         cf_cancel_times=cf_cancels,
         out_dir=out_dir,
+        has_tunnel_log=effective_tunnel_log is not None,
     )
 
 
@@ -527,6 +555,7 @@ def archive_run(repo: str, run_id: str, out_dir: Path, tunnel_log: Optional[Path
         all_tasks=all_tasks,
         cf_cancel_times=cf_cancels,
         out_dir=out_dir,
+        has_tunnel_log=effective_tunnel_log is not None,
     )
 
 
