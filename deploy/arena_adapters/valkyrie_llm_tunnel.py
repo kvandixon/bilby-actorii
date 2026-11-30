@@ -25,9 +25,24 @@ import queue
 import secrets
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Union
+
+
+def _parse_default_effort(raw: Any) -> Optional[Union[str, float]]:
+    if raw is None:
+        return None
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        return float(raw)
+    s = str(raw).strip().lower()
+    if not s:
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return s
 
 
 def make_proxy_handler(
@@ -36,13 +51,13 @@ def make_proxy_handler(
     *,
     heartbeat_sec: float = 15.0,
     fast_path_sec: float = 1.5,
-    default_reasoning_effort: str = "",
+    default_reasoning_effort: Union[str, float] = "",
 ) -> type[http.server.BaseHTTPRequestHandler]:
     upstream = upstream_base.rstrip("/")
     expected = f"Bearer {bearer_token}".encode("utf-8")
     hb_interval = max(1.0, float(heartbeat_sec))
     fp_wait = max(0.05, float(fast_path_sec))
-    def_effort = str(default_reasoning_effort or "").strip().lower()
+    def_effort = _parse_default_effort(default_reasoning_effort)
 
     class _AuthProxyHandler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -284,7 +299,7 @@ def make_proxy_handler(
                     parsed_req = json.loads(req_body.decode("utf-8", errors="replace"))
                     if isinstance(parsed_req, dict):
                         wants_stream = bool(parsed_req.get("stream"))
-                        if def_effort and "reasoning_effort" not in parsed_req:
+                        if def_effort is not None and "reasoning_effort" not in parsed_req:
                             parsed_req["reasoning_effort"] = def_effort
                             req_body = json.dumps(parsed_req).encode("utf-8")
                 except json.JSONDecodeError:
@@ -300,8 +315,14 @@ def make_proxy_handler(
                 method=method,
             )
 
+            t0 = time.monotonic()
             if method == "POST" and wants_stream:
                 self._proxy_streaming(req)
+                dt = time.monotonic() - t0
+                sys.stdout.write(
+                    f"[llm-auth-proxy] STREAM {target_path} done ({dt:.1f}s, effort={def_effort if def_effort is not None else 'upstream'})\n"
+                )
+                sys.stdout.flush()
                 return
 
             try:
