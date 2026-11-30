@@ -1,0 +1,58 @@
+{
+  manifest_version: "0.3.0",
+  experimental_features: ["docker"],
+
+  config_schema: {
+    type: "object",
+    properties: {
+      model_name: { type: "string", default: "" },
+      agent_llm: { type: "string", default: "" },
+      openai_api_key: { type: "string", secret: true, default: "" },
+      openai_base_url: { type: "string", default: "" },
+      anthropic_api_key: { type: "string", secret: true, default: "" },
+      openrouter_api_key: { type: "string", secret: true, default: "" },
+      gemini_api_key: { type: "string", secret: true, default: "" },
+      deepseek_api_key: { type: "string", secret: true, default: "" },
+    },
+    required: [],
+    additionalProperties: false,
+  },
+
+  program: {
+    image: "ghcr.io/kvandixon/bilby-actorii-purple:4.4.0",
+    entrypoint: [
+      "python3",
+      "/app/deploy/arena_adapters/agentbeats_purple_agent.py",
+      "--host",
+      "0.0.0.0",
+      "--port",
+      "9009",
+    ],
+    env: {
+      MODEL_NAME: "${config.model_name}",
+      AGENT_LLM: "${config.agent_llm}",
+      OPENAI_API_KEY: "${config.openai_api_key}",
+      OPENAI_BASE_URL: "${config.openai_base_url}",
+      ANTHROPIC_API_KEY: "${config.anthropic_api_key}",
+      OPENROUTER_API_KEY: "${config.openrouter_api_key}",
+      GEMINI_API_KEY: "${config.gemini_api_key}",
+      DEEPSEEK_API_KEY: "${config.deepseek_api_key}",
+    },
+    mounts: [
+      { path: "/var/run/docker.sock", from: "framework.docker" },
+    ],
+    network: {
+      endpoints: [
+        { name: "a2a_endpoint", port: 9009 },
+      ],
+    },
+  },
+
+  provides: {
+    a2a: { kind: "a2a", endpoint: "a2a_endpoint" },
+  },
+
+  exports: {
+    a2a: "a2a",
+  },
+}
