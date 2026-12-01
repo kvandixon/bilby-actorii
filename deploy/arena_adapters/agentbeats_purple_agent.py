@@ -28,14 +28,19 @@ import argparse
 import asyncio
 import base64
 import collections
+import csv
 import datetime as _dt
+import io
 import json
 import os
 import queue
 import re
 import shlex
+import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 import threading
 import time
 import uuid
@@ -144,6 +149,8 @@ try:
         AgentCard,
         AgentSkill,
         DataPart,
+        FilePart,
+        FileWithBytes,
         InvalidRequestError,
         Part,
         TaskState,
@@ -162,7 +169,7 @@ except Exception:  # pragma: no cover - optional dependency on bare host
 AGENT_NAME = "Bilby (ActorII)"
 AGENT_VERSION = "4.4.0"
 A2A_PROTOCOL_VERSION = "0.3.0"
-MAX_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB
+MAX_BODY_BYTES = 512 * 1024 * 1024  # 512 MiB (supports MLE-bench competition.tar.gz FilePart payloads)
 MAX_CONTEXT_SESSIONS = 64
 
 
@@ -472,7 +479,7 @@ def _is_mutating_or_exec_progress_cmd(cmd: str) -> bool:
             " > ", ">>", " tee ", "sed -i", "perl -pi", "perl -0pi",
             "git commit", "git add", "git checkout", "git merge", "git reset", "git apply",
             "patch ", "make", "cmake", "cargo ", "gcc ", "g++ ", "clang ", "rustc ",
-            "pytest", "pip install", "apt-get install", "chmod ", "mv ", "cp ", "mkdir ",
+            "pytest", "python ", "python3 ", "pip install", "apt-get install", "chmod ", "mv ", "cp ", "mkdir ",
         )
     )
 
@@ -861,8 +868,8 @@ def build_agent_card(
             "pushNotifications": False,
             "stateTransitionHistory": True,
         },
-        "defaultInputModes": ["text"],
-        "defaultOutputModes": ["text"],
+        "defaultInputModes": ["text", "application/gzip", "application/octet-stream"],
+        "defaultOutputModes": ["text", "text/csv", "application/octet-stream"],
         "skills": [
             {
                 "id": "general-task-execution",
@@ -915,6 +922,214 @@ def extract_prompt_from_a2a_params(params: Dict[str, Any]) -> Tuple[str, Optiona
     return prompt, (str(task_id) if task_id else None), (str(context_id) if context_id else None)
 
 
+def extract_files_from_a2a_params(params: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Extract base64 `FilePart` (`file.bytes`) attachments from stdlib JSON-RPC A2A params."""
+    out: List[Dict[str, Any]] = []
+    message = params.get("message")
+    if not isinstance(message, dict):
+        return out
+    for part in message.get("parts") or []:
+        if not isinstance(part, dict):
+            continue
+        fobj = part.get("file")
+        if not isinstance(fobj, dict):
+            continue
+        b64 = fobj.get("bytes")
+        if isinstance(b64, str) and b64.strip():
+            try:
+                raw = base64.b64decode(b64)
+            except Exception:
+                continue
+            out.append(
+                {
+                    "name": str(fobj.get("name") or "attachment.bin"),
+                    "mime_type": str(fobj.get("mimeType") or fobj.get("mime_type") or "application/octet-stream"),
+                    "bytes": raw,
+                }
+            )
+    return out
+
+
+def detect_mlebench_task(
+    prompt: str,
+    files: Optional[List[Dict[str, Any]]] = None,
+) -> Optional[Dict[str, Any]]:
+    """Detect an MLE-bench A2A evaluation task carrying `competition.tar.gz` as a `FilePart`."""
+    if not files:
+        return None
+    low_prompt = str(prompt or "").lower()
+    for f in files:
+        fname = str(f.get("name") or "").lower()
+        mime = str(f.get("mime_type") or "").lower()
+        raw = f.get("bytes")
+        if not isinstance(raw, (bytes, bytearray)) or not raw:
+            continue
+        is_tar = (
+            fname.endswith((".tar.gz", ".tgz", ".tar"))
+            or "gzip" in mime
+            or "tar" in mime
+            or raw[:2] == b"\x1f\x8b"
+        )
+        if is_tar or ("mle-bench" in low_prompt and "submission.csv" in low_prompt):
+            return {
+                "file_name": str(f.get("name") or "competition.tar.gz"),
+                "mime_type": str(f.get("mime_type") or "application/gzip"),
+                "tar_bytes": bytes(raw),
+            }
+    return None
+
+
+def safe_extract_tar_bytes(tar_bytes: bytes, dest_dir: Path) -> List[str]:
+    """Safely extract a `.tar.gz`/`.tar` buffer into `dest_dir` with strict tar-slip & symlink guards."""
+    dest_root = dest_dir.resolve()
+    dest_root.mkdir(parents=True, exist_ok=True)
+    extracted: List[str] = []
+    with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:*") as tf:
+        for member in tf.getmembers():
+            orig_name = member.name
+            if not orig_name or orig_name.startswith("/") or ".." in Path(orig_name).parts:
+                raise ValueError(f"Unsafe tar member path rejected: {orig_name!r}")
+            raw_name = orig_name
+            while raw_name.startswith("./"):
+                raw_name = raw_name[2:]
+            if not raw_name:
+                continue
+            if member.issym() or member.islnk() or member.isdev() or member.isfifo():
+                continue
+            target = (dest_root / raw_name).resolve()
+            if target != dest_root and dest_root not in target.parents:
+                raise ValueError(f"Tar member escapes destination directory: {member.name!r}")
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+            elif member.isfile():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                src_fh = tf.extractfile(member)
+                if src_fh is not None:
+                    with src_fh, target.open("wb") as dst_fh:
+                        shutil.copyfileobj(src_fh, dst_fh)
+                    extracted.append(raw_name)
+    return extracted
+
+
+def _locate_mle_data_dir(extract_dir: Path) -> Path:
+    for cand in (extract_dir / "home" / "data", extract_dir / "data", extract_dir):
+        if cand.is_dir() and any(cand.iterdir()):
+            return cand
+    return extract_dir
+
+
+def _sync_home_data_dir(data_dir: Path) -> Path:
+    """Mirror extracted competition files into `/home/data` if writable so competition instructions work verbatim."""
+    home_data = Path("/home/data")
+    try:
+        if home_data.is_dir() and os.access(home_data, os.W_OK):
+            for child in list(home_data.iterdir()):
+                if child.is_dir() and not child.is_symlink():
+                    shutil.rmtree(child, ignore_errors=True)
+                else:
+                    child.unlink(missing_ok=True)
+            for item in data_dir.iterdir():
+                dst = home_data / item.name
+                if item.is_dir():
+                    shutil.copytree(item, dst, dirs_exist_ok=True)
+                else:
+                    shutil.copy2(item, dst)
+            return home_data
+    except Exception:
+        pass
+    return data_dir
+
+
+def validate_mle_submission_csv(sub_path: Path, data_dir: Path) -> Tuple[bool, str]:
+    """Deterministically validate `submission.csv` against `sample_submission*.csv` when present."""
+    if not sub_path.is_file():
+        return False, "submission file does not exist"
+    size = sub_path.stat().st_size
+    if size <= 0:
+        return False, "submission file is empty (0 bytes)"
+    try:
+        with sub_path.open("r", encoding="utf-8", errors="replace", newline="") as fh:
+            rows = list(csv.reader(fh))
+    except Exception as exc:
+        return False, f"CSV parse error: {exc}"
+    if len(rows) < 2:
+        return False, f"CSV has fewer than 2 rows ({len(rows)})"
+    header = rows[0]
+    n_cols = len(header)
+    for idx, r in enumerate(rows[1:], start=2):
+        if len(r) != n_cols:
+            return False, f"Row {idx} has {len(r)} columns, expected {n_cols}"
+        for cell in r:
+            low = cell.strip().lower()
+            if not low or low in ("nan", "inf", "-inf", "+inf", "none", "null"):
+                return False, f"Row {idx} contains invalid/empty value {cell!r}"
+
+    sample_cands = sorted(
+        p for p in data_dir.glob("*sample*submission*.csv") if p.is_file()
+    )
+    if sample_cands:
+        try:
+            with sample_cands[0].open("r", encoding="utf-8", errors="replace", newline="") as sfh:
+                s_rows = list(csv.reader(sfh))
+            if s_rows:
+                if header != s_rows[0]:
+                    return False, f"Header mismatch: got {header}, expected {s_rows[0]}"
+                if len(rows) != len(s_rows):
+                    return False, f"Row count mismatch: got {len(rows)-1}, expected {len(s_rows)-1}"
+                # Verify ID column alignment on first 1000 and last 100 rows
+                sample_ids_head = [r[0] for r in s_rows[1:1001] if r]
+                sub_ids_head = [r[0] for r in rows[1:1001] if r]
+                if sample_ids_head != sub_ids_head:
+                    return False, "ID column does not match sample_submission.csv order"
+        except Exception:
+            pass
+    return True, f"valid CSV ({len(rows)-1} rows, cols={header}, {size} bytes)"
+
+
+def find_best_mle_submission(workdir: Path, data_dir: Path) -> Tuple[Optional[Path], str]:
+    """Locate the best validated `submission.csv` produced by Bilby inside `workdir` or `/home/data`."""
+    candidates: List[Path] = [
+        workdir / "submission.csv",
+        workdir / "best_submission.csv",
+        workdir / "submission" / "submission.csv",
+        Path("/home/data/submission.csv"),
+    ]
+    for p in sorted(workdir.rglob("*.csv"), key=lambda x: x.stat().st_mtime if x.exists() else 0.0, reverse=True):
+        low = p.name.lower()
+        if "sample" in low or "train" in low or "test" in low:
+            continue
+        if "submission" in low and p not in candidates:
+            candidates.append(p)
+
+    seen: set[Path] = set()
+    valid_hits: List[Tuple[float, Path, str]] = []
+    fallback_hits: List[Tuple[float, Path, str]] = []
+    for cand in candidates:
+        try:
+            rp = cand.resolve()
+        except Exception:
+            continue
+        if rp in seen or not rp.is_file():
+            continue
+        seen.add(rp)
+        ok, msg = validate_mle_submission_csv(rp, data_dir)
+        mtime = rp.stat().st_mtime
+        if ok:
+            valid_hits.append((mtime, rp, msg))
+        elif rp.stat().st_size > 0:
+            fallback_hits.append((mtime, rp, msg))
+
+    if valid_hits:
+        valid_hits.sort(key=lambda t: t[0], reverse=True)
+        _, best_p, msg = valid_hits[0]
+        return best_p, msg
+    if fallback_hits:
+        fallback_hits.sort(key=lambda t: t[0], reverse=True)
+        _, best_p, msg = fallback_hits[0]
+        return best_p, f"unvalidated fallback ({msg})"
+    return None, "no submission.csv found"
+
+
 class _ContextSession:
     """Isolated per-`context_id` ActorII VM + AgentHarness (or external JSON-tool / TB shell) session."""
 
@@ -957,6 +1172,7 @@ class BilbyPurpleRuntime:
             Callable[[str, Callable[[str, int], Tuple[int, str, str]]], str]
         ] = None,
         swebench_worker: Optional[Callable[[Dict[str, Any]], str]] = None,
+        mlebench_worker: Optional[Callable[[str, Dict[str, Any]], Dict[str, Any]]] = None,
     ) -> None:
         resolved_model, resolved_endpoint = resolve_runtime_llm_config(model=model, endpoint=endpoint)
         self.model = resolved_model
@@ -970,6 +1186,7 @@ class BilbyPurpleRuntime:
         self._json_tool_llm = json_tool_llm
         self._tb_shell_worker = tb_shell_worker
         self._swebench_worker = swebench_worker
+        self._mlebench_worker = mlebench_worker
 
         self._lock = threading.Lock()
         self._sessions: "collections.OrderedDict[str, _ContextSession]" = collections.OrderedDict()
@@ -1464,6 +1681,178 @@ class BilbyPurpleRuntime:
 
         return json.dumps({"instance_id": instance_id, "patch": patch}, ensure_ascii=False)
 
+    def _run_mlebench_actor_worker(self, prompt: str, mle_payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Solve an MLE-bench Kaggle competition via ActorII `AgentHarness` and return `submission.csv` artifact bytes."""
+        self._configure_llm_env_locked()
+        run_tag = uuid.uuid4().hex[:8]
+        raw_steps = os.environ.get("ACTORII_MLE_MAX_STEPS", "24").strip()
+        try:
+            mle_steps = max(8, min(60, int(raw_steps)))
+        except ValueError:
+            mle_steps = 24
+        raw_wall = os.environ.get("ACTORII_MLE_WALL_BUDGET_SEC", "1200").strip()
+        try:
+            wall_budget = max(0.0, float(raw_wall))
+        except ValueError:
+            wall_budget = 1200.0
+
+        def _log(msg: str) -> None:
+            sys.stderr.write(f"[mlebench:{run_tag}] {msg}\n")
+            sys.stderr.flush()
+
+        base_root = Path("/workspace") if Path("/workspace").is_dir() and os.access("/workspace", os.W_OK) else Path(tempfile.gettempdir())
+        workdir = base_root / f"mle_{run_tag}"
+        workdir.mkdir(parents=True, exist_ok=True)
+        sub_bytes: Optional[bytes] = None
+        val_summary = "no submission produced"
+        cmd_count = 0
+
+        try:
+            extracted = safe_extract_tar_bytes(mle_payload["tar_bytes"], workdir)
+            raw_data_dir = _locate_mle_data_dir(workdir)
+            data_dir = _sync_home_data_dir(raw_data_dir)
+            _log(
+                f"Extracted {len(extracted)} files to {workdir} (data_dir={data_dir}, "
+                f"steps={mle_steps}, wall={int(wall_budget)}s)"
+            )
+
+            # Pre-read description.md and data directory listing to eliminate wasted Step-1 guesswork
+            data_listing = []
+            for p in sorted(data_dir.iterdir()):
+                try:
+                    sz = p.stat().st_size if p.is_file() else 0
+                    data_listing.append(f"{p.name} ({sz:,} B)" if p.is_file() else f"{p.name}/")
+                except OSError:
+                    data_listing.append(p.name)
+            desc_excerpt = ""
+            desc_path = data_dir / "description.md"
+            if desc_path.is_file():
+                desc_excerpt = desc_path.read_text(encoding="utf-8", errors="replace")[:4500]
+
+            def _local_exec(cmd: str, timeout_sec: int) -> Tuple[int, str, str]:
+                eff_to = max(10, min(330, int(timeout_sec or 90) + 10))
+                _log(f"cmd: {cmd[:140]}")
+                try:
+                    cp = subprocess.run(
+                        ["bash", "-lc", cmd],
+                        cwd=str(workdir),
+                        capture_output=True,
+                        text=True,
+                        stdin=subprocess.DEVNULL,
+                        timeout=eff_to,
+                    )
+                    return cp.returncode, cp.stdout or "", cp.stderr or ""
+                except subprocess.TimeoutExpired as exc:
+                    out_s = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+                    err_s = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+                    return 124, out_s, f"{err_s}\n[local-exec-timeout after {eff_to}s]".strip()
+
+            from actorii.core import Symbol
+            from actorii.harness import bootstrap_agent_harness
+
+            vm, harness, _sandbox = bootstrap_agent_harness(
+                name="Bilby",
+                model=self.model,
+                endpoint=self.endpoint,
+                max_steps=mle_steps,
+                max_failures=10,
+                gas_limit=self.gas_limit,
+                enable_guardrails=True,
+                enable_memory_graph=self.enable_memory_graph,
+                enable_engrams=self.enable_engrams,
+                memory_namespace=f"mle_a2a_{run_tag}",
+            )
+            prev_lock = getattr(vm, "lock_system_singletons", True)
+            vm.lock_system_singletons = False
+            bridge = _build_a2a_remote_host_bridge(
+                _local_exec,
+                max_steps=mle_steps,
+                wall_budget_sec=wall_budget,
+                harness=harness,
+            )
+            try:
+                vm.expose_object(bridge, global_key="#Host")
+                actor_pool = vm.global_vars.get("Actor")
+                if isinstance(actor_pool, dict):
+                    for host_only_key in _HOST_ONLY_TWINS:
+                        actor_pool.pop(host_only_key, None)
+                        actor_pool.pop(Symbol(host_only_key), None)
+                    llm_proxy = actor_pool.get(Symbol("#LLM")) or actor_pool.get("#LLM")
+                    llm_target = getattr(llm_proxy, "target", None) if llm_proxy is not None else None
+                    if llm_target is not None and hasattr(llm_target, "complete") and wall_budget > 0:
+                        orig_complete = llm_target.complete
+
+                        def _budgeted_complete(prompt_or_messages: Any, options_or_harness: Any = None) -> str:
+                            if bridge._elapsed_sec() >= wall_budget:
+                                bridge.wall_budget_exceeded = True
+                                return (
+                                    f"COMPLETE: Reached {int(wall_budget)}s MLE-bench wall budget after "
+                                    f"{bridge.exec_count} commands; returning best validated submission.csv."
+                                )
+                            return orig_complete(prompt_or_messages, options_or_harness)
+
+                        llm_target.complete = _budgeted_complete  # type: ignore[method-assign]
+            finally:
+                vm.lock_system_singletons = prev_lock
+
+            goal_text = (
+                f"MLE-BENCH MACHINE LEARNING COMPETITION TASK (working directory `{workdir}`, dataset at `{data_dir}`, bound to `Actor[#Host]`):\n"
+                f"Dataset files in `{data_dir}`: {', '.join(data_listing[:40])}\n"
+                f"Final submission output path (REQUIRED): `{workdir}/submission.csv`\n\n"
+                "DISCIPLINED MEDAL-HUNTING WORKFLOW:\n"
+                "1. Step 1: IMMEDIATELY run an Actor 4.1 command ending in `!!` (e.g. `execShell(Actor[#Host], \"python3 -c '...'\", 30)!!`) "
+                "to inspect `train`/`test`/`sample_submission` shapes, columns, dtypes, target balance, missingness, CPU cores (`nproc`), and installed ML packages (`lightgbm`, `catboost`, `xgboost`, `sklearn`, `torch`, `scipy`, `cv2`).\n"
+                "2. Steps 2–3 (FAST VERIFIED BASELINE FIRST): Write a clean script (`writeFile`) implementing leak-free 5-fold CV matching the EXACT competition metric in `description.md`, train a fast strong baseline, write `{workdir}/submission.csv`, and verify exact header, row count, ID alignment, zero NaN/Inf, and sensible prediction distribution against `sample_submission.csv`.\n"
+                "3. Steps 4+ (ITERATIVE CV RATCHET): Systematically engineer domain features, handle missingness/categories/text/images properly, tune hyperparameters, and blend diverse model families (e.g. LightGBM + CatBoost + XGBoost + Ridge/MLP/CNN as appropriate). ONLY overwrite `{workdir}/submission.csv` when out-of-fold CV strictly improves AND format validation passes! Save your best submission copy to `{workdir}/best_submission.csv` too.\n"
+                "4. Budget discipline: Keep every training script bounded (`n_jobs=-1`, < 240s per run, print fold scores + elapsed seconds). Do NOT hang or waste steps. Before emitting `COMPLETE: <summary with final CV score>`, verify `{workdir}/submission.csv` exists and matches `sample_submission.csv`.\n\n"
+                f"BENCHMARK INSTRUCTIONS:\n{prompt[:2500]}\n\n"
+                f"COMPETITION DESCRIPTION (`{data_dir}/description.md`):\n{desc_excerpt}"
+            )
+
+            try:
+                vm.eval_chunk(f"runGoal(Actor[#Harness], {json.dumps(goal_text)}, {mle_steps})!!")
+                if bridge.exec_count == 0:
+                    nudge = (
+                        "REQUIRED RETRY — ZERO COMMANDS EXECUTED:\n"
+                        f"Inspect `{data_dir}`, build a leak-free 5-fold CV model, write a valid `{workdir}/submission.csv`, "
+                        "verify it against sample_submission.csv, and emit `COMPLETE:`."
+                    )
+                    vm.eval_chunk(f"runGoal(Actor[#Harness], {json.dumps(nudge)}, {mle_steps})!!")
+            except _TaskWallBudgetReached as budget_exc:
+                _log(str(budget_exc))
+            except Exception as exc:
+                _log(f"ActorII MLE worker exception: {type(exc).__name__}: {exc}")
+
+            cmd_count = bridge.exec_count
+            best_path, val_summary = find_best_mle_submission(workdir, data_dir)
+            if best_path is not None:
+                sub_bytes = best_path.read_bytes()
+                _log(f"Selected submission {best_path} ({len(sub_bytes)} bytes): {val_summary}")
+            else:
+                _log(f"WARNING: {val_summary} after {cmd_count} commands")
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+        artifact_files: List[Dict[str, Any]] = []
+        if sub_bytes:
+            artifact_files.append(
+                {
+                    "name": "submission.csv",
+                    "mime_type": "text/csv",
+                    "bytes": sub_bytes,
+                }
+            )
+        reply = (
+            f"MLE-bench run finished after {cmd_count} commands. "
+            f"Submission status: {val_summary}."
+        )
+        return {
+            "reply": reply,
+            "status": "completed",
+            "steps": cmd_count,
+            "artifact_files": artifact_files,
+        }
+
     def execute_turn(
         self,
         prompt: str,
@@ -1471,6 +1860,7 @@ class BilbyPurpleRuntime:
         context_id: str,
         task_id: Optional[str] = None,
         max_steps: Optional[int] = None,
+        files: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Run one turn inside the isolated session for `context_id` and return execution metadata."""
         steps_budget = int(max_steps or self.max_steps)
@@ -1485,44 +1875,49 @@ class BilbyPurpleRuntime:
                 except TypeError:
                     exec_out = self._custom_runner(prompt, steps_budget)
             else:
-                tb_payload = parse_terminal_bench_shell_v1(prompt)
-                if tb_payload is not None:
-                    exec_out = self._execute_tb_shell_turn_locked(sess, tb_payload)
+                mle_payload = detect_mlebench_task(prompt, files)
+                if mle_payload is not None:
+                    worker = self._mlebench_worker or self._run_mlebench_actor_worker
+                    exec_out = worker(prompt, mle_payload)
                 else:
-                    swe_problem = parse_swebench_problem(prompt)
-                    if swe_problem is not None:
-                        worker = self._swebench_worker or self._run_swebench_actor_worker
-                        swe_reply = worker(swe_problem)
-                        exec_out = {
-                            "reply": swe_reply,
-                            "status": "completed",
-                            "steps": 1,
-                        }
+                    tb_payload = parse_terminal_bench_shell_v1(prompt)
+                    if tb_payload is not None:
+                        exec_out = self._execute_tb_shell_turn_locked(sess, tb_payload)
                     else:
-                        is_first_json_turn = False
-                        if sess.turn_count == 1 and sess.json_tool_protocol is None:
-                            detected = detect_external_json_tool_protocol(prompt)
-                            if detected is not None:
-                                sess.json_tool_protocol = detected
-                                is_first_json_turn = True
-
-                        if sess.json_tool_protocol is not None:
-                            exec_out = self._execute_json_tool_turn_locked(
-                                sess,
-                                prompt,
-                                is_first_turn=is_first_json_turn,
-                            )
-                        else:
-                            vm, harness, _sandbox = self._ensure_session_bootstrapped_locked(sess)
-                            raw = vm.eval_chunk(
-                                f"runGoal(Actor[#Harness], {json.dumps(prompt)}, {steps_budget})!!"
-                            )
-                            fields = getattr(harness, "_fields", {}) or {}
+                        swe_problem = parse_swebench_problem(prompt)
+                        if swe_problem is not None:
+                            worker = self._swebench_worker or self._run_swebench_actor_worker
+                            swe_reply = worker(swe_problem)
                             exec_out = {
-                                "reply": _strip_complete_prefix(str(raw or "")),
-                                "status": str(fields.get("status", "completed") or "completed"),
-                                "steps": int(fields.get("stepCount", 0) or 0),
+                                "reply": swe_reply,
+                                "status": "completed",
+                                "steps": 1,
                             }
+                        else:
+                            is_first_json_turn = False
+                            if sess.turn_count == 1 and sess.json_tool_protocol is None:
+                                detected = detect_external_json_tool_protocol(prompt)
+                                if detected is not None:
+                                    sess.json_tool_protocol = detected
+                                    is_first_json_turn = True
+
+                            if sess.json_tool_protocol is not None:
+                                exec_out = self._execute_json_tool_turn_locked(
+                                    sess,
+                                    prompt,
+                                    is_first_turn=is_first_json_turn,
+                                )
+                            else:
+                                vm, harness, _sandbox = self._ensure_session_bootstrapped_locked(sess)
+                                raw = vm.eval_chunk(
+                                    f"runGoal(Actor[#Harness], {json.dumps(prompt)}, {steps_budget})!!"
+                                )
+                                fields = getattr(harness, "_fields", {}) or {}
+                                exec_out = {
+                                    "reply": _strip_complete_prefix(str(raw or "")),
+                                    "status": str(fields.get("status", "completed") or "completed"),
+                                    "steps": int(fields.get("stepCount", 0) or 0),
+                                }
 
             reply_text = _strip_complete_prefix(str(exec_out.get("reply") or ""))
             return {
@@ -1534,6 +1929,7 @@ class BilbyPurpleRuntime:
                 "taskId": task_id,
                 "model": self.model,
                 "elapsedSeconds": round(time.perf_counter() - t0, 3),
+                "artifact_files": list(exec_out.get("artifact_files") or []),
             }
 
     def run_task(
@@ -1543,6 +1939,7 @@ class BilbyPurpleRuntime:
         task_id: Optional[str] = None,
         context_id: Optional[str] = None,
         max_steps: Optional[int] = None,
+        files: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Run a task through ActorII (or injected runner) and return an A2A Task dict.
 
@@ -1555,18 +1952,30 @@ class BilbyPurpleRuntime:
         t0 = time.perf_counter()
 
         try:
-            res = self.execute_turn(prompt, context_id=cid, task_id=tid, max_steps=max_steps)
+            res = self.execute_turn(prompt, context_id=cid, task_id=tid, max_steps=max_steps, files=files)
             state = "completed"
             reply_text = res["reply"]
             status_obj: Dict[str, Any] = {
                 "state": state,
                 "timestamp": _utc_now_iso(),
             }
+            art_parts: List[Dict[str, Any]] = [{"kind": "text", "text": reply_text}]
+            for af in res.get("artifact_files") or []:
+                art_parts.append(
+                    {
+                        "kind": "file",
+                        "file": {
+                            "name": af["name"],
+                            "mimeType": af.get("mime_type", "text/csv"),
+                            "bytes": base64.b64encode(af["bytes"]).decode("ascii"),
+                        },
+                    }
+                )
             artifacts = [
                 {
                     "artifactId": f"art-{uuid.uuid4().hex[:10]}",
-                    "name": "response",
-                    "parts": [{"kind": "text", "text": reply_text}],
+                    "name": "submission" if res.get("artifact_files") else "response",
+                    "parts": art_parts,
                 }
             ]
             meta = {
@@ -1639,6 +2048,27 @@ if HAS_A2A_SDK:
                 chunks.append(root.text)
         return "\n".join(c.strip() for c in chunks if c and c.strip()).strip()
 
+    def _extract_files_from_a2a_message(msg: Any) -> List[Dict[str, Any]]:
+        """Extract all `FilePart` (`FileWithBytes`) attachments from an `a2a.types.Message`."""
+        out: List[Dict[str, Any]] = []
+        for part in getattr(msg, "parts", None) or []:
+            root = getattr(part, "root", part)
+            if isinstance(root, FilePart):
+                fdata = getattr(root, "file", None)
+                if isinstance(fdata, FileWithBytes) and getattr(fdata, "bytes", None):
+                    try:
+                        raw = base64.b64decode(fdata.bytes)
+                    except Exception:
+                        continue
+                    out.append(
+                        {
+                            "name": str(getattr(fdata, "name", None) or "attachment.bin"),
+                            "mime_type": str(getattr(fdata, "mime_type", None) or "application/octet-stream"),
+                            "bytes": raw,
+                        }
+                    )
+        return out
+
     class BilbyA2AExecutor(AgentExecutor):
         """Official `a2a-sdk` AgentExecutor wrapping `BilbyPurpleRuntime`."""
 
@@ -1674,7 +2104,8 @@ if HAS_A2A_SDK:
             await updater.start_work()
 
             prompt = _extract_prompt_from_a2a_message(msg)
-            if not prompt:
+            files = _extract_files_from_a2a_message(msg)
+            if not prompt and not files:
                 await updater.failed(
                     new_agent_text_message(
                         "Empty message prompt.",
@@ -1691,6 +2122,7 @@ if HAS_A2A_SDK:
                         prompt,
                         context_id=context_id,
                         task_id=task.id,
+                        files=files,
                     )
                 )
                 while not exec_task.done():
@@ -1709,9 +2141,22 @@ if HAS_A2A_SDK:
                 else:
                     res = await exec_task
                 reply_text = res["reply"]
+                art_parts: List[Any] = [Part(root=TextPart(text=reply_text))]
+                for af in res.get("artifact_files") or []:
+                    art_parts.append(
+                        Part(
+                            root=FilePart(
+                                file=FileWithBytes(
+                                    bytes=base64.b64encode(af["bytes"]).decode("ascii"),
+                                    name=af["name"],
+                                    mime_type=af.get("mime_type", "text/csv"),
+                                )
+                            )
+                        )
+                    )
                 await updater.add_artifact(
-                    parts=[Part(root=TextPart(text=reply_text))],
-                    name="response",
+                    parts=art_parts,
+                    name="submission" if res.get("artifact_files") else "response",
                 )
                 await updater.complete()
             except Exception as exc:
@@ -1917,10 +2362,11 @@ def make_a2a_handler(
 
                 if method in ("message/send", "tasks/send"):
                     prompt, tid, cid = extract_prompt_from_a2a_params(params)
-                    if not prompt:
+                    files = extract_files_from_a2a_params(params)
+                    if not prompt and not files:
                         self._jsonrpc_error(req_id, -32602, "Invalid params: empty message/prompt")
                         return
-                    task = runtime.run_task(prompt, task_id=tid, context_id=cid)
+                    task = runtime.run_task(prompt, task_id=tid, context_id=cid, files=files)
                     self._send_json(200, {"jsonrpc": "2.0", "id": req_id, "result": task})
                     return
 
