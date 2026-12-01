@@ -894,5 +894,52 @@ def test_mlebench_tar_extraction_validation_and_a2a_filepart_roundtrip(tmp_path)
         srv.server_close()
 
 
+def test_mlebench_wave2_trigger_and_unwrapped_command_logging(tmp_path) -> None:
+    import os
+    from deploy.arena_adapters.agentbeats_purple_agent import (
+        _build_a2a_remote_host_bridge,
+        _should_run_mle_wave2,
+        find_best_mle_submission,
+    )
+
+    # Wave-2 triggers when stopped early with plenty of time & steps remaining
+    assert _should_run_mle_wave2(elapsed_sec=400, wall_budget_sec=1200, exec_count=13, max_steps=24) is True
+    # Does NOT trigger when >55% wall budget already spent, or <6 steps left, or short smoke test (<300s)
+    assert _should_run_mle_wave2(elapsed_sec=700, wall_budget_sec=1200, exec_count=13, max_steps=24) is False
+    assert _should_run_mle_wave2(elapsed_sec=300, wall_budget_sec=1200, exec_count=20, max_steps=24) is False
+    assert _should_run_mle_wave2(elapsed_sec=30, wall_budget_sec=180, exec_count=5, max_steps=10) is False
+    assert _should_run_mle_wave2(elapsed_sec=200, wall_budget_sec=1200, exec_count=5, max_steps=24, wall_budget_exceeded=True) is False
+
+    # Bridge logs unwrapped command + stdout tail (CV score) instead of timeout wrapper noise
+    logs: list[str] = []
+
+    def _fake_exec(cmd: str, timeout: int):
+        return 0, "fold 1: 0.811\nmean CV accuracy: 0.8165\n", ""
+
+    bridge = _build_a2a_remote_host_bridge(_fake_exec, max_steps=10, wall_budget_sec=300, log_fn=logs.append)
+    bridge.execShell("python3 train_cv.py", 60)
+    bridge.writeFile("train_cv.py", "print('ok')\n")
+    assert any("python3 train_cv.py" in ln and "0.8165" in ln for ln in logs), logs
+    assert any("writeFile" in ln and "train_cv.py" in ln for ln in logs), logs
+    assert not any("command -v bash" in ln for ln in logs), logs
+
+    # Primary best_submission.csv wins over newer experimental candidate_submission.csv
+    data_dir = tmp_path / "data"
+    work_dir = tmp_path / "work"
+    data_dir.mkdir()
+    work_dir.mkdir()
+    sample = "id,target\n1,0\n2,0\n"
+    (data_dir / "sample_submission.csv").write_text(sample, encoding="utf-8")
+    best_p = work_dir / "best_submission.csv"
+    cand_p = work_dir / "candidate_submission.csv"
+    best_p.write_text("id,target\n1,1\n2,0\n", encoding="utf-8")
+    cand_p.write_text("id,target\n1,0\n2,1\n", encoding="utf-8")
+    os.utime(best_p, (1000.0, 1000.0))
+    os.utime(cand_p, (2000.0, 2000.0))
+    picked, _msg = find_best_mle_submission(work_dir, data_dir)
+    assert picked is not None and picked.resolve() == best_p.resolve()
+
+
+
 
 

@@ -495,6 +495,7 @@ def _build_a2a_remote_host_bridge(
     max_steps: int = 32,
     wall_budget_sec: float = 780.0,
     harness: Any = None,
+    log_fn: Optional[Callable[[str], None]] = None,
 ) -> Any:
     """Wrap an A2A `terminal-bench-shell-v1` exec callback as an ActorII `Actor[#Host]` bridge."""
     from actorii.bridge import actor_bridge, actor_command, actor_query
@@ -510,8 +511,10 @@ def _build_a2a_remote_host_bridge(
             step_budget: int = 32,
             wall_sec: float = 780.0,
             harness_obj: Any = None,
+            logger_fn: Optional[Callable[[str], None]] = None,
         ) -> None:
             self._fn = fn
+            self._log_fn = logger_fn
             self._last_soft_timeout = 60
             self.exec_count = 0
             self.wall_budget_exceeded = False
@@ -634,6 +637,17 @@ def _build_a2a_remote_host_bridge(
             t0 = time.monotonic()
             rc, out, err = self._exec_raw(cmd_str, timeout_sec=int(timeout or 60), soft_guard=True)
             elapsed = time.monotonic() - t0
+            if self._log_fn is not None:
+                preview_cmd = " ".join(cmd_str.strip().split())[:160]
+                tail_lines = [ln.strip() for ln in (out or "").splitlines() if ln.strip()][-4:]
+                tail_summary = " | ".join(tail_lines)[:260]
+                if rc != 0 and not tail_summary:
+                    err_tail = [ln.strip() for ln in (err or "").splitlines() if ln.strip()][-2:]
+                    tail_summary = "ERR: " + " | ".join(err_tail)[:220]
+                self._log_fn(
+                    f"step#{self.exec_count} execShell rc={rc} ({elapsed:.1f}s): {preview_cmd}"
+                    + (f" => {tail_summary}" if tail_summary else "")
+                )
             parts = []
             if out.strip():
                 parts.append(out.rstrip())
@@ -669,6 +683,8 @@ def _build_a2a_remote_host_bridge(
             self._consecutive_net_fetches = 0
             raw_bytes = str(content).encode("utf-8")
             rc, out, err = self._write_bytes_chunked(path, raw_bytes)
+            if self._log_fn is not None:
+                self._log_fn(f"step#{self.exec_count} writeFile rc={rc}: {path} ({len(raw_bytes)} bytes)")
             res = f"Wrote {len(str(content))} bytes to {path}" if rc == 0 else f"ERROR (rc={rc}): {err or out}"
             notes = self._budget_and_spin_notices()
             return f"{res}\n" + "\n".join(notes) if notes else res
@@ -712,7 +728,13 @@ def _build_a2a_remote_host_bridge(
             )
             return out if out.strip() else f"(no matches, rc={rc})"
 
-    return A2ARemoteHostBridge(exec_fn, step_budget=max_steps, wall_sec=wall_budget_sec, harness_obj=harness)
+    return A2ARemoteHostBridge(
+        exec_fn,
+        step_budget=max_steps,
+        wall_sec=wall_budget_sec,
+        harness_obj=harness,
+        logger_fn=log_fn,
+    )
 
 
 class _TBShellSession:
@@ -1086,43 +1108,66 @@ def validate_mle_submission_csv(sub_path: Path, data_dir: Path) -> Tuple[bool, s
     return True, f"valid CSV ({len(rows)-1} rows, cols={header}, {size} bytes)"
 
 
+def _should_run_mle_wave2(
+    *,
+    elapsed_sec: float,
+    wall_budget_sec: float,
+    exec_count: int,
+    max_steps: int,
+    wall_budget_exceeded: bool = False,
+) -> bool:
+    """Trigger one structured Wave-2 medal-push pass when Bilby stops early with plenty of budget left."""
+    if wall_budget_exceeded or wall_budget_sec < 300.0:
+        return False
+    remaining_steps = int(max_steps) - int(exec_count)
+    return (
+        exec_count > 0
+        and elapsed_sec < (wall_budget_sec * 0.55)
+        and remaining_steps >= 6
+    )
+
+
 def find_best_mle_submission(workdir: Path, data_dir: Path) -> Tuple[Optional[Path], str]:
     """Locate the best validated `submission.csv` produced by Bilby inside `workdir` or `/home/data`."""
-    candidates: List[Path] = [
+    primary_candidates: List[Path] = [
         workdir / "submission.csv",
         workdir / "best_submission.csv",
         workdir / "submission" / "submission.csv",
         Path("/home/data/submission.csv"),
     ]
+    secondary_candidates: List[Path] = []
     for p in sorted(workdir.rglob("*.csv"), key=lambda x: x.stat().st_mtime if x.exists() else 0.0, reverse=True):
         low = p.name.lower()
         if "sample" in low or "train" in low or "test" in low:
             continue
-        if "submission" in low and p not in candidates:
-            candidates.append(p)
+        if "submission" in low and p not in primary_candidates:
+            secondary_candidates.append(p)
 
     seen: set[Path] = set()
-    valid_hits: List[Tuple[float, Path, str]] = []
+    primary_valid: List[Tuple[float, Path, str]] = []
+    secondary_valid: List[Tuple[float, Path, str]] = []
     fallback_hits: List[Tuple[float, Path, str]] = []
-    for cand in candidates:
-        try:
-            rp = cand.resolve()
-        except Exception:
-            continue
-        if rp in seen or not rp.is_file():
-            continue
-        seen.add(rp)
-        ok, msg = validate_mle_submission_csv(rp, data_dir)
-        mtime = rp.stat().st_mtime
-        if ok:
-            valid_hits.append((mtime, rp, msg))
-        elif rp.stat().st_size > 0:
-            fallback_hits.append((mtime, rp, msg))
+    for is_primary, group in ((True, primary_candidates), (False, secondary_candidates)):
+        for cand in group:
+            try:
+                rp = cand.resolve()
+            except Exception:
+                continue
+            if rp in seen or not rp.is_file():
+                continue
+            seen.add(rp)
+            ok, msg = validate_mle_submission_csv(rp, data_dir)
+            mtime = rp.stat().st_mtime
+            if ok:
+                (primary_valid if is_primary else secondary_valid).append((mtime, rp, msg))
+            elif rp.stat().st_size > 0:
+                fallback_hits.append((mtime, rp, msg))
 
-    if valid_hits:
-        valid_hits.sort(key=lambda t: t[0], reverse=True)
-        _, best_p, msg = valid_hits[0]
-        return best_p, msg
+    for bucket in (primary_valid, secondary_valid):
+        if bucket:
+            bucket.sort(key=lambda t: t[0], reverse=True)
+            _, best_p, msg = bucket[0]
+            return best_p, msg
     if fallback_hits:
         fallback_hits.sort(key=lambda t: t[0], reverse=True)
         _, best_p, msg = fallback_hits[0]
@@ -1731,7 +1776,6 @@ class BilbyPurpleRuntime:
 
             def _local_exec(cmd: str, timeout_sec: int) -> Tuple[int, str, str]:
                 eff_to = max(10, min(330, int(timeout_sec or 90) + 10))
-                _log(f"cmd: {cmd[:140]}")
                 try:
                     cp = subprocess.run(
                         ["bash", "-lc", cmd],
@@ -1769,6 +1813,7 @@ class BilbyPurpleRuntime:
                 max_steps=mle_steps,
                 wall_budget_sec=wall_budget,
                 harness=harness,
+                log_fn=_log,
             )
             try:
                 vm.expose_object(bridge, global_key="#Host")
@@ -1798,13 +1843,21 @@ class BilbyPurpleRuntime:
             goal_text = (
                 f"MLE-BENCH MACHINE LEARNING COMPETITION TASK (working directory `{workdir}`, dataset at `{data_dir}`, bound to `Actor[#Host]`):\n"
                 f"Dataset files in `{data_dir}`: {', '.join(data_listing[:40])}\n"
-                f"Final submission output path (REQUIRED): `{workdir}/submission.csv`\n\n"
+                f"Final submission output path (REQUIRED): `{workdir}/submission.csv` (also keep your best copy at `{workdir}/best_submission.csv`)\n\n"
                 "DISCIPLINED MEDAL-HUNTING WORKFLOW:\n"
-                "1. Step 1: IMMEDIATELY run an Actor 4.1 command ending in `!!` (e.g. `execShell(Actor[#Host], \"python3 -c '...'\", 30)!!`) "
-                "to inspect `train`/`test`/`sample_submission` shapes, columns, dtypes, target balance, missingness, CPU cores (`nproc`), and installed ML packages (`lightgbm`, `catboost`, `xgboost`, `sklearn`, `torch`, `scipy`, `cv2`).\n"
-                "2. Steps 2–3 (FAST VERIFIED BASELINE FIRST): Write a clean script (`writeFile`) implementing leak-free 5-fold CV matching the EXACT competition metric in `description.md`, train a fast strong baseline, write `{workdir}/submission.csv`, and verify exact header, row count, ID alignment, zero NaN/Inf, and sensible prediction distribution against `sample_submission.csv`.\n"
-                "3. Steps 4+ (ITERATIVE CV RATCHET): Systematically engineer domain features, handle missingness/categories/text/images properly, tune hyperparameters, and blend diverse model families (e.g. LightGBM + CatBoost + XGBoost + Ridge/MLP/CNN as appropriate). ONLY overwrite `{workdir}/submission.csv` when out-of-fold CV strictly improves AND format validation passes! Save your best submission copy to `{workdir}/best_submission.csv` too.\n"
-                "4. Budget discipline: Keep every training script bounded (`n_jobs=-1`, < 240s per run, print fold scores + elapsed seconds). Do NOT hang or waste steps. Before emitting `COMPLETE: <summary with final CV score>`, verify `{workdir}/submission.csv` exists and matches `sample_submission.csv`.\n\n"
+                "1. Step 1 (EDA): IMMEDIATELY run an Actor 4.1 command ending in `!!` (e.g. `execShell(Actor[#Host], \"python3 -c '...'\", 30)!!`) "
+                "to inspect `train`/`test`/`sample_submission` shapes, columns, dtypes, target balance, missingness, composite ID/group patterns, CPU cores (`nproc`), and installed ML packages (`lightgbm`, `catboost`, `xgboost`, `sklearn`, `torch`, `scipy`, `cv2`).\n"
+                f"2. Steps 2–3 (FAST VERIFIED BASELINE FIRST): Write a clean script (`writeFile`) implementing leak-free 5-fold (or StratifiedGroupKFold if IDs encode correlated groups) CV matching the EXACT competition metric in `description.md`, train a fast baseline, write `{workdir}/submission.csv` + `{workdir}/best_submission.csv`, and verify exact header, row count, ID alignment, zero NaN/Inf, and sensible prediction distribution against `sample_submission.csv`.\n"
+                "3. Steps 4+ (ERROR-ANALYSIS & DIVERSITY CV RATCHET):\n"
+                "   - Print the top-15 highest-confidence WRONG OOF rows / worst residual slices (do NOT assume `shap` is installed) to discover missing domain/structural features and deterministic imputation rules.\n"
+                "   - General ML Engineering Rules (Offline CPU Container — NO internet downloads of pretrained weights!):\n"
+                "     * Tabular: Label-free structural features computed on combined `train+test` (group sizes, composite-ID splits, frequency counts, deterministic within-group constant fills) ARE valid & leak-free; always isolate target-dependent transforms/encodings strictly inside CV folds. Blend diverse families (LightGBM + CatBoost + XGBoost + regularized MLP/Logistic/ExtraTrees) with multi-seed averaging.\n"
+                "     * Text/NLP on CPU: Use `TfidfVectorizer` (NOT `CountVectorizer`) with `sublinear_tf=True` across word `(1,2)` + char_wb `(3,5)` views, keep matrices sparse (never `.toarray()`), and train exact `LogisticRegression` / NB-SVM log-count-ratio + LightGBM on OOF linear features.\n"
+                "     * Paired Image-to-Image / Restoration / Denoising: NEVER rely solely on unsupervised filters (`fastNlMeansDenoising`); train a SUPERVISED model on `(input, target)` pairs (e.g. multi-scale background/morphological/median/gradient/patch features -> LightGBM/Ridge pixel regressor AND/OR compact scratch PyTorch residual CNN/U-Net on CPU).\n"
+                "     * Image Classification on Offline CPU: Compact scratch PyTorch CNN (`torch.set_num_threads(nproc)`, `mkldnn`, flips/rotations/TTA, 2–3 seeds) blended with HOG/color/texture GBDT.\n"
+                "     * Metric-matched OOF post-processing: Accuracy/F1 -> nested/paired-fold CV probability threshold tuning; ROC-AUC -> rank or log-odds averaging; LogLoss -> calibrated probabilities; RMSE -> regression blend + valid-range clipping.\n"
+                f"   - RATCHET RULE: ONLY overwrite `{workdir}/submission.csv` and `{workdir}/best_submission.csv` when paired-fold OOF CV strictly improves AND format validation passes!\n"
+                f"4. Budget discipline: Keep every training script bounded (`n_jobs=-1`, < 240s per run, print fold scores + mean ± std + elapsed seconds). Use your time budget wisely to push for Silver/Gold rather than quitting after one quick pass. Before emitting `COMPLETE: <summary with final CV score>`, verify `{workdir}/submission.csv` exists and matches `sample_submission.csv`.\n\n"
                 f"BENCHMARK INSTRUCTIONS:\n{prompt[:2500]}\n\n"
                 f"COMPETITION DESCRIPTION (`{data_dir}/description.md`):\n{desc_excerpt}"
             )
@@ -1818,6 +1871,41 @@ class BilbyPurpleRuntime:
                         "verify it against sample_submission.csv, and emit `COMPLETE:`."
                     )
                     vm.eval_chunk(f"runGoal(Actor[#Harness], {json.dumps(nudge)}, {mle_steps})!!")
+                elif _should_run_mle_wave2(
+                    elapsed_sec=bridge._elapsed_sec(),
+                    wall_budget_sec=wall_budget,
+                    exec_count=bridge.exec_count,
+                    max_steps=mle_steps,
+                    wall_budget_exceeded=bridge.wall_budget_exceeded,
+                ):
+                    w1_path, w1_msg = find_best_mle_submission(workdir, data_dir)
+                    best_sub = workdir / "best_submission.csv"
+                    w1_preserved = False
+                    if w1_path is not None and validate_mle_submission_csv(w1_path, data_dir)[0]:
+                        if not best_sub.is_file() or not validate_mle_submission_csv(best_sub, data_dir)[0]:
+                            shutil.copy2(w1_path, best_sub)
+                            _log(f"Preserved Wave-1 validated submission to best_submission.csv ({w1_msg})")
+                        w1_preserved = True
+                    rem_steps = max(4, mle_steps - bridge.exec_count)
+                    rem_sec = max(60, int(wall_budget - bridge._elapsed_sec()))
+                    _log(
+                        f"Triggering Wave-2 medal-push pass (elapsed={int(bridge._elapsed_sec())}s/{int(wall_budget)}s, "
+                        f"cmds={bridge.exec_count}/{mle_steps}, rem_steps={rem_steps}, w1_preserved={w1_preserved})"
+                    )
+                    w1_note = (
+                        f"current validated best preserved at `{best_sub}`"
+                        if w1_preserved
+                        else "NO valid submission.csv exists yet — build and validate one first!"
+                    )
+                    wave2_prompt = (
+                        f"WAVE-2 MEDAL-PUSH PASS ({rem_sec}s and {rem_steps} steps remaining; {w1_note}):\n"
+                        "You stopped early with >45% of your time budget unused! Run ONE disciplined improvement wave to push from Bronze toward Silver/Gold:\n"
+                        "1. Inspect the top-15 worst / highest-confidence misclassified OOF rows (or largest residuals) to spot missing domain/structural features, composite-ID/group-level deterministic fills, or interaction terms.\n"
+                        "2. Add at least one genuinely diverse model family you haven't blended yet (e.g. regularized PyTorch/sklearn MLP, Logistic/Ridge, CatBoost, ExtraTrees, or multi-seed GBDT).\n"
+                        "3. Optimize ensemble weights and metric-matched OOF post-processing (e.g. nested-CV decision threshold for Accuracy/F1, rank/log-odds average for AUC, clipping for RMSE) and verify paired-fold CV improvement.\n"
+                        f"4. Write experimental predictions to `{workdir}/candidate_preds.csv` first; ONLY overwrite `{best_sub}` and `{workdir}/submission.csv` if paired-fold OOF CV strictly improves AND format validation passes; otherwise leave `{best_sub}` untouched. Then emit `COMPLETE: <final CV comparison>`."
+                    )
+                    vm.eval_chunk(f"runGoal(Actor[#Harness], {json.dumps(wave2_prompt)}, {rem_steps})!!")
             except _TaskWallBudgetReached as budget_exc:
                 _log(str(budget_exc))
             except Exception as exc:
