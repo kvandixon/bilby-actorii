@@ -142,8 +142,9 @@ def test_agent_card_conformance() -> None:
         assert field in card
     assert card["url"] == "http://127.0.0.1:9009/"
     assert card["capabilities"]["streaming"] is True
-    assert card["defaultInputModes"] == ["text"]
-    assert card["defaultOutputModes"] == ["text"]
+    assert "text" in card["defaultInputModes"]
+    assert "text" in card["defaultOutputModes"]
+    assert "text/csv" in card["defaultOutputModes"]
     assert len(card["skills"]) >= 1
 
 
@@ -772,6 +773,126 @@ def test_swebench_problem_parsing_binary_strip_and_dispatch(monkeypatch: pytest.
     assert out_obj["instance_id"] == "instance_demo__repo-1234"
     assert "+x = 2" in out_obj["patch"]
     assert len(seen) == 1
+
+
+def test_mlebench_tar_extraction_validation_and_a2a_filepart_roundtrip(tmp_path) -> None:
+    import base64
+    import io
+    import tarfile
+    from deploy.arena_adapters.agentbeats_purple_agent import (
+        detect_mlebench_task,
+        find_best_mle_submission,
+        safe_extract_tar_bytes,
+        validate_mle_submission_csv,
+    )
+
+    # 1. Build a realistic competition.tar.gz matching mle-bench-green (`home/data/...`)
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+        for rel, content in (
+            ("home/data/description.md", b"# Demo Competition\nPredict y from x. Metric: Accuracy.\n"),
+            ("home/data/train.csv", b"id,x,y\n1,0.1,0\n2,0.9,1\n"),
+            ("home/data/test.csv", b"id,x\n10,0.2\n11,0.8\n"),
+            ("home/data/sample_submission.csv", b"id,y\n10,0\n11,0\n"),
+        ):
+            info = tarfile.TarInfo(name=rel)
+            info.size = len(content)
+            tf.addfile(info, io.BytesIO(content))
+    tar_bytes = buf.getvalue()
+
+    # Detection & safe extraction
+    mle = detect_mlebench_task(
+        "You are participating in *MLE-bench*...",
+        [{"name": "competition.tar.gz", "mime_type": "application/gzip", "bytes": tar_bytes}],
+    )
+    assert mle is not None and mle["file_name"] == "competition.tar.gz"
+    assert detect_mlebench_task("Hello world", None) is None
+
+    extract_dir = tmp_path / "ext"
+    files = safe_extract_tar_bytes(tar_bytes, extract_dir)
+    assert "home/data/description.md" in files
+    data_dir = extract_dir / "home" / "data"
+
+    # Tar-slip path traversal MUST be rejected
+    evil_buf = io.BytesIO()
+    with tarfile.open(fileobj=evil_buf, mode="w:gz") as tf:
+        info = tarfile.TarInfo(name="../pwned.txt")
+        info.size = 3
+        tf.addfile(info, io.BytesIO(b"bad"))
+    with pytest.raises(ValueError, match="Unsafe tar member"):
+        safe_extract_tar_bytes(evil_buf.getvalue(), tmp_path / "evil")
+
+    # Submission CSV validation (good vs bad)
+    good_sub = tmp_path / "submission.csv"
+    good_sub.write_text("id,y\n10,0\n11,1\n", encoding="utf-8")
+    ok, msg = validate_mle_submission_csv(good_sub, data_dir)
+    assert ok is True, msg
+
+    bad_nan = tmp_path / "bad_nan.csv"
+    bad_nan.write_text("id,y\n10,NaN\n11,1\n", encoding="utf-8")
+    ok_nan, _ = validate_mle_submission_csv(bad_nan, data_dir)
+    assert ok_nan is False
+
+    bad_rows = tmp_path / "bad_rows.csv"
+    bad_rows.write_text("id,y\n10,0\n", encoding="utf-8")
+    ok_rows, _ = validate_mle_submission_csv(bad_rows, data_dir)
+    assert ok_rows is False
+
+    found_p, found_msg = find_best_mle_submission(tmp_path, data_dir)
+    assert found_p is not None and found_p.name == "submission.csv" and "valid CSV" in found_msg
+
+    # Full stdlib A2A JSON-RPC roundtrip with FilePart in -> FilePart out
+    expected_csv = b"id,y\n10,0\n11,1\n"
+
+    def _fake_mle(prompt_txt: str, payload: dict[str, Any]) -> dict[str, Any]:
+        assert payload["tar_bytes"] == tar_bytes
+        return {
+            "reply": "Trained 5-fold CV LightGBM baseline.",
+            "status": "completed",
+            "steps": 3,
+            "artifact_files": [{"name": "submission.csv", "mime_type": "text/csv", "bytes": expected_csv}],
+        }
+
+    rt = BilbyPurpleRuntime(model="openai/qwen3.8:latest", mlebench_worker=_fake_mle)
+    srv = create_server(host="127.0.0.1", port=0, runtime=rt)
+    port = srv.server_address[1]
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    try:
+        rpc_req = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "message/send",
+            "params": {
+                "message": {
+                    "kind": "message",
+                    "role": "user",
+                    "parts": [
+                        {"kind": "text", "text": "You are participating in *MLE-bench*..."},
+                        {
+                            "kind": "file",
+                            "file": {
+                                "name": "competition.tar.gz",
+                                "mimeType": "application/gzip",
+                                "bytes": base64.b64encode(tar_bytes).decode("ascii"),
+                            },
+                        },
+                    ],
+                }
+            },
+        }
+        resp = _http_json(f"http://127.0.0.1:{port}/", rpc_req)
+        task_res = resp["result"]
+        assert task_res["status"]["state"] == "completed"
+        parts = task_res["artifacts"][0]["parts"]
+        file_parts = [p for p in parts if p.get("kind") == "file"]
+        assert len(file_parts) == 1
+        assert file_parts[0]["file"]["name"] == "submission.csv"
+        assert base64.b64decode(file_parts[0]["file"]["bytes"]) == expected_csv
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
 
 
 
