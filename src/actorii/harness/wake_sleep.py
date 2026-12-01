@@ -1275,12 +1275,18 @@ class ConsolidatorBridge:
         self._episode_history: List[Any] = []
 
     def _get_shadow_vm(self) -> Any:
-        if self.vm is not None:
-            return self.vm
+        """Return an isolated, zero-bridge pure-compute `ActorVM` for Reflex validation/execution.
+
+        Security invariant: Reflexes must NEVER run against the live VM or see host/network/memory bridges.
+        """
         from actorii.vm import ActorVM
 
-        self.vm = ActorVM()
-        return self.vm
+        iso_vm = ActorVM()
+        iso_vm.protect_system_classes = True
+        iso_vm.lock_system_singletons = True
+        iso_vm.allow_bridge_commands = False
+        iso_vm.max_allowed_tier = 0
+        return iso_vm
 
     def _neo4j_query(self, statement: str, parameters: Optional[Dict[str, Any]] = None) -> Optional[List[Dict[str, Any]]]:
         """Run a best-effort Cypher query over Neo4j HTTP transactional endpoint."""

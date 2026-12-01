@@ -124,7 +124,7 @@ def make_proxy_handler(
                 diag = (
                     "missing"
                     if not raw_hdr
-                    else f"mismatch(len={len(raw_hdr)},has_space={' ' in raw_hdr[7:]},prefix={raw_hdr[:12]!r})"
+                    else f"mismatch(len={len(raw_hdr)},bearer={raw_hdr.startswith('Bearer ')})"
                 )
                 sys.stdout.write(f"[llm-auth-proxy] AUTH REJECT: {diag}\n")
                 sys.stdout.flush()
@@ -358,6 +358,45 @@ def make_proxy_handler(
     return _AuthProxyHandler
 
 
+class _BoundedThreadingHTTPServer(http.server.ThreadingHTTPServer):
+    """ThreadingHTTPServer capped at `max_concurrent` active connections to prevent thread exhaustion."""
+
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, server_address: tuple[str, int], handler_cls: type[http.server.BaseHTTPRequestHandler], *, max_concurrent: int = 64) -> None:
+        self._conn_sem = threading.BoundedSemaphore(max(1, int(max_concurrent)))
+        super().__init__(server_address, handler_cls)
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        if not self._conn_sem.acquire(blocking=False):
+            try:
+                request.sendall(
+                    b"HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\n"
+                    b"Content-Length: 43\r\nConnection: close\r\n\r\n"
+                    b'{"error":{"message":"Busy","type":"limit"}}'
+                )
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._conn_sem.release()
+            raise
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        try:
+            try:
+                request.settimeout(30.0)
+            except OSError:
+                pass
+            super().process_request_thread(request, client_address)
+        finally:
+            self._conn_sem.release()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Bearer-authenticated LLM proxy for AgentBeats tunnel")
     parser.add_argument("--host", default="127.0.0.1")
@@ -365,6 +404,7 @@ def main() -> int:
     parser.add_argument("--upstream", default="http://127.0.0.1:8080")
     parser.add_argument("--token-file", default=os.path.expanduser("~/.actorii/agentbeats_tunnel_token"))
     parser.add_argument("--heartbeat-sec", type=float, default=15.0)
+    parser.add_argument("--max-concurrent", type=int, default=64)
     parser.add_argument(
         "--default-reasoning-effort",
         default="",
@@ -383,7 +423,7 @@ def main() -> int:
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(token + "\n")
 
-    server = http.server.ThreadingHTTPServer(
+    server = _BoundedThreadingHTTPServer(
         (args.host, args.port),
         make_proxy_handler(
             args.upstream,
@@ -391,6 +431,7 @@ def main() -> int:
             heartbeat_sec=args.heartbeat_sec,
             default_reasoning_effort=args.default_reasoning_effort,
         ),
+        max_concurrent=args.max_concurrent,
     )
     print(
         f"[llm-auth-proxy] listening on http://{args.host}:{args.port} -> {args.upstream} "

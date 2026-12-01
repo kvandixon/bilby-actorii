@@ -683,6 +683,11 @@ class HostWorkspaceBridge:
         if target.name.endswith("_test.py") or target.name.startswith("test_"):
             return ""
 
+        # Security invariant: NEVER auto-execute pytest on the host under ACTORII_HOST_LOCKDOWN=1
+        # or during shadow runs (prevents lockdown RCE bypass via writeFile + sibling test).
+        if is_host_lockdown() or getattr(self.vm, "_in_shadow_run", False):
+            return ""
+
         candidate_tests = [
             target.with_name(f"{target.stem}_test.py"),
             target.with_name(f"test_{target.stem}.py"),
@@ -691,6 +696,12 @@ class HostWorkspaceBridge:
         ]
         test_file = next((p for p in candidate_tests if p.is_file()), None)
         if test_file is None:
+            return ""
+        # Guard against world-writable /tmp attacks from other local users
+        try:
+            if hasattr(os, "getuid") and test_file.stat().st_uid != os.getuid():
+                return ""
+        except OSError:
             return ""
 
         pytest_timeout = 6

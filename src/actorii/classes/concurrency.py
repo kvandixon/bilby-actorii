@@ -643,10 +643,14 @@ class AtomicCounter:
 
 
 def _invoke_callable_inline(vm: Any, fn: Any, args: List[Any]) -> Any:
-    """Invoke a BlockClosure / bridged callable / Python callable in the current fiber."""
+    """Invoke a BlockClosure / Python callable in the current fiber without unwrapping bridges."""
+    from actorii.bridge import ActorBridgeObject, ActorBridgeSecurityError
     from actorii.vm import BlockClosure
 
-    fn = unwrap_actor_value(fn)
+    if isinstance(fn, ActorBridgeObject):
+        raise ActorBridgeSecurityError(
+            f"Cannot invoke ActorBridgeObject '{fn.class_name}' directly as an unwrapped Python callable."
+        )
     if isinstance(fn, BlockClosure):
         if vm is None:
             raise ActorTaskError("No ActorVM available to evaluate block")
@@ -662,6 +666,9 @@ class TaskPool:
     Not thread-per-object: `max_workers` OS threads multiplex any number of tasks.
     """
 
+    _HARD_MAX_WORKERS = 16
+    _LOCKDOWN_MAX_WORKERS = 8
+
     def __init__(
         self,
         vm: Any = None,
@@ -671,7 +678,12 @@ class TaskPool:
         name: str = "actorii-task",
     ) -> None:
         self.vm = vm
-        self.max_workers = max(1, int(max_workers or 1))
+        cap = (
+            self._LOCKDOWN_MAX_WORKERS
+            if os.environ.get("ACTORII_HOST_LOCKDOWN") == "1"
+            else self._HARD_MAX_WORKERS
+        )
+        self.max_workers = max(1, min(cap, int(max_workers or 1)))
         self.default_gas = default_gas
         self.name = name
         self._executor: Optional[concurrent.futures.ThreadPoolExecutor] = None
@@ -842,9 +854,14 @@ class TaskPool:
         - `[receiver, #sel, args?]`     -> message send
         - `ActorFuture`                 -> returned as-is (composition)
         """
+        from actorii.bridge import ActorBridgeObject
         from actorii.vm import BlockClosure
 
-        task = unwrap_actor_value(task)
+        if isinstance(task, ActorBridgeObject):
+            unwrapped = unwrap_actor_value(task)
+            if isinstance(unwrapped, ActorFuture):
+                return unwrapped
+            raise TypeError(f"Cannot invoke ActorBridgeObject '{task.class_name}' as a raw callable task")
         if isinstance(task, ActorFuture):
             return task
         if isinstance(task, str):
@@ -916,13 +933,19 @@ class TaskPool:
         timeout_ms: Any = None,
         gas: Optional[int] = None,
     ) -> List[Any]:
-        """Apply `selector(receiver, item)` (or a block / `selector(item)` when receiver is nil)."""
+        """Apply `selector(receiver, item)` (or a block / `selector(item)` when receiver is nil).
+
+        Security invariant: NEVER unwrap `ActorBridgeObject` before dispatching `selector`,
+        ensuring bridge capability tiers, shadow blocking, and audit logs remain enforced.
+        """
+        from actorii.bridge import ActorBridgeObject
         from actorii.vm import BlockClosure
 
-        rcv = unwrap_actor_value(receiver)
+        is_bridge = isinstance(receiver, ActorBridgeObject)
+        rcv = receiver if is_bridge else unwrap_actor_value(receiver)
         futures: List[ActorFuture] = []
         for item in _as_list(items):
-            if isinstance(rcv, BlockClosure) or (selector is None and callable(rcv)):
+            if not is_bridge and (isinstance(rcv, BlockClosure) or (selector is None and callable(rcv))):
                 futures.append(self.spawn_block(rcv, [item], gas))
             elif rcv is None:
                 futures.append(self.spawn(item, selector, [], gas=gas))
@@ -1027,7 +1050,7 @@ class ActorThreadPoolTwin:
         self, itemsArray: Any, receiver: Any, selector: Any = None, timeoutMs: Any = None
     ) -> Any:
         """parallelMap(Actor[#Threads], items, receiver, #selector[, timeoutMs])!! -> Array"""
-        return _make_array(self.pool.parallel_map(itemsArray, receiver, selector, timeoutMs))
+        return _make_array(self.pool.parallel_map(itemsArray, receiver, selector, timeoutMs, gas=self._gas(None)))
 
     @actor_query
     def awaitAll(self, futuresArray: Any, timeoutMs: Any = None) -> Any:

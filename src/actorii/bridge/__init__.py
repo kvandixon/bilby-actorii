@@ -186,8 +186,6 @@ class ActorBridgeObject(ActorObject):
             "error",
             "isKindOf",
             "kindOf",
-            "clone",
-            "copy",
             "init",
             "class",
             "isNil",
@@ -232,17 +230,37 @@ class ActorBridgeObject(ActorObject):
         """Return the underlying wrapped Python object."""
         return self._target
 
+    def clone(self) -> Any:
+        raise ActorBridgeSecurityError(
+            f"Cloning ActorBridgeObject '{self._class_name}' is forbidden (would share live host target and audit log)."
+        )
+
+    def copy(self) -> Any:
+        return self.clone()
+
+    _SENSITIVE_ATTR_SUBSTRINGS = (
+        "secret", "token", "key", "pass", "pwd", "auth", "cred", "cookie",
+        "private", "uri", "url", "endpoint", "dsn", "header",
+    )
+
     def _sync_fields_from_target(self, include_properties: bool = False) -> None:
-        """Mirror non-private scalar attributes (and optionally `@actor_query` properties) into `_fields`."""
+        """Mirror safe non-sensitive inspector scalars & `@actor_query` properties into `_fields`.
+
+        Note: Actor bytecode `GET_FIELD` on `ActorBridgeObject` is separately restricted to
+        explicitly exposed `_bridge_specs` members, and sensitive attribute names are never mirrored.
+        """
         if hasattr(self._target, "__dict__"):
             for k, v in self._target.__dict__.items():
-                if not k.startswith("_") and isinstance(
-                    v, (int, float, str, bool, Symbol, type(None))
-                ):
+                if k.startswith("_"):
+                    continue
+                low_k = k.lower()
+                if any(bad in low_k for bad in self._SENSITIVE_ATTR_SUBSTRINGS):
+                    continue
+                if isinstance(v, (int, float, str, bool, Symbol, type(None))):
                     self._fields[k] = v
         if include_properties:
             for spec_name, spec in self._bridge_specs.items():
-                if spec.is_property:
+                if spec.is_property and spec.tier == 0:
                     try:
                         val = getattr(self._target, spec.py_attr or spec_name)
                         if isinstance(val, (int, float, str, bool, Symbol, type(None))):
@@ -283,6 +301,29 @@ class ActorBridgeObject(ActorObject):
 
         in_shadow = bool(getattr(active_vm, "_in_shadow_run", False))
         args_repr = _truncate_args_repr(args)
+
+        if (
+            active_vm is not None
+            and bool(getattr(active_vm, "guardrails_enabled", False))
+            and spec.tier > int(getattr(active_vm, "max_allowed_tier", 2))
+        ):
+            self.audit_log.append(
+                BridgeAuditEntry(
+                    timestamp=time.time(),
+                    class_name=self._class_name,
+                    obj_id=self.obj_id,
+                    selector=selector,
+                    tier=spec.tier,
+                    args_repr=args_repr,
+                    shadow_blocked=True,
+                    ok=False,
+                    error=f"exceeds max_allowed_tier={getattr(active_vm, 'max_allowed_tier', 2)}",
+                )
+            )
+            raise ActorBridgeSecurityError(
+                f"Tier {spec.tier} selector '{self._class_name}>>{selector}' blocked: "
+                f"exceeds VM max_allowed_tier ({getattr(active_vm, 'max_allowed_tier', 2)})."
+            )
 
         if spec.tier >= 2:
             if not self.allow_commands or not bool(getattr(active_vm, "allow_bridge_commands", True)):

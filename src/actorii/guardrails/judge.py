@@ -252,15 +252,19 @@ class ZeroVramSystemOneJudge:
             )
         approved = parsed["approved"] is True
         try:
-            conf = max(0.0, min(1.0, float(parsed.get("confidence", 0.85))))
+            conf = max(0.0, min(1.0, float(parsed.get("confidence", 0.0))))
         except (TypeError, ValueError):
-            conf = 0.85
+            conf = 0.0
+        if approved and conf < self.min_pass_confidence:
+            approved = False
         reason_str = str(parsed.get("reason") or text[:160]).strip()
         return JudgeVerdict(
             approved=approved,
             risk_tier=lint_report.risk_tier,
             confidence=round(conf, 4),
-            reasons=[f"CPU Specialist (:8082): {reason_str[:200]}"],
+            reasons=[
+                f"CPU Specialist (:8082, conf={conf:.2f}, min={self.min_pass_confidence:.2f}): {reason_str[:200]}"
+            ],
             engine="specialist_8082",
         )
 

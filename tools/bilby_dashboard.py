@@ -42,7 +42,7 @@ LLAMA_SLOTS_URL = "http://127.0.0.1:8080/slots"
 
 VALID_TASK_STATUSES = {"pending", "in_progress", "done", "blocked", "archived"}
 READONLY_CYPHER_FORBIDDEN = re.compile(
-    r"\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|CALL\s+dbms|LOAD\s+CSV)\b",
+    r"\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|CALL|LOAD|FOREACH)\b",
     re.IGNORECASE,
 )
 

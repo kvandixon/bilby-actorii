@@ -375,9 +375,15 @@ def _topological_sort_engram_deps(deps_list: List[Dict[str, Any]]) -> List[Dict[
 
 
 def _compute_engram_source_sha256(name: str, namespace: str, actor_source: str) -> str:
-    """Compute a deterministic SHA-256 integrity digest over `(namespace, name, actor_source)`."""
-    material = f"actorii-engram-v1|{namespace}|{_norm_sym(name)}|{actor_source}"
-    return hashlib.sha256(material.encode("utf-8")).hexdigest()
+    """Compute a deterministic integrity digest (keyed HMAC-SHA256 when `ACTORII_ENGRAM_HMAC_KEY` is set, else SHA-256)."""
+    import hmac as _hmac
+
+    material = f"actorii-engram-v1|{namespace}|{_norm_sym(name)}|{actor_source}".encode("utf-8")
+    hmac_key = (os.environ.get("ACTORII_ENGRAM_HMAC_KEY") or "").strip()
+    if hmac_key:
+        sig = _hmac.new(hmac_key.encode("utf-8"), material, hashlib.sha256).hexdigest()
+        return f"hmac-sha256:{sig}"
+    return hashlib.sha256(material).hexdigest()
 
 
 _BUILTIN_POOL_KEYS = frozenset(PROTECTED_POOL_SINGLETONS | {"Sam"})
@@ -869,28 +875,37 @@ class ActorMemoryGraph:
         engram_name: str,
         actor_src: str,
         stored_sha256: Optional[str] = None,
+        *,
+        require_sha256: bool = False,
     ) -> None:
-        """Verify `:ActorEngram` SHA-256 digest (when recorded) and block protected pool singleton hijacking inside Engram code."""
+        """Verify `:ActorEngram` integrity digest/HMAC and block protected pool singleton hijacking inside Engram code."""
+        import hmac as _hmac
         from actorii.guardrails.linter import PROTECTED_POOL_SINGLETONS, ProtectedClassError
 
         norm_name = _norm_sym(engram_name)
-        if stored_sha256:
-            expected = _compute_engram_source_sha256(norm_name, self.namespace, actor_src)
-            if str(stored_sha256).strip() != expected:
-                raise PermissionError(
-                    f"BLOCKED [ENGRAM_INTEGRITY_ERROR]: `:ActorEngram` '{norm_name}' failed SHA-256 integrity verification "
-                    f"(stored={str(stored_sha256)[:12]}... != expected={expected[:12]}...). "
-                    "Direct Neo4j tampering with `e.actor_source` is forbidden; update Engrams exclusively via `saveEngram` / `persistEngram`."
-                )
 
         # Even if `norm_name` is a custom Ring-2 Engram, its source must NEVER assign to any `PROTECTED_POOL_SINGLETONS`
         stripped = _strip_cypher_strings_and_comments(actor_src)
-        for m in re.finditer(r"\bActor\s*\[\s*#?([A-Za-z_][A-Za-z0-9_]*)\s*\]\s*:=", stripped):
+        if re.search(r"\bActor\s*:=", stripped):
+            raise ProtectedClassError(
+                f"ProtectedSingletonError: Engram '{norm_name}' cannot reassign global `Actor` pool."
+            )
+        for m in re.finditer(r"\bActor\s*\[\s*#?([A-Za-z_][A-Za-z0-9_]*)\s*\]\s*:=", actor_src):
             assigned_key = _norm_sym(m.group(1))
             if assigned_key in PROTECTED_POOL_SINGLETONS and assigned_key != norm_name:
                 raise ProtectedClassError(
                     f"ProtectedSingletonError: Engram '{norm_name}' cannot overwrite locked system singleton 'Actor[#{assigned_key}]'"
                 )
+        for m in re.finditer(r'\bActor\s*\[\s*["\']#?([A-Za-z_][A-Za-z0-9_]*)["\']\s*\]\s*:=', actor_src):
+            assigned_key = _norm_sym(m.group(1))
+            if assigned_key in PROTECTED_POOL_SINGLETONS and assigned_key != norm_name:
+                raise ProtectedClassError(
+                    f"ProtectedSingletonError: Engram '{norm_name}' cannot overwrite locked system singleton 'Actor[#{assigned_key}]'"
+                )
+        if re.search(r"\b(?:atPut|put|removeKey|clear|pop|update)\s*\(\s*Actor\b", stripped):
+            raise ProtectedClassError(
+                f"ProtectedSingletonError: Engram '{norm_name}' cannot call pool-mutating methods directly on `Actor`."
+            )
         if norm_name == "AgentHarness":
             for inh_m in re.finditer(r"\binherit\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*,\s*#?([A-Za-z_][A-Za-z0-9_]*)", stripped):
                 if _norm_sym(inh_m.group(1)) != "AgentHarness":
@@ -907,15 +922,34 @@ class ActorMemoryGraph:
                 f"ProtectedSingletonError: Cannot persist or hydrate reserved system singleton name '{norm_name}' as an `:ActorEngram`"
             )
 
+        hmac_required = bool((os.environ.get("ACTORII_ENGRAM_HMAC_KEY") or "").strip())
+        must_verify = bool(stored_sha256) or require_sha256 or hmac_required or self._is_live_lockdown_protected_namespace()
+        if must_verify:
+            stored_norm = str(stored_sha256 or "").strip()
+            expected = _compute_engram_source_sha256(norm_name, self.namespace, actor_src)
+            if not stored_norm or not _hmac.compare_digest(stored_norm, expected):
+                raise PermissionError(
+                    f"BLOCKED [ENGRAM_INTEGRITY_ERROR]: `:ActorEngram` '{norm_name}' failed integrity verification "
+                    f"(stored={stored_norm[:16] or '<missing>'}... != expected={expected[:16]}...). "
+                    "Direct Neo4j tampering or unsigned Engrams are forbidden; update Engrams exclusively via `saveEngram` / `persistEngram`."
+                )
+
     def _hydrate_engram_source_safely(
         self,
         engram_name: str,
         actor_src: str,
         stored_sha256: Optional[str] = None,
+        *,
+        require_sha256: bool = False,
     ) -> Any:
-        """Compile `actor_src` into `self.vm` with integrity checks, locked system singletons, warm-image reconciliation, and `initializeClass` hook."""
+        """Compile `actor_src` into `self.vm` with integrity checks, zero Tier-2 bridge execution, locked system singletons, warm-image reconciliation, and `initializeClass` hook."""
         norm_name = _norm_sym(engram_name)
-        self._verify_engram_integrity_and_safety(norm_name, actor_src, stored_sha256=stored_sha256)
+        self._verify_engram_integrity_and_safety(
+            norm_name,
+            actor_src,
+            stored_sha256=stored_sha256,
+            require_sha256=require_sha256,
+        )
 
         actor_pool = self.vm.global_vars.get("Actor", {})
         existing_inst = actor_pool.get(norm_name) or actor_pool.get(Symbol(norm_name))
@@ -925,44 +959,49 @@ class ActorMemoryGraph:
             else {}
         )
 
-        # Keep `self.vm.lock_system_singletons` intact (`True`) for all Ring-2 Engrams so hydrated Engrams can never
-        # overwrite `Actor[#Host]`, `Actor[#Memory]`, etc.! Only `AgentHarness` (already verified above to contain no
-        # pool reassignments or foreign class mutations) temporarily unlocks Ring-1 method re-attachment during snapshot/restore.
-        if norm_name == "AgentHarness":
-            prev_lock = getattr(self.vm, "lock_system_singletons", True)
-            self.vm.lock_system_singletons = False
-            try:
-                self.vm.eval_chunk(actor_src)
-            finally:
-                self.vm.lock_system_singletons = prev_lock
-        else:
-            self.vm.eval_chunk(actor_src)
-
-        cls_obj = self.vm.hierarchy.get(norm_name)
-        inst = actor_pool.get(norm_name) or actor_pool.get(Symbol(norm_name))
-
-        # Reconcile warm instance state if an instance already existed before hydration
-        if isinstance(existing_inst, ActorObject) and cls_obj is not None:
-            declared_ivars = set(getattr(cls_obj, "ivars", []) or [])
-            if isinstance(inst, ActorObject) and inst is not existing_inst:
-                for k, v in saved_fields.items():
-                    if v is not None and (not declared_ivars or k in declared_ivars) and inst._fields.get(k) is None:
-                        inst._fields[k] = v
+        # Keep `self.vm.lock_system_singletons` intact (`True`) for all Ring-2 Engrams AND disable
+        # Tier-2 `@actor_command` host/bridge side effects during hydration & `initializeClass` so
+        # loading a stored Engram can NEVER execute shell/network/file commands!
+        prev_allow_cmds = getattr(self.vm, "allow_bridge_commands", True)
+        self.vm.allow_bridge_commands = False
+        try:
+            if norm_name == "AgentHarness":
+                prev_lock = getattr(self.vm, "lock_system_singletons", True)
+                self.vm.lock_system_singletons = False
+                try:
+                    self.vm.eval_chunk(actor_src)
+                finally:
+                    self.vm.lock_system_singletons = prev_lock
             else:
-                existing_inst._parent = cls_obj
-                existing_inst.inherit_from(cls_obj)
-                for k, v in saved_fields.items():
-                    if v is not None and (not declared_ivars or k in declared_ivars):
-                        existing_inst._fields[k] = v
-                actor_pool[norm_name] = existing_inst
-                inst = existing_inst
+                self.vm.eval_chunk(actor_src)
 
-        # Invoke optional `initializeClass` lifecycle hook if defined on the Engram class
-        if cls_obj is not None and "initializeClass" in getattr(cls_obj, "_methods", {}):
-            try:
-                self.vm.eval_chunk(f"initializeClass(Actor[#{norm_name}])!!")
-            except Exception:
-                pass
+            cls_obj = self.vm.hierarchy.get(norm_name)
+            inst = actor_pool.get(norm_name) or actor_pool.get(Symbol(norm_name))
+
+            # Reconcile warm instance state if an instance already existed before hydration
+            if isinstance(existing_inst, ActorObject) and cls_obj is not None:
+                declared_ivars = set(getattr(cls_obj, "ivars", []) or [])
+                if isinstance(inst, ActorObject) and inst is not existing_inst:
+                    for k, v in saved_fields.items():
+                        if v is not None and (not declared_ivars or k in declared_ivars) and inst._fields.get(k) is None:
+                            inst._fields[k] = v
+                else:
+                    existing_inst._parent = cls_obj
+                    existing_inst.inherit_from(cls_obj)
+                    for k, v in saved_fields.items():
+                        if v is not None and (not declared_ivars or k in declared_ivars):
+                            existing_inst._fields[k] = v
+                    actor_pool[norm_name] = existing_inst
+                    inst = existing_inst
+
+            # Invoke optional `initializeClass` lifecycle hook if defined on the Engram class
+            if cls_obj is not None and "initializeClass" in getattr(cls_obj, "_methods", {}):
+                try:
+                    self.vm.eval_chunk(f"initializeClass(Actor[#{norm_name}])!!")
+                except Exception:
+                    pass
+        finally:
+            self.vm.allow_bridge_commands = prev_allow_cmds
 
         return inst
 
@@ -1270,6 +1309,42 @@ class ActorMemoryGraph:
         # 2. Block raw Cypher tampering (`CREATE`, `MERGE`, `SET`, `REMOVE`) on executable `:ActorEngram`, `:ActorEngramVersion`,
         #    and grammar kernel labels so code/versioning always goes through `saveEngram` / `persistEngram` SHA-256 verification!
         if has_mutation:
+            # Block FOREACH variable-shadowing wipe / label-less mutations (e.g. `MATCH (n) WHERE 'ActorEngram' IN labels(n) SET ...` or `FOREACH (d IN [n] | DETACH DELETE d)`)
+            if re.search(r"\bFOREACH\b", stripped, re.IGNORECASE) and (has_delete or re.search(r"\b(?:SET|REMOVE)\b", stripped, re.IGNORECASE)):
+                raise PermissionError(
+                    "BLOCKED [MEMORY_SELF_PRESERVATION_GUARD]: `FOREACH` with `DELETE`/`SET`/`REMOVE` is forbidden in `cypherWrite`."
+                )
+            if re.search(r"\blabels\s*\(", stripped, re.IGNORECASE):
+                raise PermissionError(
+                    "BLOCKED [MEMORY_SELF_PRESERVATION_GUARD]: Dynamic `labels(...)` inspection inside mutating `cypherWrite` is forbidden."
+                )
+            # Require every `MATCH` node variable mutated by `SET`/`REMOVE` to carry an explicit `:Label`
+            if re.search(r"\b(?:SET|REMOVE)\b", stripped, re.IGNORECASE):
+                labeled_mut_vars = {
+                    m.group(1)
+                    for m in re.finditer(r"\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*[A-Za-z_][A-Za-z0-9_]*", stripped)
+                }
+                labeled_rel_mut_vars = {
+                    m.group(1)
+                    for m in re.finditer(r"\[\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*[A-Za-z_][A-Za-z0-9_]*", stripped)
+                }
+                allowed_mut_vars = labeled_mut_vars | labeled_rel_mut_vars
+                for mut_m in re.finditer(
+                    r"\b(?:SET|REMOVE)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\.|:|=|\+=)",
+                    stripped,
+                    re.IGNORECASE,
+                ):
+                    mvar = mut_m.group(1)
+                    if mvar not in allowed_mut_vars:
+                        raise PermissionError(
+                            f"BLOCKED [MEMORY_SELF_PRESERVATION_GUARD]: Label-less `SET`/`REMOVE` on `{mvar}` is forbidden in `cypherWrite`! "
+                            "Bind the node to an explicit non-kernel `:Label` in `MATCH` first."
+                        )
+            # Block mutating reserved executable/integrity property names anywhere via raw cypherWrite
+            if re.search(r"\.\s*(?:actor_source|source_sha256|episode_hash)\s*=", stripped, re.IGNORECASE):
+                raise PermissionError(
+                    "BLOCKED [MEMORY_SELF_PRESERVATION_GUARD]: Directly mutating `actor_source`, `source_sha256`, or `episode_hash` via `cypherWrite` is forbidden."
+                )
             if re.search(
                 r":\s*(?:ActorEngram|ActorEngramVersion|ActorGrammarRule|ActorSyntaxConstruct|ActorBuiltinClass|ActorPrimitive|ActorErrorPattern|ActorLearnedFix|STERule|STEWord)\b",
                 stripped,
@@ -1610,13 +1685,15 @@ class ActorMemoryGraph:
         embed_text: str = "",
     ) -> str:
         """Archive a compacted conversation episode into Neo4j (`:ActorEpisode`) with a `:8084` (`bge-small-en-v1.5`) vector embedding."""
-        clean_text = str(content or "").strip()
+        from actorii.harness.telemetry import redact_secrets
+
+        clean_text = redact_secrets(str(content or "").strip())
         if not clean_text:
             return "EMPTY_EPISODE"
         s_id = str(session_id or "session_0").strip()
         s_date = str(session_date or "").strip()
         t_rng = str(turn_range or "").strip()
-        raw_emb_src = str(embed_text or clean_text).strip()
+        raw_emb_src = redact_secrets(str(embed_text or clean_text).strip())
         emb_input = f"[{s_date}] {raw_emb_src[:950]}" if s_date else raw_emb_src[:950]
         emb = _compute_embedding(emb_input) or []
         ep_hash = hashlib.sha256(f"{self.namespace}|{s_id}|{t_rng}|{clean_text}".encode("utf-8")).hexdigest()[:32]

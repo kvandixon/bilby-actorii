@@ -30,7 +30,7 @@ _BUILTIN_TIER2_SELECTORS: FrozenSet[str] = frozenset(
     ("saveImage", "loadImage", "restoreImage", "snapshot")
 )
 _POOL_MUTATING_SELECTORS: FrozenSet[str] = frozenset(
-    ("atPut", "put", "add", "removeKey", "remove", "removeAt", "clear")
+    ("atPut", "put", "add", "removeKey", "remove", "removeAt", "clear", "pop", "popitem", "update", "setdefault")
 )
 _COLLECTION_VALID_SELECTORS: Dict[str, FrozenSet[str]] = {
     "OrderedCollection": frozenset((
@@ -107,6 +107,7 @@ PROTECTED_SYSTEM_CLASSES: Set[str] = {
     "Object",
     "Collection",
     "IndexedCollection",
+    "KeyedCollection",
     "Array",
     "OrderedCollection",
     "List",
@@ -116,6 +117,10 @@ PROTECTED_SYSTEM_CLASSES: Set[str] = {
     "Point3D",
     "Rect",
     "Set",
+    "String",
+    "Int",
+    "Float",
+    "Agent",
     "WindowsObject",
     "Window",
     "Dialog",
@@ -418,25 +423,37 @@ class ActorLinter:
                                 selector=selector,
                             )
                         )
-            elif (
-                target_cls == "AgentHarness"
-                and selector not in RING1_MUTABLE_HARNESS_SELECTORS
-                and lock_singletons
-            ):
-                cls_obj = self.vm.hierarchy.get(target_cls) if hasattr(self.vm, "hierarchy") else None
-                if cls_obj is not None and cls_obj.has_method(selector):
+            elif target_cls == "AgentHarness" and lock_singletons:
+                import os as _os
+
+                if _os.environ.get("ACTORII_DISABLE_SELF_EVOLVE") == "1":
                     issues.append(
                         LintIssue(
                             code="SYS_PROTECTED_CLASS",
                             severity="error",
                             message=(
-                                f"Cannot overwrite core Ring 1 kernel method 'AgentHarness>>{selector}'. "
-                                f"Only cognitive hooks {_SORTED_RING1_HARNESS_SELECTORS} may be hot-patched."
+                                f"Self-evolution disabled (`ACTORII_DISABLE_SELF_EVOLVE=1`): "
+                                f"cannot modify 'AgentHarness>>{selector}'."
                             ),
                             class_name=target_cls,
                             selector=selector,
                         )
                     )
+                elif selector not in RING1_MUTABLE_HARNESS_SELECTORS:
+                    cls_obj = self.vm.hierarchy.get(target_cls) if hasattr(self.vm, "hierarchy") else None
+                    if cls_obj is not None and cls_obj.has_method(selector):
+                        issues.append(
+                            LintIssue(
+                                code="SYS_PROTECTED_CLASS",
+                                severity="error",
+                                message=(
+                                    f"Cannot overwrite core Ring 1 kernel method 'AgentHarness>>{selector}'. "
+                                    f"Only cognitive hooks {_SORTED_RING1_HARNESS_SELECTORS} may be hot-patched."
+                                ),
+                                class_name=target_cls,
+                                selector=selector,
+                            )
+                        )
 
         # 2. Walk bytecode instructions (including nested blocks)
         all_ops = _walk_instructions_and_blocks(
@@ -513,7 +530,13 @@ class ActorLinter:
                 sym_stack.append(("const", const_val))
             elif op == Opcode.PUSH_LOCAL and isinstance(arg, int):
                 sym_stack.append(("local", arg))
-            elif op in (Opcode.PUSH_INT, Opcode.PUSH_NULL, Opcode.PUSH_OBJ, Opcode.PUSH_STR):
+            elif op == Opcode.PUSH_STR and isinstance(arg, int):
+                st = getattr(compiled_method, "string_table", None) or []
+                if 0 <= arg < len(st):
+                    sym_stack.append(("const", str(st[arg])))
+                else:
+                    sym_stack.append(("scalar", arg))
+            elif op in (Opcode.PUSH_INT, Opcode.PUSH_NULL, Opcode.PUSH_OBJ):
                 sym_stack.append(("scalar", arg))
             elif op == Opcode.POP:
                 _pop_sym()
@@ -529,6 +552,9 @@ class ActorLinter:
                     local_types.pop(arg, None)
                 elif rhs[0] == "new_instance" and isinstance(rhs[1], str):
                     local_types[arg] = rhs[1]
+                    local_consts.pop(arg, None)
+                elif rhs == ("global", "Actor"):
+                    local_types[arg] = "__ActorPool__"
                     local_consts.pop(arg, None)
                 else:
                     local_consts.pop(arg, None)
@@ -589,17 +615,37 @@ class ActorLinter:
                 if const_val not in written_fields_set:
                     written_fields_set.add(const_val)
                     written_fields.append(const_val)
-            elif op == Opcode.STORE_GLOBAL and isinstance(const_val, str):
+            elif op in (Opcode.STORE_GLOBAL, Opcode.STORE_NAME) and isinstance(const_val, str):
                 _pop_sym()
                 if const_val not in globals_written_set:
                     globals_written_set.add(const_val)
                     globals_written.append(const_val)
+                norm_g = const_val[1:] if const_val.startswith("#") else const_val
+                if check_singleton_lock and (
+                    norm_g == "Actor"
+                    or norm_g in PROTECTED_POOL_SINGLETONS
+                    or norm_g in PROTECTED_SYSTEM_CLASSES
+                ):
+                    has_global_Actor_mutation = True
+                    issues.append(
+                        LintIssue(
+                            code="SYS_PROTECTED_SINGLETON",
+                            severity="error",
+                            message=f"Cannot overwrite protected global/singleton '{norm_g}'.",
+                            class_name=target_cls,
+                            selector=selector,
+                        )
+                    )
             elif op == Opcode.SET_INDEX:
                 _val_tok = _pop_sym()
                 key_tok = _pop_sym()
                 recv_tok = _pop_sym()
                 has_index_mutation = True
-                is_actor_pool = recv_tok == ("global", "Actor")
+                is_actor_pool = recv_tok == ("global", "Actor") or (
+                    recv_tok[0] == "local"
+                    and isinstance(recv_tok[1], int)
+                    and local_types.get(recv_tok[1]) == "__ActorPool__"
+                )
                 if is_actor_pool:
                     has_global_Actor_mutation = True
                     if check_singleton_lock:
@@ -652,8 +698,8 @@ class ActorLinter:
                                 hierarchy = getattr(self.vm, "hierarchy", None)
                                 has_in_vm = (
                                     hierarchy is not None
-                                    and hasattr(hierarchy, "lookup")
-                                    and hierarchy.lookup(recv_cls, sel) is not None
+                                    and hasattr(hierarchy, "resolve_method")
+                                    and hierarchy.resolve_method(recv_cls, sel) is not None
                                 )
                                 if not has_in_vm:
                                     issues.append(
@@ -671,30 +717,51 @@ class ActorLinter:
                                     )
                     if not has_tier2_call and self._is_tier2_bridge_selector(sel):
                         has_tier2_call = True
+                    is_pool_recv = recv_tok == ("global", "Actor") or (
+                        recv_tok[0] == "local"
+                        and isinstance(recv_tok[1], int)
+                        and local_types.get(recv_tok[1]) == "__ActorPool__"
+                    )
                     if (
                         check_singleton_lock
                         and sel in _POOL_MUTATING_SELECTORS
-                        and recv_tok == ("global", "Actor")
+                        and is_pool_recv
                     ):
                         has_global_Actor_mutation = True
-                        if sel == "clear":
+                        if sel in ("clear", "pop", "popitem", "update", "setdefault"):
                             issues.append(
                                 LintIssue(
                                     code="SYS_PROTECTED_SINGLETON",
                                     severity="error",
-                                    message="Cannot clear protected Actor[...] singleton pool.",
+                                    message=f"Cannot mutate protected Actor[...] singleton pool via '{sel}'.",
                                     class_name=target_cls,
                                     selector=selector,
                                 )
                             )
                         else:
-                            sym_c = _resolve_key_sym(call_args[0]) if call_args else None
-                            if sym_c is not None and sym_c in PROTECTED_POOL_SINGLETONS:
+                            cand_keys = [
+                                _resolve_key_sym(a) for a in call_args[:2]
+                            ]
+                            bad_key = next(
+                                (k for k in cand_keys if k is not None and (k in PROTECTED_POOL_SINGLETONS or k in PROTECTED_SYSTEM_CLASSES or k == "Actor")),
+                                None,
+                            )
+                            if bad_key is not None:
                                 issues.append(
                                     LintIssue(
                                         code="SYS_PROTECTED_SINGLETON",
                                         severity="error",
-                                        message=f"Cannot mutate protected system singleton 'Actor[#{sym_c}]' via '{sel}'.",
+                                        message=f"Cannot mutate protected system singleton 'Actor[#{bad_key}]' via '{sel}'.",
+                                        class_name=target_cls,
+                                        selector=selector,
+                                    )
+                                )
+                            elif not any(k is not None for k in cand_keys):
+                                issues.append(
+                                    LintIssue(
+                                        code="SYS_PROTECTED_SINGLETON",
+                                        severity="error",
+                                        message=f"Cannot mutate protected Actor[...] pool with dynamic key via '{sel}'.",
                                         class_name=target_cls,
                                         selector=selector,
                                     )
