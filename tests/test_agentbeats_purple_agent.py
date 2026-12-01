@@ -910,11 +910,15 @@ def test_mlebench_wave2_trigger_and_unwrapped_command_logging(tmp_path) -> None:
     assert _should_run_mle_wave2(elapsed_sec=30, wall_budget_sec=180, exec_count=5, max_steps=10) is False
     assert _should_run_mle_wave2(elapsed_sec=200, wall_budget_sec=1200, exec_count=5, max_steps=24, wall_budget_exceeded=True) is False
 
-    # Bridge logs unwrapped command + stdout tail (CV score) instead of timeout wrapper noise
+    # Bridge logs unwrapped command + metric/CV lines even when pandas value_counts() follows at tail
     logs: list[str] = []
 
     def _fake_exec(cmd: str, timeout: int):
-        return 0, "fold 1: 0.811\nmean CV accuracy: 0.8165\n", ""
+        return (
+            0,
+            "fold 1: 0.811\nmean OOF accuracy: 0.8165\nTransported\nTrue 440\nFalse 430\nName: count, dtype: int64\n",
+            "",
+        )
 
     bridge = _build_a2a_remote_host_bridge(_fake_exec, max_steps=10, wall_budget_sec=300, log_fn=logs.append)
     bridge.execShell("python3 train_cv.py", 60)
@@ -922,6 +926,14 @@ def test_mlebench_wave2_trigger_and_unwrapped_command_logging(tmp_path) -> None:
     assert any("python3 train_cv.py" in ln and "0.8165" in ln for ln in logs), logs
     assert any("writeFile" in ln and "train_cv.py" in ln for ln in logs), logs
     assert not any("command -v bash" in ln for ln in logs), logs
+
+    # Mobile copy-paste line-wrap spaces in OPENAI_BASE_URL are sanitized automatically
+    from deploy.arena_adapters.agentbeats_purple_agent import _normalize_openai_base_url
+
+    assert (
+        _normalize_openai_base_url("https://demo-cycle-continually-okay.trycl oudflare.com/v1\n")
+        == "https://demo-cycle-continually-okay.trycloudflare.com/v1/chat/completions"
+    )
 
     # Primary best_submission.csv wins over newer experimental candidate_submission.csv
     data_dir = tmp_path / "data"
