@@ -265,7 +265,7 @@ SEED_CONSTRUCTS: List[Dict[str, Any]] = [
             "(3) `exposeLanPort(Actor[#Network], \"192.168.68.57\", 8090, 8091)!!` — instantly bridges any LAN edge port onto `valkyrie:8091..8999` so Tailscale clients can connect immediately without interactive OAuth on the edge board!"
         ),
         "canonical_example": (
-            "whoOwnsIp(Actor[#Network], \"100.112.213.15\")!!\n"
+            "whoOwnsIp(Actor[#Network], \"100.64.0.10\")!!\n"
             "topologyMap(Actor[#Network])!!\n"
             "exposeLanPort(Actor[#Network], \"192.168.68.57\", 8090, 8091)!!"
         ),
@@ -327,8 +327,8 @@ SEED_PRIMITIVES: List[Dict[str, str]] = [
     {"cls": "NetTransportBridge", "selector": "probeWebSocket", "syntax": "probeWebSocket(Actor[#Net], \"ws://192.168.68.55:8765/ws\", \"ping\", 8)", "desc": "Perform RFC 6455 WebSocket `101 Switching Protocols` handshake and frame check"},
     {"cls": "NetTransportBridge", "selector": "probeHls", "syntax": "probeHls(Actor[#Net], \"http://192.168.68.55:8090/index.m3u8\", 10)", "desc": "Validate `#EXTM3U` HLS playlist and verify first `.ts`/`fMP4` segment"},
     {"cls": "NetworkTopology", "selector": "topologyMap", "syntax": "topologyMap(Actor[#Network])", "desc": "Return full map of `valkyrie` host interfaces, Tailscale tailnet peers (`100.x.x.x`), and active LAN TCP port bridges"},
-    {"cls": "NetworkTopology", "selector": "whoOwnsIp", "syntax": "whoOwnsIp(Actor[#Network], \"100.112.213.15\")", "desc": "Identify whether an IP/hostname belongs to `valkyrie`, a Tailscale client peer (e.g. phone), or `jetson-tx1`"},
-    {"cls": "NetworkTopology", "selector": "explainReachability", "syntax": "explainReachability(Actor[#Network], \"100.112.213.15\", \"192.168.68.57\", 8090)", "desc": "Diagnose Tailscale<->LAN reachability between client and target port and report active bridge URLs"},
+    {"cls": "NetworkTopology", "selector": "whoOwnsIp", "syntax": "whoOwnsIp(Actor[#Network], \"100.64.0.10\")", "desc": "Identify whether an IP/hostname belongs to `valkyrie`, a Tailscale client peer (e.g. phone), or `jetson-tx1`"},
+    {"cls": "NetworkTopology", "selector": "explainReachability", "syntax": "explainReachability(Actor[#Network], \"100.64.0.10\", \"192.168.68.57\", 8090)", "desc": "Diagnose Tailscale<->LAN reachability between client and target port and report active bridge URLs"},
     {"cls": "NetworkTopology", "selector": "exposeLanPort", "syntax": "exposeLanPort(Actor[#Network], \"192.168.68.57\", 8090, 8091)", "desc": "Bridge a LAN edge device port (`192.168.x.x:port`) onto `valkyrie:8091..8999` for instant Tailscale access"},
     {"cls": "NetworkTopology", "selector": "listBridges", "syntax": "listBridges(Actor[#Network])", "desc": "List active systemd `socat` and runtime TCP port relays on `valkyrie`"},
     {"cls": "TelegramBotTwin", "selector": "sendPhoto", "syntax": "sendPhoto(Actor[#Telegram], \"/tmp/actorii_media/snap.jpg\", \"Caption\")", "desc": "Upload and send a local image (<= 10 MB) to the active Telegram chat/topic via multipart/form-data"},

@@ -38,23 +38,33 @@ class ActorObject:
     def class_name(self) -> str:
         return self._class_name
 
-    def has_method(self, name: str) -> bool:
-        """Check if object responds to a message/method."""
+    def has_method(self, name: str, _visited: Optional[set] = None) -> bool:
+        """Check if object responds to a message/method (cycle-safe)."""
         if name in self._methods:
             return True
-        if self._parent is not None and self._parent.has_method(name):
-            return True
+        if self._parent is not None:
+            seen = _visited if _visited is not None else {id(self)}
+            pid = id(self._parent)
+            if pid not in seen:
+                seen.add(pid)
+                if self._parent.has_method(name, _visited=seen):
+                    return True
         return False
 
-    def get_method(self, name: str) -> callable | None:
-        """Retrieve a method by name (message passing), honoring live class hot-updates."""
+    def get_method(self, name: str, _visited: Optional[set] = None) -> callable | None:
+        """Retrieve a method by name (message passing), honoring live class hot-updates (cycle-safe)."""
         if name in self._instance_methods and name in self._methods:
             return self._methods.get(name)
-        if self._parent is not None and self._parent.has_method(name):
-            parent_m = self._parent.get_method(name)
-            if parent_m is not None:
-                self._methods[name] = parent_m
-                return parent_m
+        if self._parent is not None:
+            seen = _visited if _visited is not None else {id(self)}
+            pid = id(self._parent)
+            if pid not in seen:
+                seen.add(pid)
+                if self._parent.has_method(name, _visited=set(seen)):
+                    parent_m = self._parent.get_method(name, _visited=seen)
+                    if parent_m is not None:
+                        self._methods[name] = parent_m
+                        return parent_m
         return self._methods.get(name)
 
     def set_method(self, name: str, func: callable) -> None:
@@ -64,7 +74,16 @@ class ActorObject:
             self._instance_methods.add(name)
 
     def inherit_from(self, parent: ActorObject) -> None:
-        """Establish single inheritance relationship."""
+        """Establish single inheritance relationship (rejects direct/indirect cycles)."""
+        if parent is self:
+            raise ValueError(f"Cyclic inheritance detected for '{self.class_name}'")
+        cur = getattr(parent, "_parent", None)
+        seen = {id(self), id(parent)}
+        while cur is not None:
+            if cur is self or id(cur) in seen:
+                raise ValueError(f"Cyclic inheritance detected for '{self.class_name}'")
+            seen.add(id(cur))
+            cur = getattr(cur, "_parent", None)
         self._parent = parent
         # Inherit parent methods if not already defined
         if self._parent:
@@ -78,11 +97,17 @@ class ActorObject:
         if method is not None:
             return method(*args, **kwargs)
         elif self._parent is not None:
-            return self._parent.dispatch(method_name, *args, **kwargs)
-        else:
-            raise AttributeError(
-                f"ActorObject {self.class_name} has no method '{method_name}'"
-            )
+            seen = {id(self)}
+            cur = self._parent
+            while cur is not None and id(cur) not in seen:
+                seen.add(id(cur))
+                m = cur.get_method(method_name, _visited=set(seen))
+                if m is not None:
+                    return m(*args, **kwargs)
+                cur = cur._parent
+        raise AttributeError(
+            f"ActorObject {self.class_name} has no method '{method_name}'"
+        )
 
     def define_field(self, name: str, value: object) -> None:
         """Define an instance field/attribute."""
@@ -123,7 +148,11 @@ class ActorObject:
         return self.isKindOf(target, hierarchy)
 
     def clone(self) -> "ActorObject":
-        return copy.copy(self)
+        cloned = copy.copy(self)
+        cloned._fields = dict(self._fields)
+        cloned._methods = dict(self._methods)
+        cloned._instance_methods = set(self._instance_methods)
+        return cloned
 
     def copy(self) -> "ActorObject":
         return self.clone()
@@ -173,11 +202,11 @@ class ActorClass(ActorObject):
         """Add a class method (bound to the class, not instances)."""
         self._class_methods[name] = func
 
-    def has_method(self, name: str) -> bool:
+    def has_method(self, name: str, _visited: Optional[set] = None) -> bool:
         """Check if this class defines a method."""
         return name in self._class_methods
 
-    def get_method(self, name: str) -> callable | None:
+    def get_method(self, name: str, _visited: Optional[set] = None) -> callable | None:
         """Get a method from the class definition."""
         return self._class_methods.get(name)
 
@@ -209,19 +238,20 @@ class ActorInheritanceHierarchy:
             self._root = cls
 
     def get(self, name: str) -> ActorClass | None:
-        """Get a class by name, traversing inheritance if needed."""
-        if name in self._classes:
-            return self._classes[name]
-        # Check parent classes
-        for cls in self._classes.values():
-            if cls._bases:
-                for base in cls._bases:
-                    if base == name:
-                        return self._classes.get(base)
-        return None
+        """Get a class by name."""
+        return self._classes.get(name)
 
-    def resolve_method(self, class_name: str, method_name: str) -> callable | None:
-        """Resolve a method through the inheritance chain."""
+    def resolve_method(
+        self,
+        class_name: str,
+        method_name: str,
+        _visited: Optional[set] = None,
+    ) -> callable | None:
+        """Resolve a method through the inheritance chain (cycle-safe)."""
+        seen = _visited if _visited is not None else set()
+        if class_name in seen:
+            return None
+        seen.add(class_name)
         cls = self.get(class_name)
         if cls is None:
             return None
@@ -230,12 +260,12 @@ class ActorInheritanceHierarchy:
             return cls.get_method(method_name)
         # Walk up the inheritance chain
         for base in cls._bases:
-            result = self.resolve_method(base, method_name)
+            result = self.resolve_method(base, method_name, _visited=seen)
             if result is not None:
                 return result
         # Check parent class
         if cls._parent:
-            return self.resolve_method(cls._parent.name, method_name)
+            return self.resolve_method(cls._parent.name, method_name, _visited=seen)
         return None
 
 

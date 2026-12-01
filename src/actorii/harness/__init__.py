@@ -2065,8 +2065,17 @@ class VMSandboxBridge:
             if score < 0.90 or not actor_src:
                 return False
             gas_limit = int(harness_obj._fields.get("gasLimit") or 100000)
-            result = self.vm.eval_transactional(actor_src, max_opcodes=gas_limit, shadow_only=True)
-            gas_used = int(getattr(self.vm, "last_opcodes_used", 0) or 0)
+            # Security invariant: Execute 0-token Reflex shortcuts strictly inside a fresh
+            # zero-bridge, pure-compute ActorVM (never against the live bridged VM).
+            from actorii.vm import ActorVM as _IsoReflexVM
+
+            iso_vm = _IsoReflexVM()
+            iso_vm.protect_system_classes = True
+            iso_vm.lock_system_singletons = True
+            iso_vm.allow_bridge_commands = False
+            iso_vm.max_allowed_tier = 0
+            result = iso_vm.eval_transactional(actor_src, max_opcodes=gas_limit, shadow_only=True)
+            gas_used = int(getattr(iso_vm, "last_opcodes_used", 0) or 0)
             harness_obj._fields["stepCount"] = 1
             harness_obj._fields["lastAction"] = actor_src
             harness_obj._fields["lastResult"] = result

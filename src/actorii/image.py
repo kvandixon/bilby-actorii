@@ -76,11 +76,9 @@ def _get_opcode(code: int) -> Any:
     global _OPCODE_MAP
     if _OPCODE_MAP is None:
         _OPCODE_MAP = _build_opcode_map()
-    if code in _OPCODE_MAP:
+    if isinstance(code, int) and not isinstance(code, bool) and code in _OPCODE_MAP:
         return _OPCODE_MAP[code]
-    from actorii.vm import OpcodeValue
-
-    return OpcodeValue(int(code), f"OP_{int(code):02X}")
+    raise ValueError(f"Unknown or invalid ActorII bytecode opcode in image snapshot: {code!r}")
 
 
 # =============================================================================
@@ -701,10 +699,18 @@ class _ImageDeserializer:
 
         # Step 1: Restore class definitions & attach compiled methods
         classes_data = self.data.get("classes", [])
+        if not isinstance(classes_data, list) or len(classes_data) > 5000:
+            raise ValueError("Invalid or oversized 'classes' section in ActorII image")
+        lock_singletons = bool(getattr(self.vm, "lock_system_singletons", False))
+        protect_sys = bool(getattr(self.vm, "protect_system_classes", False))
         # First pass of classes: ensure all ActorClass shells exist in hierarchy
         for cdata in classes_data:
+            if not isinstance(cdata, dict) or not isinstance(cdata.get("name"), str):
+                raise ValueError("Malformed class entry in ActorII image")
             cname = cdata["name"]
-            bases = tuple(cdata.get("bases", []))
+            bases = tuple(str(b) for b in (cdata.get("bases") or []))
+            if cname in bases:
+                raise ValueError(f"Cyclic self-inheritance for class '{cname}' in ActorII image")
             cls = self.vm.hierarchy.get(cname)
             if cls is None:
                 cls = ActorClass(cname, bases=bases)
@@ -733,6 +739,8 @@ class _ImageDeserializer:
 
         # Step 2: Two-pass Object Table reconstruction
         obj_table = self.data.get("object_table", {})
+        if not isinstance(obj_table, dict) or len(obj_table) > 100_000:
+            raise ValueError("Invalid or oversized 'object_table' in ActorII image")
         for ref_id, entry in obj_table.items():
             self.instances[ref_id] = self._create_shell(ref_id, entry)
 
@@ -757,7 +765,12 @@ class _ImageDeserializer:
             actor_dict[key] = val
 
         for gk, gv_enc in self.data.get("global_entries", {}).items():
-            self.vm.global_vars[gk] = self.decode_value(gv_enc)
+            if gk == "Actor" and (lock_singletons or protect_sys):
+                continue
+            val = self.decode_value(gv_enc)
+            if gk == "Actor" and not isinstance(val, ActorDictionary):
+                continue
+            self.vm.global_vars[gk] = val
 
         self.vm._current_compilation_class = self.data.get(
             "current_compilation_class", ""
@@ -1066,11 +1079,13 @@ class _ImageDeserializer:
                 obj.set_method(m_name, deserialize_compiled_method(cm_data))
             return
 
-    def decode_value(self, data: Any) -> Any:
+    def decode_value(self, data: Any, _depth: int = 0) -> Any:
+        if _depth > 64:
+            raise ValueError("Maximum deserialization nesting depth (64) exceeded in ActorII image")
         if data is None or isinstance(data, (bool, int, float, str)):
             return data
         if isinstance(data, list):
-            return [self.decode_value(x) for x in data]
+            return [self.decode_value(x, _depth + 1) for x in data]
         if isinstance(data, dict):
             if "__ref__" in data:
                 return self.instances.get(data["__ref__"])
@@ -1088,8 +1103,8 @@ class _ImageDeserializer:
             if vtype == "Symbol":
                 return Symbol(data["name"])
             if vtype == "tuple":
-                return tuple(self.decode_value(x) for x in data.get("items", []))
-            return {k: self.decode_value(v) for k, v in data.items()}
+                return tuple(self.decode_value(x, _depth + 1) for x in data.get("items", []))
+            return {k: self.decode_value(v, _depth + 1) for k, v in data.items()}
         return data
 
 
@@ -1117,13 +1132,22 @@ def save_image(vm: Any, path: Union[str, Path]) -> str:
 
     Returns the resolved absolute file path.
     """
+    import tempfile
+
     target_path = Path(path).expanduser().resolve()
     target_path.parent.mkdir(parents=True, exist_ok=True)
     snapshot = snapshot_to_dict(vm)
-    tmp_path = target_path.with_suffix(target_path.suffix + ".tmp")
-    with open(tmp_path, "w", encoding="utf-8") as f:
-        json.dump(snapshot, f, indent=2)
-    os.replace(tmp_path, target_path)
+    fd, tmp_name = tempfile.mkstemp(prefix=".actorii_img_", suffix=".tmp", dir=str(target_path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(snapshot, f, indent=2)
+        os.replace(tmp_name, target_path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
     return str(target_path)
 
 

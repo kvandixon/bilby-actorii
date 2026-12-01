@@ -39,6 +39,63 @@ _LOG_LOCK = threading.Lock()
 _MAX_AGENT_TRACE_BYTES = 25 * 1024 * 1024  # 25 MB rotation cap
 _MAX_VERBOSE_LOG_BYTES = 15 * 1024 * 1024  # 15 MB rotation cap
 
+_SECRET_PATTERNS: Tuple[Tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"),
+        "[REDACTED_PRIVATE_KEY]",
+    ),
+    (re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{12,}", re.IGNORECASE), "Bearer [REDACTED]"),
+    (re.compile(r"\b(?:sk-proj-|sk-ant-|sk-or-v1-|sk-)[A-Za-z0-9_-]{16,}"), "[REDACTED_API_KEY]"),
+    (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}"), "[REDACTED_GH_TOKEN]"),
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"), "[REDACTED_GH_TOKEN]"),
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"), "[REDACTED_GOOGLE_KEY]"),
+    (re.compile(r"\bfc-[a-fA-F0-9]{20,}"), "[REDACTED_FIRECRAWL_KEY]"),
+    (re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{10,}"), "[REDACTED_SLACK_TOKEN]"),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "[REDACTED_AWS_KEY]"),
+    (re.compile(r"\b\d{8,12}:[A-Za-z0-9_-]{30,}\b"), "[REDACTED_TELEGRAM_TOKEN]"),
+)
+
+_SENSITIVE_ENV_VARS: Tuple[str, ...] = (
+    "TELEGRAM_BOT_TOKEN",
+    "FIRECRAWL_API_KEY",
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "OPENROUTER_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "VALKYRIE_TUNNEL_TOKEN",
+    "ACTORII_ENGRAM_HMAC_KEY",
+    "ACTORII_LLM_API_KEY",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+)
+
+
+def redact_secrets(text: str) -> str:
+    """Redact common API keys, tokens, private keys, and active secret env vars from logs/episodes."""
+    if not text:
+        return text
+    out = str(text)
+    for rx, repl in _SECRET_PATTERNS:
+        out = rx.sub(repl, out)
+    for env_name in _SENSITIVE_ENV_VARS:
+        val = (os.environ.get(env_name) or "").strip()
+        if len(val) >= 10 and val in out:
+            out = out.replace(val, f"[REDACTED_{env_name}]")
+    return out
+
+
+def _redact_obj(obj: Any) -> Any:
+    if isinstance(obj, str):
+        return redact_secrets(obj)
+    if isinstance(obj, dict):
+        return {k: _redact_obj(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_redact_obj(v) for v in obj]
+    if isinstance(obj, tuple):
+        return tuple(_redact_obj(v) for v in obj)
+    return obj
+
 
 def is_test_environment() -> bool:
     """Return True when running inside pytest unless live state was explicitly forced."""
@@ -134,7 +191,9 @@ class DualChannelLogger:
 
     def write_event(self, event_type: str, payload: Dict[str, Any], verbose_block: Optional[str] = None) -> None:
         now_iso = datetime.now(timezone.utc).isoformat()
-        record = {"ts": now_iso, "event": event_type, **payload}
+        safe_payload = _redact_obj(payload)
+        safe_verbose = redact_secrets(verbose_block) if verbose_block else None
+        record = {"ts": now_iso, "event": event_type, **safe_payload}
         try:
             ldir = self.logs_dir
             with _cross_process_log_lock(ldir / ".telemetry.lock"):
@@ -143,11 +202,11 @@ class DualChannelLogger:
                 with trace_p.open("a", encoding="utf-8") as fh:
                     fh.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
 
-                if verbose_block:
+                if safe_verbose:
                     verb_p = ldir / "verbose_steps.log"
                     _rotate_if_needed(verb_p, _MAX_VERBOSE_LOG_BYTES)
                     with verb_p.open("a", encoding="utf-8") as vfh:
-                        vfh.write(f"[{now_iso}] {verbose_block.rstrip()}\n")
+                        vfh.write(f"[{now_iso}] {safe_verbose.rstrip()}\n")
         except Exception:
             pass
 

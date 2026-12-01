@@ -557,11 +557,15 @@ class CallNode(Expr):
 def _decode_triple_quoted_string(
     source: str, start: int, quote3: str
 ) -> Tuple[str, int]:
-    """Decode multi-line triple-quoted string literals (`\"\"\"...\"\"\"` or `'''...'''`)."""
+    """Decode multi-line triple-quoted string literals (`\"\"\"...\"\"\"` or `'''...'''`) in O(n) time."""
     i = start + 3
     n = len(source)
     chars: List[str] = []
-    q_ch = quote3[0]
+    # Precompute once before the scan loop (avoids O(n^2) find/slice on every backslash escape)
+    first_end_q = source.find(quote3, i)
+    has_raw_newline = (
+        source.find("\n", i, first_end_q if first_end_q != -1 else n) != -1
+    )
     while i < n:
         if source[i] == "\\" and source[i + 1 : i + 4] == quote3:
             chars.append(quote3)
@@ -573,11 +577,9 @@ def _decode_triple_quoted_string(
             continue
         if source[i] == "\\" and i + 1 < n and source[i + 1] in ("n", "t", "r"):
             esc_ch = source[i + 1]
-            # If the triple-quoted string contains NO actual multi-line newlines, decode \n/\t/\r as newline/tab/CR;
+            # If the triple-quoted string contains NO actual multi-line newlines, decode \n as newline;
             # if it is already a multi-line triple-quoted Python source block, preserve \n/\t/\r literally unless preceded by \\
-            end_q = source.find(quote3, start + 3)
-            block_slice = source[start + 3 : end_q] if end_q != -1 else source[start + 3 :]
-            if "\n" not in block_slice and esc_ch == "n":
+            if not has_raw_newline and esc_ch == "n":
                 chars.append("\n")
                 i += 2
                 continue
@@ -586,9 +588,10 @@ def _decode_triple_quoted_string(
             i += 2
             continue
         if source[i : i + 3] == quote3:
-            after = source[i + 3 :]
-            rest = after.lstrip()
-            if quote3 not in after or not rest or rest[0] in "),;+!]":
+            k = i + 3
+            while k < n and source[k] in " \t\r\n":
+                k += 1
+            if source.find(quote3, i + 3) == -1 or k >= n or source[k] in "),;+!]":
                 return "".join(chars), i + 3
             chars.append(quote3)
             i += 3
@@ -601,15 +604,21 @@ def _decode_triple_quoted_string(
 def _decode_string_literal(
     source: str, start: int, quote_char: str, is_c_string: bool = False
 ) -> Tuple[str, int]:
-    """Decode string/char literals with standard C escape sequences."""
+    """Decode string/char literals with standard C escape sequences in O(n) time."""
     chars: List[str] = []
     i = start + 1
     n = len(source)
     has_inner_escaped_quote = False
+    has_newline_or_esc_n = False
+    esc_quote = f"\\{quote_char}"
+    # Precompute index of the last `\"` or `\'` in source once so check is O(1) per escape
+    last_esc_quote_pos = source.rfind(esc_quote)
     while i < n:
         ch = source[i]
         if ch == quote_char:
             return "".join(chars), i + 1
+        if ch == "\n":
+            has_newline_or_esc_n = True
         if ch == "\\":
             i += 1
             if i >= n:
@@ -622,9 +631,8 @@ def _decode_string_literal(
                 is_dos_trailing_sep = (
                     not is_c_string
                     and not has_inner_escaped_quote
-                    and f"\\{quote_char}" not in source[k:]
-                    and "\\n" not in source[start:i]
-                    and "\n" not in source[start:i]
+                    and last_esc_quote_pos < k
+                    and not has_newline_or_esc_n
                     and (k >= n or source[k] in "+,);]\r\n")
                 )
                 if is_dos_trailing_sep:
@@ -635,6 +643,7 @@ def _decode_string_literal(
                     chars.append(quote_char)
                     i += 1
             elif esc == "n":
+                has_newline_or_esc_n = True
                 chars.append("\n")
                 i += 1
             elif esc == "r":
@@ -1046,11 +1055,14 @@ def _parse_expression(
 
     # Integer literal
     if token_type == "INTEGER":
-        val = (
-            int(token_value, 0)
-            if token_value.startswith(("0x", "0X"))
-            else int(token_value.rstrip("Ll"))
-        )
+        try:
+            val = (
+                int(token_value, 0)
+                if token_value.startswith(("0x", "0X"))
+                else int(token_value.rstrip("Ll"))
+            )
+        except ValueError as exc:
+            raise SyntaxError(f"Invalid integer literal: {exc}") from exc
         return Integer(val), pos + 1
 
     # String literal
@@ -2003,14 +2015,21 @@ class Actor1993Parser:
 
     def parse_expression(self, rbp: int = PREC_NONE) -> ASTNode:
         """Pratt expression parser climbing precedence with right-binding power rbp."""
-        tok = self.advance()
-        left = self._nud(tok)
+        depth = getattr(self, "_expr_depth", 0) + 1
+        if depth > 128:
+            raise SyntaxError("Maximum expression nesting depth (128) exceeded")
+        self._expr_depth = depth
+        try:
+            tok = self.advance()
+            left = self._nud(tok)
 
-        while self.has_tokens() and rbp < _get_lbp(self.current_token()):
-            op_tok = self.advance()
-            left = self._led(op_tok, left)
+            while self.has_tokens() and rbp < _get_lbp(self.current_token()):
+                op_tok = self.advance()
+                left = self._led(op_tok, left)
 
-        return left
+            return left
+        finally:
+            self._expr_depth = depth - 1
 
     def _nud(self, tok: Tuple[str, str]) -> ASTNode:
         """Null denotation: atoms, literals, groups, block closures, unary operators."""
@@ -2019,7 +2038,10 @@ class Actor1993Parser:
         if tt in ("IDENT", "CLASS"):
             return Identifier(tv)
         if tt == "INTEGER":
-            val = int(tv, 0) if tv.startswith(("0x", "0X")) else int(tv.rstrip("Ll"))
+            try:
+                val = int(tv, 0) if tv.startswith(("0x", "0X")) else int(tv.rstrip("Ll"))
+            except ValueError as exc:
+                raise SyntaxError(f"Invalid integer literal: {exc}") from exc
             return Integer(val)
         if tt == "REAL":
             return RealLiteral(float(tv))

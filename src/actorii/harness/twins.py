@@ -1165,6 +1165,14 @@ class TelegramBotTwin:
         msg = str(text or "").strip()
         if not cid:
             return "Telegram send error: missing chat_id"
+        if self._allowed_users:
+            allowed_str = {str(u) for u in self._allowed_users}
+            if self._chat_id:
+                allowed_str.add(str(self._chat_id))
+            if self._active_chat_id:
+                allowed_str.add(str(self._active_chat_id))
+            if str(cid) not in allowed_str:
+                raise PermissionError(f"Telegram send blocked: chat_id '{cid}' is not in TELEGRAM_ALLOWED_USERS.")
         if not msg:
             return "Telegram send error: empty message"
 
@@ -1196,6 +1204,14 @@ class TelegramBotTwin:
         cid, tid = self._resolve_route(chat_id, thread_id)
         if not cid:
             return f"Telegram {api_method} error: missing chat_id"
+        if self._allowed_users:
+            allowed_str = {str(u) for u in self._allowed_users}
+            if self._chat_id:
+                allowed_str.add(str(self._chat_id))
+            if self._active_chat_id:
+                allowed_str.add(str(self._active_chat_id))
+            if str(cid) not in allowed_str:
+                raise PermissionError(f"Telegram {api_method} blocked: chat_id '{cid}' is not in TELEGRAM_ALLOWED_USERS.")
 
         real_p, err = self._resolve_safe_upload_path(file_path)
         if err or not real_p:
@@ -1430,6 +1446,25 @@ def _discover_local_host_ips(ttl_sec: float = 30.0) -> set[str]:
                 local_ips.add(v.strip())
     except Exception:
         pass
+    # Enumerate ALL local host interface IPs (including docker0 / bridge / tailscale0)
+    # so exposeLanPort / LAN probes can never SSRF back into valkyrie via docker0 (172.17.0.1).
+    try:
+        proc = subprocess.run(
+            ["ip", "-o", "addr", "show"],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+        )
+        if proc.returncode == 0:
+            for ln in proc.stdout.splitlines():
+                parts = ln.split()
+                for idx, tok in enumerate(parts):
+                    if tok in ("inet", "inet6") and idx + 1 < len(parts):
+                        ip_part = parts[idx + 1].split("/", 1)[0].split("%", 1)[0].strip()
+                        if ip_part:
+                            local_ips.add(ip_part)
+    except Exception:
+        pass
     try:
         for res in socket.getaddrinfo(socket.gethostname(), None):
             if res and res[4] and res[4][0]:
@@ -1610,7 +1645,14 @@ class NetTransportBridge:
         limit = max(500, int(max_chars or 8000))
         payload = json.dumps({"url": url, "formats": ["markdown"]}).encode("utf-8")
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
-        if self._firecrawl_key:
+        _fc_host = (urllib.parse.urlparse(api_base).hostname or "").lower()
+        _trusted_fc = {"api.firecrawl.dev", "127.0.0.1", "localhost"}
+        _env_fc = os.environ.get("FIRECRAWL_BASE_URL", "").strip()
+        if _env_fc:
+            _eh = (urllib.parse.urlparse(_env_fc).hostname or "").lower()
+            if _eh:
+                _trusted_fc.add(_eh)
+        if self._firecrawl_key and _fc_host in _trusted_fc:
             headers["Authorization"] = f"Bearer {self._firecrawl_key}"
 
         last_err = "Firecrawl returned empty markdown content"
@@ -1652,7 +1694,14 @@ class NetTransportBridge:
         lim = max(1, min(15, int(limit or 5)))
         payload = json.dumps({"query": q, "limit": lim}).encode("utf-8")
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
-        if self._firecrawl_key:
+        _fc_host = (urllib.parse.urlparse(api_base).hostname or "").lower()
+        _trusted_fc = {"api.firecrawl.dev", "127.0.0.1", "localhost"}
+        _env_fc = os.environ.get("FIRECRAWL_BASE_URL", "").strip()
+        if _env_fc:
+            _eh = (urllib.parse.urlparse(_env_fc).hostname or "").lower()
+            if _eh:
+                _trusted_fc.add(_eh)
+        if self._firecrawl_key and _fc_host in _trusted_fc:
             headers["Authorization"] = f"Bearer {self._firecrawl_key}"
 
         try:
@@ -2029,7 +2078,7 @@ class NetTransportBridge:
 
     @actor_query
     def readLocalManual(self, path_str: str, max_chars: int = 12000) -> str:
-        """Read a local non-restricted text/markdown documentation file (`FORBIDDEN_READ_PREFIXES` enforced)."""
+        """Read a local non-restricted text/markdown documentation file (`FORBIDDEN_READ_PREFIXES` + /proc|/sys|.env enforced)."""
         from actorii.harness.host_bridge import FORBIDDEN_READ_PREFIXES
 
         raw = str(path_str or "").strip()
@@ -2037,6 +2086,11 @@ class NetTransportBridge:
             return "ERROR: Empty file path"
         p = Path(raw).expanduser().resolve()
         p_str = str(p)
+        if p_str.startswith(("/proc/", "/sys/", "/dev/")) or p_str in ("/proc", "/sys", "/dev"):
+            raise PermissionError(f"Access to kernel/process virtual path '{p_str}' is forbidden.")
+        bname_low = p.name.lower()
+        if bname_low == ".env" or bname_low.startswith(".env.") or bname_low.endswith(".env") or bname_low in (".netrc", ".bash_history", ".zsh_history"):
+            raise PermissionError(f"Access to sensitive file '{p_str}' is forbidden.")
         for fp in FORBIDDEN_READ_PREFIXES:
             if p_str == fp or p_str.startswith(fp + "/"):
                 raise PermissionError(f"Access to restricted path '{p_str}' is forbidden.")
@@ -3066,6 +3120,11 @@ class PDFDocumentTwin:
         from actorii.harness.host_bridge import FORBIDDEN_READ_PREFIXES
 
         p_str = str(p)
+        if p_str.startswith(("/proc/", "/sys/", "/dev/")) or p_str in ("/proc", "/sys", "/dev"):
+            raise PermissionError(f"Access to kernel/process virtual path '{p_str}' is forbidden.")
+        bname_low = p.name.lower()
+        if bname_low == ".env" or bname_low.startswith(".env.") or bname_low.endswith(".env"):
+            raise PermissionError(f"Access to sensitive file '{p_str}' is forbidden.")
         for fp in FORBIDDEN_READ_PREFIXES:
             if p_str == fp or p_str.startswith(fp + "/"):
                 raise PermissionError(f"Access to restricted path '{p_str}' is forbidden.")
@@ -3585,6 +3644,14 @@ class JetsonEdgeTwin:
                 "stderr": "Local `ssh` client binary not installed.",
             }
         user = str(cfg.get("user", "bilby-edge")).strip() or "bilby-edge"
+        if not re.match(r"^[a-z_][a-z0-9_-]{0,31}$", user) or not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$", str(host or "")):
+            return {
+                "ok": False,
+                "host": str(host),
+                "exitCode": -1,
+                "stdout": "",
+                "stderr": f"JETSON_GUARDRAIL_BLOCKED: Invalid SSH user/host ({user!r}@{host!r}).",
+            }
         port = int(cfg.get("port", 22) or 22)
         argv = [
             ssh_bin,
@@ -3601,12 +3668,14 @@ class JetsonEdgeTwin:
             "-o",
             "StrictHostKeyChecking=accept-new",
             "-o",
+            "IdentitiesOnly=yes",
+            "-o",
             f"UserKnownHostsFile={self._known_hosts}",
         ]
         if self._key_file.is_file():
-            argv.extend(["-i", str(self._key_file), "-o", "IdentitiesOnly=yes"])
+            argv.extend(["-i", str(self._key_file)])
         safe_cmd = str(remote_cmd or "").replace("\x00", "\\0")
-        argv.extend([f"{user}@{host}", safe_cmd])
+        argv.extend(["--", f"{user}@{host}", safe_cmd])
 
         try:
             self._state_dir.mkdir(parents=True, exist_ok=True)
@@ -3699,12 +3768,14 @@ class JetsonEdgeTwin:
         return f"✖ Jetson not currently reachable on LAN (last known host={host})."
 
     @actor_command
-    def setHost(self, host: str, user: str = "kilog") -> str:
+    def setHost(self, host: str, user: str = "bilby-edge") -> str:
         """Point `Actor[#Jetson]` at a specific LAN IP/hostname (e.g. when switching between TX1 and TX2)."""
         clean_h = str(host or "").strip()
-        clean_u = str(user or "kilog").strip() or "kilog"
-        if not clean_h or any(ch in clean_h for ch in (" ", ";", "&", "|", "`", "$")):
+        clean_u = str(user or "bilby-edge").strip() or "bilby-edge"
+        if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$", clean_h):
             return f"ERROR: Invalid hostname or IP {host!r}"
+        if not re.match(r"^[a-z_][a-z0-9_-]{0,31}$", clean_u):
+            return f"ERROR: Invalid SSH username {user!r}"
         cfg = self._load_cfg()
         cfg["host"] = clean_h
         cfg["user"] = clean_u
@@ -4806,13 +4877,25 @@ class NetworkTopologyBridge:
         # Stop any prior ActorII-managed relay on `lport`
         self.closeLanPort(lport)
 
+        # Prefer binding strictly to the host's Tailscale IP (never 0.0.0.0 unless explicitly opted in)
+        ts_ip = ""
+        for peer in self.tailnetPeers():
+            if str(peer.at("role")) == "self":
+                ts_ip = str(peer.at("tailscaleIp") or "").strip()
+        if os.environ.get("ACTORII_RELAY_BIND_ALL") == "1":
+            bind_ip = "0.0.0.0"
+        elif ts_ip:
+            bind_ip = ts_ip
+        else:
+            bind_ip = "127.0.0.1"
+
         self._state_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
         log_file = self._state_dir / f"relay_{lport}.log"
         with log_file.open("ab") as lf:
             proc = subprocess.Popen(
                 [
                     socat_bin,
-                    f"TCP4-LISTEN:{lport},bind=0.0.0.0,reuseaddr,fork",
+                    f"TCP4-LISTEN:{lport},bind={bind_ip},reuseaddr,fork",
                     f"TCP4:{thost}:{tport}",
                 ],
                 stdin=subprocess.DEVNULL,
@@ -4827,6 +4910,7 @@ class NetworkTopologyBridge:
             meta = self._load_bridges_meta()
             meta[str(lport)] = {
                 "listenPort": lport,
+                "bindIp": bind_ip,
                 "targetHost": thost,
                 "targetPort": tport,
                 "pid": proc.pid,
@@ -4834,15 +4918,11 @@ class NetworkTopologyBridge:
             }
             self._save_bridges_meta(meta)
 
-        ts_ip = ""
-        for peer in self.tailnetPeers():
-            if str(peer.at("role")) == "self":
-                ts_ip = str(peer.at("tailscaleIp") or "")
-
         return _to_actor_dict(
             {
                 "ok": alive,
                 "listenPort": lport,
+                "bindIp": bind_ip,
                 "targetHost": thost,
                 "targetPort": tport,
                 "pid": proc.pid if alive else 0,

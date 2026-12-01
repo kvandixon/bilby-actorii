@@ -1617,9 +1617,20 @@ class ThermometerUI(Window):
         dew_display = f"{c_to_f(dew):.1f}°F" if self.use_fahrenheit else f"{dew:.1f}°C"
         unit_label = "°F" if self.use_fahrenheit else "°C"
 
+        import html as _html
+
+        _e = lambda v: _html.escape(str(v or ""), quote=True)
+
+        def _safe_href(raw_h: Any) -> str:
+            h = str(raw_h or "/").strip()
+            if h.startswith("/") or h.startswith("https://") or h.startswith("http://"):
+                if not any(c in h for c in ("'", '"', "<", ">", "\n", "\r", "\\")):
+                    return h
+            return "/"
+
         return (
             f'<div id="thermo_ui_{id(self)}" class="actor-window actor-thermometer-ui" '
-            f'data-widget="thermometer" data-id="ThermoUI" data-title="{self.title}" '
+            f'data-widget="thermometer" data-id="ThermoUI" data-title="{_e(self.title)}" '
             f'style="position: absolute; left: {self.rect.left}px; top: {self.rect.top}px; '
             f"width: {self.rect.width}px; min-height: {self.rect.height}px; height: auto; "
             f"background: #16213e; color: #eaeaea; border: 2px solid #e94560; border-radius: 8px; "
@@ -1627,8 +1638,8 @@ class ThermometerUI(Window):
             # Caption bar
             f'<div class="actor-window-caption" style="height: 28px; background: linear-gradient(90deg, #0f3460, #e94560); '
             f'color: #fff; padding: 4px 12px; font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; align-items: center;">'
-            f"<span>🌡️ {self.title} — {dev_name} [{mac}]</span>"
-            f'<span style="font-size: 11px; font-family: monospace;">🔋 {batt}% | 📶 {rssi} dBm | 🕒 {sync_time}</span>'
+            f"<span>🌡️ {_e(self.title)} — {_e(dev_name)} [{_e(mac)}]</span>"
+            f'<span style="font-size: 11px; font-family: monospace;">🔋 {_e(batt)}% | 📶 {_e(rssi)} dBm | 🕒 {_e(sync_time)}</span>'
             f"</div>"
             # Main instrument body
             f'<div style="padding: 12px; display: grid; grid-template-columns: 220px 1fr; gap: 12px;">'
@@ -1636,23 +1647,23 @@ class ThermometerUI(Window):
             f'<div style="background: #080b12; border: 1px solid #284b63; border-radius: 6px; padding: 10px; display: flex; flex-direction: column; align-items: center;">'
             f'<svg width="190" height="235" viewBox="0 0 190 235">'
             # Thermometer Tube
-            f'<text x="48" y="16" fill="#a8dadc" font-size="11" font-weight="bold" text-anchor="middle">TEMP ({unit_label})</text>'
+            f'<text x="48" y="16" fill="#a8dadc" font-size="11" font-weight="bold" text-anchor="middle">TEMP ({_e(unit_label)})</text>'
             f'<rect x="34" y="25" width="28" height="172" rx="14" fill="#1e293b" stroke="#64748b" stroke-width="2"/>'
             f'<rect x="39" y="{merc_y}" width="18" height="{merc_h}" rx="6" fill="{merc_color}"/>'
             f'<circle cx="48" cy="204" r="20" fill="{merc_color}" stroke="#64748b" stroke-width="2"/>'
-            f'<text id="thermo-bulb-text" x="48" y="208" fill="#fff" font-size="9.5" font-weight="bold" text-anchor="middle">{bulb_temp}</text>'
+            f'<text id="thermo-bulb-text" x="48" y="208" fill="#fff" font-size="9.5" font-weight="bold" text-anchor="middle">{_e(bulb_temp)}</text>'
             # Hygrometer Bar
             f'<text x="138" y="16" fill="#a8dadc" font-size="11" font-weight="bold" text-anchor="middle">HUMIDITY</text>'
             f'<rect x="124" y="25" width="28" height="172" rx="8" fill="#1e293b" stroke="#64748b" stroke-width="2"/>'
             f'<rect x="129" y="{hum_y}" width="18" height="{hum_h}" rx="4" fill="{hum_color}"/>'
             f'<circle cx="138" cy="204" r="20" fill="{hum_color}" stroke="#64748b" stroke-width="2"/>'
-            f'<text x="138" y="208" fill="#fff" font-size="10" font-weight="bold" text-anchor="middle">{hum}%</text>'
+            f'<text x="138" y="208" fill="#fff" font-size="10" font-weight="bold" text-anchor="middle">{_e(hum)}%</text>'
             f"</svg>"
             # Digital LCD Readout Box
             f'<div style="width: 100%; background: #121629; border: 1px solid #284b63; border-radius: 6px; padding: 8px; text-align: center; margin-top: 4px;">'
-            f'<div style="font-size: 24px; font-weight: 800; color: #80ed99; font-family: monospace;">{primary_temp} <span style="font-size: 14px; color: #a8dadc;">({secondary_temp})</span></div>'
-            f'<div style="font-size: 16px; font-weight: 700; color: #ffb703; font-family: monospace; margin-top: 2px;">💧 {hum}% RH &bull; Dew {dew_display}</div>'
-            f'<div style="margin-top: 6px;"><span style="background: {hum_color}; color: #fff; padding: 2px 10px; border-radius: 10px; font-size: 11px; font-weight: 700;">#{comfort.upper()}</span></div>'
+            f'<div style="font-size: 24px; font-weight: 800; color: #80ed99; font-family: monospace;">{_e(primary_temp)} <span style="font-size: 14px; color: #a8dadc;">({_e(secondary_temp)})</span></div>'
+            f'<div style="font-size: 16px; font-weight: 700; color: #ffb703; font-family: monospace; margin-top: 2px;">💧 {_e(hum)}% RH &bull; Dew {_e(dew_display)}</div>'
+            f'<div style="margin-top: 6px;"><span style="background: {hum_color}; color: #fff; padding: 2px 10px; border-radius: 10px; font-size: 11px; font-weight: 700;">#{_e(comfort.upper())}</span></div>'
             f"</div>"
             f"</div>"
             # Right Column: 60-Minute Historical Chart + Actor Control Fields
@@ -1672,9 +1683,9 @@ class ThermometerUI(Window):
             f"</div>"
             # Actor TextField Readout Rows
             f'<div style="background: #080b12; border: 1px solid #284b63; border-radius: 6px; padding: 8px; font-family: monospace; font-size: 11.5px; line-height: 1.5;">'
-            f'<div><strong style="color:#ffb703;">#tempField:</strong> {self.temp_field.getText()} &nbsp;|&nbsp; <strong style="color:#ffb703;">#humidityField:</strong> {self.humidity_field.getText()}</div>'
-            f'<div><strong style="color:#80ed99;">#comfortField:</strong> {self.comfort_field.getText()}</div>'
-            f'<div><strong style="color:#a8dadc;">#statsField:</strong> {self.stats_field.getText()}</div>'
+            f'<div><strong style="color:#ffb703;">#tempField:</strong> {_e(self.temp_field.getText())} &nbsp;|&nbsp; <strong style="color:#ffb703;">#humidityField:</strong> {_e(self.humidity_field.getText())}</div>'
+            f'<div><strong style="color:#80ed99;">#comfortField:</strong> {_e(self.comfort_field.getText())}</div>'
+            f'<div><strong style="color:#a8dadc;">#statsField:</strong> {_e(self.stats_field.getText())}</div>'
             f"</div>"
             # Interactive Actor Action Buttons
             f'<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">'
@@ -1686,17 +1697,17 @@ class ThermometerUI(Window):
             f'style="padding: 7px 12px; background: #1e293b; color: #ffb703; border: 1px solid #ffb703; border-radius: 5px; font-weight: 600; cursor: pointer;">🌡️ Toggle °F / °C</button>'
             + "".join(
                 (
-                    f'<button data-widget="button" data-id="{getattr(ch, "id", "btnCustom")}" '
-                    f'data-label="{getattr(ch, "label", "Button")}" '
+                    f'<button data-widget="button" data-id="{_e(getattr(ch, "id", "btnCustom"))}" '
+                    f'data-label="{_e(getattr(ch, "label", "Button"))}" '
                     + (
-                        f'data-href="{getattr(ch, "_href", "/")}" onclick="window.location.href=\'{getattr(ch, "_href", "/")}\'" '
+                        f'data-href="{_e(_safe_href(getattr(ch, "_href", "/")))}" onclick="window.location.href=this.dataset.href" '
                         if getattr(ch, "_href", None)
                         or "studio" in str(getattr(ch, "label", "")).lower()
                         or "back" in str(getattr(ch, "label", "")).lower()
                         else ""
                     )
                     + f'style="padding: 7px 14px; background: #3b82f6; color: #fff; border: 1px solid #60a5fa; border-radius: 5px; font-weight: 700; cursor: pointer;">'
-                    f'{getattr(ch, "label", "Button")}</button>'
+                    f'{_e(getattr(ch, "label", "Button"))}</button>'
                 )
                 for ch in getattr(self, "children", [])
                 if isinstance(ch, Button)

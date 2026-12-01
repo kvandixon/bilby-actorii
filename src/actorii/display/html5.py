@@ -290,12 +290,14 @@ class Button(Widget):
 
     def render(self) -> str:
         """Render the button as HTML button element."""
+        import html as _html
+
         button_id = "btn_" + str(id(self))
         return '<button id="' + button_id + '" ' + \
             'style="position: absolute; left: ' + str(self.x) + 'px; ' + \
             'top: ' + str(self.y) + 'px; width: ' + str(self.width) + \
             'px; height: ' + str(self.height) + 'px; ' + \
-            'font-family: sans-serif; font-size: 12px;">' + self._label + '</button>'
+            'font-family: sans-serif; font-size: 12px;">' + _html.escape(str(self._label)) + '</button>'
 
 
 class Checkbox(Widget):
@@ -330,11 +332,13 @@ class Checkbox(Widget):
 
     def render(self) -> str:
         """Render the checkbox as HTML input element."""
+        import html as _html
+
         checkbox_id = "chk_" + str(id(self))
         checked_attr = "checked" if self._checked else ""
         return '<input type="checkbox" id="' + checkbox_id + '" ' + \
             'style="position: absolute; left: ' + str(self.x) + 'px; ' + \
-            'top: ' + str(self.y) + 'px;\" ' + checked_attr + '> ' + self._label + '<br>'
+            'top: ' + str(self.y) + 'px;\" ' + checked_attr + '> ' + _html.escape(str(self._label)) + '<br>'
 
 
 class TextField(Widget):
@@ -375,13 +379,15 @@ class TextField(Widget):
 
     def render(self) -> str:
         """Render the text field as HTML input element."""
+        import html as _html
+
         field_id = "txt_" + str(id(self))
         return '<input type="text" id="' + field_id + '" ' + \
             'style="position: absolute; left: ' + str(self.x) + 'px; ' + \
             'top: ' + str(self.y) + 'px; width: ' + str(self.width) + \
             'px; height: ' + str(self.height) + 'px; ' + \
             'font-family: monospace; font-size: 12px;\" ' + \
-            'value="' + self._text + '">'
+            'value="' + _html.escape(str(self._text), quote=True) + '">'
 
 
 class HTML5Surface(DisplaySurface):
@@ -411,6 +417,11 @@ class HTML5Surface(DisplaySurface):
         * a touch- and click-enabled ``<canvas>`` element with percentage-scaled widget overlay;
         * an interactive 1993 Class Browser (browsing all 340+ .CLS/.ACT files) and ActorVM compiler/runner.
         """
+        import html as _html
+        import json as _json
+
+        safe_title = _html.escape(str(self.title))
+        safe_banner_js = _json.dumps(f"{self.title} — Actor 4.1 Visual Surface").replace("</", "<\\/")
         pixel_js = self._generate_canvas_data()
         widgets_html = "\n".join(
             obj.render() for obj in self._objects if hasattr(obj, "render")
@@ -421,7 +432,7 @@ class HTML5Surface(DisplaySurface):
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>{self.title}</title>
+    <title>{safe_title}</title>
     <style>
         * {{ box-sizing: border-box; }}
         body {{
@@ -611,7 +622,7 @@ class HTML5Surface(DisplaySurface):
 </head>
 <body>
     <div class="container">
-        <h1>{self.title} — Actor 4.1 Visual OOP Studio</h1>
+        <h1>{safe_title} — Actor 4.1 Visual OOP Studio</h1>
         <div class="status-bar">
             <span id="coords-info">Mode: Freehand Pen — Drag on canvas</span>
             <span id="ws-status" class="badge">Connecting...</span>
@@ -798,7 +809,7 @@ class HTML5Surface(DisplaySurface):
             }});
         }}
 
-        function drawBanner(text = '{self.title} — Actor 4.1 Visual Surface') {{
+        function drawBanner(text = {safe_banner_js}) {{{{
             ctx.fillStyle = '#0f3460';
             ctx.fillRect(0, 0, width, 36);
             ctx.fillStyle = '#ffffff';

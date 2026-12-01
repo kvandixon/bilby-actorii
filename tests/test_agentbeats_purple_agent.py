@@ -3,11 +3,34 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import urllib.request
 from typing import Any, Dict
 
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def _isolate_actorii_env():
+    """Prevent `BilbyPurpleRuntime._configure_llm_env_locked()` from leaking env vars into later test modules."""
+    tracked = (
+        "ACTORII_HOST_LOCKDOWN",
+        "ACTORII_BENCH_STRICT",
+        "ACTORII_DISABLE_DEMO_TWINS",
+        "ACTORII_LLM_MODEL",
+        "ACTORII_LLM_ENDPOINT",
+        "ACTORII_LLM_API_KEY",
+    )
+    saved = {k: os.environ.get(k) for k in tracked}
+    try:
+        yield
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
 
 from deploy.arena_adapters.agentbeats_purple_agent import (
     ADAPTER_PROVIDER_ENDPOINTS,

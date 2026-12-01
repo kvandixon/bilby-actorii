@@ -298,6 +298,9 @@ def evaluate_client_access(
 
 def _build_error_http_response(status: int, reason_phrase: str, message: str, *, show_login: bool = False) -> bytes:
     if show_login:
+        import html as _html
+
+        safe_msg = _html.escape(str(message or ""), quote=True)
         body_str = f"""<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bilby Proxy Gate</title>
@@ -311,7 +314,7 @@ button{{width:100%;padding:10px;border-radius:8px;border:none;background:#0284c7
 </style></head>
 <body><div class="box">
 <h2>Bilby Reverse Proxy Gate</h2>
-<p>{message}</p>
+<p>{safe_msg}</p>
 <form method="GET" action="/">
 <input type="password" name="pass" placeholder="Enter proxy passcode..." autofocus>
 <button type="submit">Unlock Session</button>
@@ -375,7 +378,18 @@ class BilbyReverseProxyServer:
         upstream_host = str(cfg.get("upstream_host", "127.0.0.1"))
 
         try:
+            max_header_bytes = 65536
             raw_head = await asyncio.wait_for(client_r.readuntil(b"\r\n\r\n"), timeout=10.0)
+            if len(raw_head) > max_header_bytes:
+                client_w.write(_build_error_http_response(431, "Request Header Fields Too Large", "HTTP headers exceed 64 KiB limit"))
+                await client_w.drain()
+                client_w.close()
+                return
+        except asyncio.LimitOverrunError:
+            client_w.write(_build_error_http_response(431, "Request Header Fields Too Large", "HTTP headers exceed buffer limit"))
+            await client_w.drain()
+            client_w.close()
+            return
         except Exception:
             client_w.close()
             return

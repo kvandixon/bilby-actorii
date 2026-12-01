@@ -351,8 +351,8 @@ class BilbyTelegramGateway:
     def _is_authorized(self, user_id: Optional[int], chat_id: Optional[int]) -> bool:
         if not self.allowed_users:
             return False
-        if user_id is not None and int(user_id) in self.allowed_users:
-            return True
+        if user_id is not None:
+            return int(user_id) in self.allowed_users
         if chat_id is not None and int(chat_id) in self.allowed_users:
             return True
         return False

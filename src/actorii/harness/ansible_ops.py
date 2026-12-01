@@ -111,8 +111,10 @@ _SECRET_PATTERNS: Tuple[Tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b"), "[API_KEY_REDACTED]"),
 )
 
-_SAFE_UNIT_RE = re.compile(r"^[A-Za-z0-9@._:-]{1,96}$")
+_SAFE_UNIT_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9@._:-]{0,95}$")
 _SAFE_SINCE_RE = re.compile(r"^[A-Za-z0-9 :._+-]{1,48}$")
+_SAFE_SSH_USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+_SAFE_SSH_HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 
 def _to_actor_dict(d: Dict[str, Any]) -> Dictionary:
@@ -201,6 +203,8 @@ class AnsibleOpsBridge:
 
         if norm_h == "jetson":
             j_host, j_user, j_key = self._jetson_ssh_target()
+            if not _SAFE_SSH_USER_RE.match(j_user) or not _SAFE_SSH_HOST_RE.match(j_host):
+                return {"ok": False, "host": "jetson", "offline": True, "exitCode": -1, "stdout": "", "stderr": "OPS_GUARDRAIL_BLOCKED: Invalid Jetson SSH user/host in config."}
             import shlex
             remote_cmd = " ".join(shlex.quote(a) for a in argv)
             ssh_argv = [
@@ -212,6 +216,7 @@ class AnsibleOpsBridge:
                 "-o", "StrictHostKeyChecking=accept-new",
                 "-i", j_key,
                 "-o", "IdentitiesOnly=yes",
+                "--",
                 f"{j_user}@{j_host}",
                 remote_cmd,
             ]
@@ -325,7 +330,7 @@ class AnsibleOpsBridge:
         argv = ["systemctl"]
         if bool(user_scope) and str(host or "valkyrie").strip().lower() in ("valkyrie", "localhost", "local"):
             argv.append("--user")
-        argv.extend(["show", svc, "--property=ActiveState,SubState,MainPID,MemoryCurrent,Description", "--no-pager"])
+        argv.extend(["show", "--property=ActiveState,SubState,MainPID,MemoryCurrent,Description", "--no-pager", "--", svc])
         res = self._run_host_argv(host, argv, timeout_s=6.0)
         props: Dict[str, str] = {}
         for line in (res.get("stdout") or "").splitlines():
@@ -352,19 +357,26 @@ class AnsibleOpsBridge:
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             return _to_actor_dict({"ok": False, "url": raw_url, "error": "Only http:// or https:// URLs are allowed."})
         host = parsed.hostname.lower()
-        allowed_net = (
-            host in ("127.0.0.1", "localhost", "::1")
-            or host.startswith("192.168.")
-            or host.startswith("10.")
-            or host.startswith("100.")
-            or host.endswith(".local")
-        )
+        allowed_net = host in ("127.0.0.1", "localhost", "::1") or host.endswith(".local")
+        if not allowed_net:
+            import ipaddress as _ipaddr
+            try:
+                ip_obj = _ipaddr.ip_address(host)
+                tailnet = _ipaddr.ip_network("100.64.0.0/10")
+                allowed_net = ip_obj.is_private or ip_obj.is_loopback or (ip_obj.version == 4 and ip_obj in tailnet)
+            except ValueError:
+                allowed_net = False
         if not allowed_net:
             return _to_actor_dict({"ok": False, "url": raw_url, "error": f"httpCheck is scoped to localhost/LAN/Tailnet hosts (blocked {host!r})."})
         t0 = time.perf_counter()
         try:
+            class _NoRedirect(urllib.request.HTTPRedirectHandler):
+                def redirect_request(self, req, fp, code, msg, headers, newurl):
+                    raise urllib.error.HTTPError(req.full_url, code, f"Redirect blocked ({newurl})", headers, fp)
+
+            opener = urllib.request.build_opener(_NoRedirect())
             req = urllib.request.Request(raw_url, method="GET", headers={"User-Agent": "Bilby-ActorOps/1.0"})
-            with urllib.request.urlopen(req, timeout=max(1.0, min(15.0, float(timeout_sec or 5)))) as resp:
+            with opener.open(req, timeout=max(1.0, min(15.0, float(timeout_sec or 5)))) as resp:
                 body = resp.read(8192).decode("utf-8", errors="replace")
                 return _to_actor_dict({
                     "ok": True,
@@ -451,6 +463,17 @@ class AnsibleOpsBridge:
             if k not in allowed_v:
                 return f"OPS_GUARDRAIL_BLOCKED: Variable {k!r} not permitted for {pb_name} (allowed: {sorted(allowed_v)}).", None, "", {}
 
+        if "target_hosts" in parsed_vars:
+            th = str(parsed_vars.get("target_hosts") or "").strip()
+            if th not in meta["allowed_hosts"] or any(ch in th for ch in ("{", "}", "%", "$", "`", ";", "|", "&")):
+                return (
+                    f"OPS_GUARDRAIL_BLOCKED: target_hosts {th!r} must strictly match allowed_hosts {list(meta['allowed_hosts'])} (no templates).",
+                    None,
+                    "",
+                    {},
+                )
+            parsed_vars["target_hosts"] = th
+
         if pb_name == "restart_user_service.yml":
             svc = str(parsed_vars.get("service_name") or "").strip()
             if _is_protected_service(svc) or svc not in meta.get("allowed_services", ()):
@@ -462,13 +485,19 @@ class AnsibleOpsBridge:
                 )
 
         if "max_age_days" in parsed_vars:
-            days = int(parsed_vars["max_age_days"])
+            try:
+                days = int(parsed_vars["max_age_days"])
+            except (TypeError, ValueError):
+                return "OPS_ERROR: max_age_days must be an integer.", None, "", {}
             if days < 1 or days > 365:
                 return "OPS_GUARDRAIL_BLOCKED: max_age_days must be between 1 and 365.", None, "", {}
             parsed_vars["max_age_days"] = days
 
         if "keep_snapshots" in parsed_vars:
-            ks = int(parsed_vars["keep_snapshots"])
+            try:
+                ks = int(parsed_vars["keep_snapshots"])
+            except (TypeError, ValueError):
+                return "OPS_ERROR: keep_snapshots must be an integer.", None, "", {}
             if ks < 2 or ks > 30:
                 return "OPS_GUARDRAIL_BLOCKED: keep_snapshots must be between 2 and 30.", None, "", {}
             parsed_vars["keep_snapshots"] = ks

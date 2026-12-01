@@ -20,6 +20,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 import inspect
 import math
+import os
 import threading
 from typing import Iterator
 from typing import Any, Optional, Callable, Dict, Iterable, List, Tuple, Union
@@ -562,11 +563,16 @@ class ActorVM:
         self.max_call_stack_depth: int = 500
         self.max_opcodes: Optional[int] = 500_000
         self._opcodes_executed: int = 0
+        self.max_collection_len: int = 1_000_000
+        self.max_string_len: int = 10_000_000
+        self.max_int_bits: int = 100_000
+        self.max_local_slots: int = 4096
 
         # Guardrails & Python-to-Actor Bridge state
         self.guardrails_enabled: bool = False
         self.strict_ivars: bool = True
         self.protect_system_classes: bool = False
+        self.lock_system_singletons: bool = False
         self.max_allowed_tier: int = 2
         self.allow_bridge_commands: bool = True
         self._in_shadow_run: bool = False
@@ -1097,11 +1103,70 @@ class ActorVM:
         else:
             self.stack.append(None)
 
+    _SAFE_VALUE_ATTRS = frozenset(
+        {
+            "x", "y", "z", "width", "height", "left", "top", "right", "bottom",
+            "start", "stop", "step", "title", "text", "label", "id", "checked",
+            "visible", "enabled", "name", "value", "origin", "corner",
+        }
+    )
+    _BLOCKED_PYTHON_SELECTORS = frozenset(
+        {
+            "add_method", "add_class_method", "set_method", "inherit_from",
+            "define_field", "undefine_field", "dispatch", "get_method",
+            "has_method", "invoke_bridge_member", "get_member_tier",
+            "target", "vm", "eval_chunk", "load_image", "save_image",
+            "enable_guardrails", "expose_object",
+        }
+    )
+    _SAFE_CONSTRUCTIBLE_BRIDGE_CLASSES = frozenset(
+        {"Future", "Channel", "Mutex", "AtomicCounter"}
+    )
+    _SAFE_TYPE_CONSTRUCTOR_NAMES = frozenset(
+        {
+            "ActorSet", "ActorArray", "ActorOrderedCollection", "ActorList",
+            "Dictionary", "Interval", "Point", "Point3D", "Rect",
+        }
+    )
+
+    def _check_protected_global_write(self, name: str) -> None:
+        norm = name[1:] if name.startswith("#") else name
+        if self.protect_system_classes and getattr(self, "lock_system_singletons", False):
+            from actorii.guardrails.linter import (
+                PROTECTED_POOL_SINGLETONS,
+                PROTECTED_SYSTEM_CLASSES,
+                ProtectedClassError,
+            )
+
+            if (
+                norm == "Actor"
+                or norm in PROTECTED_POOL_SINGLETONS
+                or norm in PROTECTED_SYSTEM_CLASSES
+            ):
+                raise ProtectedClassError(
+                    f"ProtectedSingletonError: Cannot overwrite locked system singleton/global '{norm}'"
+                )
+
+    def _is_safe_fallback_attr(self, obj: Any, attr_name: str, *, write: bool = False) -> bool:
+        if not attr_name or attr_name.startswith("_"):
+            return False
+        if isinstance(obj, (type, ActorVM, ActorDictionary, StackFrame, ExecutionFiber, CompiledMethod, BlockClosure)):
+            return False
+        if hasattr(obj, "_bridge_specs"):
+            return False
+        if isinstance(obj, (str, bytes, int, float, bool, list, tuple, dict, set)):
+            return False
+        if attr_name not in self._SAFE_VALUE_ATTRS:
+            return False
+        return True
+
     def _handle_store_local(self, local_idx: Operand) -> None:
         if not self.stack:
             return
         val = self.stack.pop()
         self._last_popped = val
+        if not isinstance(local_idx, int) or local_idx < 0 or local_idx >= self.max_local_slots:
+            raise MemoryError(f"Local variable slot index {local_idx!r} exceeds limit ({self.max_local_slots})")
         while len(self.local_vars) <= local_idx:
             self.local_vars.append(None)
         if isinstance(self.local_vars[local_idx], Cell):
@@ -1116,27 +1181,13 @@ class ActorVM:
         self._last_popped = val
         if global_idx < len(self.constants):
             name = str(self.constants[global_idx])
-            norm = name[1:] if name.startswith("#") else name
-            if (
-                self.protect_system_classes
-                and getattr(self, "lock_system_singletons", False)
-            ):
-                from actorii.guardrails.linter import (
-                    PROTECTED_POOL_SINGLETONS,
-                    ProtectedClassError,
-                )
-
-                if norm in PROTECTED_POOL_SINGLETONS and (
-                    norm in self.global_vars
-                    or norm in self.global_vars.get("Actor", {})
-                ):
-                    raise ProtectedClassError(
-                        f"ProtectedSingletonError: Cannot overwrite locked system singleton 'Actor[#{norm}]'"
-                    )
+            self._check_protected_global_write(name)
             with self._shared_lock:
                 self.global_vars[name] = val
-                if "Actor" in self.global_vars and isinstance(
-                    self.global_vars["Actor"], dict
+                if (
+                    name != "Actor"
+                    and "Actor" in self.global_vars
+                    and isinstance(self.global_vars["Actor"], dict)
                 ):
                     self.global_vars["Actor"][name] = val
 
@@ -1147,27 +1198,13 @@ class ActorVM:
         self._last_popped = val
         if name_idx < len(self.constants):
             name = str(self.constants[name_idx])
-            norm = name[1:] if name.startswith("#") else name
-            if (
-                self.protect_system_classes
-                and getattr(self, "lock_system_singletons", False)
-            ):
-                from actorii.guardrails.linter import (
-                    PROTECTED_POOL_SINGLETONS,
-                    ProtectedClassError,
-                )
-
-                if norm in PROTECTED_POOL_SINGLETONS and (
-                    norm in self.global_vars
-                    or norm in self.global_vars.get("Actor", {})
-                ):
-                    raise ProtectedClassError(
-                        f"ProtectedSingletonError: Cannot overwrite locked system singleton 'Actor[#{norm}]'"
-                    )
+            self._check_protected_global_write(name)
             with self._shared_lock:
                 self.global_vars[name] = val
-                if "Actor" in self.global_vars and isinstance(
-                    self.global_vars["Actor"], dict
+                if (
+                    name != "Actor"
+                    and "Actor" in self.global_vars
+                    and isinstance(self.global_vars["Actor"], dict)
                 ):
                     self.global_vars["Actor"][name] = val
 
@@ -1213,7 +1250,10 @@ class ActorVM:
 
     def _handle_new_array(self, operand: Operand) -> None:
         size = self.stack.pop() if self.stack and operand != 0 else operand
-        self.stack.append([None] * (int(size) if size else 0))
+        sz = int(size) if size else 0
+        if sz < 0 or sz > self.max_collection_len:
+            raise MemoryError(f"Array size {sz} exceeds VM limit ({self.max_collection_len})")
+        self.stack.append([None] * sz)
 
     def _handle_get_field(self, field_idx: Operand) -> None:
         if self.stack:
@@ -1230,22 +1270,62 @@ class ActorVM:
 
             val = None
             if obj is not None:
-                if hasattr(obj, "_fields") and isinstance(obj._fields, dict):
-                    if field_name and field_name in obj._fields:
+                if field_name and str(field_name).startswith("_"):
+                    val = None
+                elif hasattr(obj, "_bridge_specs"):
+                    if field_name and field_name in obj._bridge_specs and field_name in getattr(obj, "_fields", {}):
                         val = obj._fields[field_name]
-                    elif isinstance(field_idx, int) and field_idx < len(obj._fields):
+                elif hasattr(obj, "_fields") and isinstance(obj._fields, dict):
+                    if field_name:
+                        val = obj._fields.get(field_name)
+                    elif isinstance(field_idx, int) and 0 <= field_idx < len(obj._fields):
                         val = list(obj._fields.values())[field_idx]
                 elif hasattr(obj, "fields") and isinstance(obj.fields, dict):
-                    if field_name and field_name in obj.fields:
-                        val = obj.fields[field_name]
-                    elif isinstance(field_idx, int) and field_idx < len(obj.fields):
+                    if field_name:
+                        val = obj.fields.get(field_name)
+                    elif isinstance(field_idx, int) and 0 <= field_idx < len(obj.fields):
                         val = list(obj.fields.values())[field_idx]
-                elif field_name and hasattr(obj, field_name):
+                elif field_name and self._is_safe_fallback_attr(obj, field_name) and hasattr(obj, field_name):
                     val = getattr(obj, field_name)
 
             self.stack.append(val)
         else:
             self.stack.append(None)
+
+    _HARNESS_IMMUTABLE_IVARS = frozenset({"sandbox"})
+    _HARNESS_KERNEL_ONLY_IVARS = frozenset({"maxSteps", "maxFailures", "gasLimit", "taskContract"})
+
+    def _check_protected_field_write(self, obj: Any, field_name: Optional[str]) -> None:
+        """Protect Ring-1 `AgentHarness` control ivars from tampering by untrusted Actor bytecode."""
+        if not field_name or not getattr(self, "lock_system_singletons", False):
+            return
+        if getattr(obj, "class_name", None) != "AgentHarness":
+            return
+        fname = str(field_name)
+        if fname in self._HARNESS_IMMUTABLE_IVARS:
+            from actorii.guardrails.linter import ProtectedClassError
+
+            raise ProtectedClassError(
+                f"ProtectedSingletonError: Cannot overwrite immutable Ring-1 ivar 'AgentHarness.{fname}'."
+            )
+        if fname in self._HARNESS_KERNEL_ONLY_IVARS:
+            from actorii.guardrails.linter import RING1_MUTABLE_HARNESS_SELECTORS, ProtectedClassError
+
+            cur_frame = self.call_stack[-1] if self.call_stack else None
+            # For block frames inside a kernel method, walk home_frame to the enclosing method frame
+            owner_frame = getattr(cur_frame, "home_frame", None) or cur_frame
+            frame_cls = getattr(owner_frame, "class_name", "")
+            frame_method = getattr(owner_frame, "method_name", "")
+            in_kernel = (
+                frame_cls == "AgentHarness"
+                and bool(frame_method)
+                and frame_method not in RING1_MUTABLE_HARNESS_SELECTORS
+                and frame_method not in ("<chunk>", "<anonymous>")
+            )
+            if not in_kernel:
+                raise ProtectedClassError(
+                    f"ProtectedSingletonError: Cannot mutate Ring-1 control ivar 'AgentHarness.{fname}' outside kernel methods."
+                )
 
     def _handle_set_field(self, field_idx: Operand) -> None:
         if len(self.stack) >= 2:
@@ -1262,23 +1342,34 @@ class ActorVM:
                     field_name = getattr(cand, "name")
 
             if obj is not None:
+                if field_name and str(field_name).startswith("_"):
+                    self.stack.append(value)
+                    return
+                if hasattr(obj, "_bridge_specs"):
+                    from actorii.bridge import ActorBridgeSecurityError
+
+                    raise ActorBridgeSecurityError(
+                        f"Direct field mutation on ActorBridgeObject '{getattr(obj, 'class_name', type(obj).__name__)}' is forbidden."
+                    )
+                self._check_protected_field_write(obj, field_name)
                 if hasattr(obj, "_fields") and isinstance(obj._fields, dict):
                     if field_name:
                         obj._fields[field_name] = value
-                    elif isinstance(field_idx, int) and field_idx < len(obj._fields):
+                    elif isinstance(field_idx, int) and 0 <= field_idx < len(obj._fields):
                         key = list(obj._fields.keys())[field_idx]
+                        self._check_protected_field_write(obj, key)
                         obj._fields[key] = value
                     else:
                         obj._fields[str(field_idx)] = value
                 elif hasattr(obj, "fields") and isinstance(obj.fields, dict):
                     if field_name:
                         obj.fields[field_name] = value
-                    elif isinstance(field_idx, int) and field_idx < len(obj.fields):
+                    elif isinstance(field_idx, int) and 0 <= field_idx < len(obj.fields):
                         key = list(obj.fields.keys())[field_idx]
                         obj.fields[key] = value
                     else:
                         obj.fields[str(field_idx)] = value
-                elif field_name:
+                elif field_name and self._is_safe_fallback_attr(obj, field_name, write=True):
                     try:
                         setattr(obj, field_name, value)
                     except Exception:
@@ -1306,6 +1397,12 @@ class ActorVM:
             left = 0 if not isinstance(right, str) else ""
         if right is None:
             right = 0 if not isinstance(left, str) else ""
+        if isinstance(left, str) and isinstance(right, str):
+            if len(left) + len(right) > self.max_string_len:
+                raise MemoryError(f"String concatenation exceeds VM limit ({self.max_string_len} chars)")
+        elif isinstance(left, list) and isinstance(right, list):
+            if len(left) + len(right) > self.max_collection_len:
+                raise MemoryError(f"List concatenation exceeds VM limit ({self.max_collection_len} items)")
         self.stack.append(left + right)
 
     def _handle_binary_sub(self, operand: Operand) -> None:
@@ -1324,6 +1421,17 @@ class ActorVM:
             left = 0
         if right is None:
             right = 0
+        if (isinstance(left, str) and isinstance(right, int)) or (isinstance(right, str) and isinstance(left, int)):
+            s, n = (left, right) if isinstance(left, str) else (right, left)
+            if n > 0 and len(s) * n > self.max_string_len:
+                raise MemoryError(f"String repetition ({len(s) * n} chars) exceeds VM limit ({self.max_string_len})")
+        elif (isinstance(left, list) and isinstance(right, int)) or (isinstance(right, list) and isinstance(left, int)):
+            lst, n = (left, right) if isinstance(left, list) else (right, left)
+            if n > 0 and len(lst) * n > self.max_collection_len:
+                raise MemoryError(f"List repetition ({len(lst) * n} items) exceeds VM limit ({self.max_collection_len})")
+        elif isinstance(left, int) and isinstance(right, int) and not isinstance(left, bool) and not isinstance(right, bool):
+            if left.bit_length() + right.bit_length() > self.max_int_bits:
+                raise MemoryError(f"Integer multiplication exceeds VM bit-length limit ({self.max_int_bits} bits)")
         self.stack.append(left * right)
 
     def _handle_binary_div(self, operand: Operand) -> None:
@@ -1560,58 +1668,27 @@ class ActorVM:
             index = self.stack.pop()
             collection = self.stack.pop()
             if collection is not None:
-                if (
+                is_actor_pool = (
                     collection is self.global_vars.get("Actor")
                     or collection is self.global_vars
-                ):
-                    raw = str(index)
-                    norm = raw[1:] if raw.startswith("#") else raw
-                    if (
-                        self.protect_system_classes
-                        and getattr(self, "lock_system_singletons", False)
-                    ):
-                        from actorii.guardrails.linter import (
-                            PROTECTED_POOL_SINGLETONS,
-                            ProtectedClassError,
-                        )
-
-                        if norm in PROTECTED_POOL_SINGLETONS and (
-                            norm in collection or raw in collection
-                        ):
-                            raise ProtectedClassError(
-                                f"ProtectedSingletonError: Cannot overwrite locked system singleton 'Actor[#{norm}]'"
-                            )
+                )
+                if is_actor_pool:
+                    self._check_protected_global_write(str(index))
                 if isinstance(collection, (Dictionary, ActorDictionary)):
                     collection.atPut(index, value)
                 elif isinstance(collection, list):
                     idx = int(index)
+                    if idx < 0 or idx >= self.max_collection_len:
+                        raise MemoryError(f"List index {idx} exceeds VM limit ({self.max_collection_len})")
                     if 0 <= idx < len(collection):
                         collection[idx] = value
                     elif idx >= len(collection):
                         collection.extend([None] * (idx - len(collection) + 1))
                         collection[idx] = value
                 elif isinstance(collection, dict):
-                    if (
-                        collection is self.global_vars.get("Actor")
-                        or collection is self.global_vars
-                    ):
+                    if is_actor_pool:
                         raw = str(index)
                         norm = raw[1:] if raw.startswith("#") else raw
-                        if (
-                            self.protect_system_classes
-                            and getattr(self, "lock_system_singletons", False)
-                        ):
-                            from actorii.guardrails.linter import (
-                                PROTECTED_POOL_SINGLETONS,
-                                ProtectedClassError,
-                            )
-
-                            if norm in PROTECTED_POOL_SINGLETONS and (
-                                norm in collection or raw in collection
-                            ):
-                                raise ProtectedClassError(
-                                    f"ProtectedSingletonError: Cannot overwrite locked system singleton 'Actor[#{norm}]'"
-                                )
                         collection[index] = value
                         collection[norm] = value
                         collection[raw] = value
@@ -1837,6 +1914,8 @@ class ActorVM:
         elif method_name == "put" and isinstance(receiver, list):
             val = args[0]
             idx = int(args[1]) if len(args) > 1 else 0
+            if idx < 0 or idx >= self.max_collection_len:
+                raise MemoryError(f"List index {idx} exceeds VM limit ({self.max_collection_len})")
             if 0 <= idx < len(receiver):
                 receiver[idx] = val
             elif idx >= len(receiver):
@@ -1844,6 +1923,39 @@ class ActorVM:
                 receiver[idx] = val
             self.stack.append(val)
             return
+
+        if method_name.startswith("_") or method_name in self._BLOCKED_PYTHON_SELECTORS:
+            self.stack.append(None)
+            return
+
+        # Enforce locked Actor pool protection on early-bound mutators too
+        if (
+            (receiver is self.global_vars.get("Actor") or receiver is self.global_vars)
+            and self.protect_system_classes
+            and getattr(self, "lock_system_singletons", False)
+            and method_name in ("clear", "atPut", "put", "add", "removeKey", "remove", "removeAt", "pop", "popitem", "update", "setdefault")
+        ):
+            from actorii.guardrails.linter import ProtectedClassError
+
+            if method_name in ("clear", "pop", "popitem", "update", "setdefault"):
+                raise ProtectedClassError(
+                    f"ProtectedSingletonError: Cannot mutate locked Actor[...] singleton pool via early-bound {method_name}"
+                )
+            for cand_arg in args[:2]:
+                self._check_protected_global_write(str(cand_arg))
+
+        # Enforce ActorBridgeObject capability boundary on early-bound calls
+        if hasattr(receiver, "_bridge_specs"):
+            if method_name in receiver._bridge_specs:
+                self.stack.append(receiver.invoke_bridge_member(method_name, *args))
+                return
+            if method_name not in getattr(receiver, "_STANDARD_OBJECT_SELECTORS", ()):
+                from actorii.bridge import ActorBridgeSecurityError
+
+                raise ActorBridgeSecurityError(
+                    f"ActorBridgeSecurityError: '{getattr(receiver, 'class_name', type(receiver).__name__)}' "
+                    f"blocks unexposed early-bound selector '{method_name}'."
+                )
 
         cls = self.hierarchy.get(class_name) if hasattr(self.hierarchy, "get") else None
         method = None
@@ -1861,10 +1973,17 @@ class ActorVM:
                 except Exception:
                     result = None
             self.stack.append(result)
-        elif receiver and hasattr(receiver, method_name):
+        elif (
+            receiver is not None
+            and not isinstance(receiver, (type, ActorVM, ActorDictionary, StackFrame, ExecutionFiber))
+            and not (isinstance(receiver, str) and method_name in ("format", "format_map"))
+            and hasattr(receiver, method_name)
+        ):
             attr = getattr(receiver, method_name)
-            res = attr(*args) if callable(attr) else attr
-            self.stack.append(res)
+            if callable(attr):
+                self.stack.append(attr(*args))
+            else:
+                self.stack.append(None)
         else:
             self.stack.append(None)
 
@@ -2022,18 +2141,28 @@ class ActorVM:
                 or receiver is self.global_vars
             )
             if is_actor_pool and self.protect_system_classes and getattr(self, "lock_system_singletons", False):
-                from actorii.guardrails.linter import PROTECTED_POOL_SINGLETONS, ProtectedClassError
+                from actorii.guardrails.linter import (
+                    PROTECTED_POOL_SINGLETONS,
+                    PROTECTED_SYSTEM_CLASSES,
+                    ProtectedClassError,
+                )
 
-                if method_name == "clear":
-                    raise ProtectedClassError("ProtectedSingletonError: Cannot clear locked Actor[...] singleton pool")
+                if method_name in ("clear", "pop", "popitem", "update", "setdefault"):
+                    raise ProtectedClassError(
+                        f"ProtectedSingletonError: Cannot mutate locked Actor[...] singleton pool via {method_name}"
+                    )
                 if method_name in ("atPut", "put", "add", "removeKey", "remove", "removeAt") and args:
-                    key_arg = args[1] if (method_name == "put" and len(args) > 1 and str(args[1]).lstrip("#") in PROTECTED_POOL_SINGLETONS) else args[0]
-                    raw_k = str(key_arg)
-                    norm_k = raw_k[1:] if raw_k.startswith("#") else raw_k
-                    if norm_k in PROTECTED_POOL_SINGLETONS:
-                        raise ProtectedClassError(
-                            f"ProtectedSingletonError: Cannot mutate locked system singleton 'Actor[#{norm_k}]' via {method_name}"
-                        )
+                    for cand_arg in args[:2]:
+                        raw_k = str(cand_arg)
+                        norm_k = raw_k[1:] if raw_k.startswith("#") else raw_k
+                        if (
+                            norm_k == "Actor"
+                            or norm_k in PROTECTED_POOL_SINGLETONS
+                            or norm_k in PROTECTED_SYSTEM_CLASSES
+                        ):
+                            raise ProtectedClassError(
+                                f"ProtectedSingletonError: Cannot mutate locked system singleton 'Actor[#{norm_k}]' via {method_name}"
+                            )
             if isinstance(receiver, dict):
                 if method_name == "at":
                     k = args[0]
@@ -2153,6 +2282,8 @@ class ActorVM:
             elif method_name == "atPut":
                 idx = int(args[0])
                 val = args[1]
+                if idx < 0 or idx >= self.max_collection_len:
+                    raise MemoryError(f"List index {idx} exceeds VM limit ({self.max_collection_len})")
                 if hasattr(receiver, "atPut"):
                     self.stack.append(receiver.atPut(idx, val))
                 else:
@@ -2167,6 +2298,8 @@ class ActorVM:
                 if isinstance(receiver, list):
                     val = args[0]
                     idx = int(args[1]) if len(args) > 1 else 0
+                    if idx < 0 or idx >= self.max_collection_len:
+                        raise MemoryError(f"List index {idx} exceeds VM limit ({self.max_collection_len})")
                     if hasattr(receiver, "put"):
                         self.stack.append(receiver.put(val, idx))
                     else:
@@ -2390,6 +2523,8 @@ class ActorVM:
             if method_name == "new":
                 if receiver.name == "Array":
                     sz = int(args[0]) if args else 0
+                    if sz < 0 or sz > self.max_collection_len:
+                        raise MemoryError(f"Array size {sz} exceeds VM limit ({self.max_collection_len})")
                     self.stack.append(ActorArray(sz))
                     return
                 elif receiver.name == "OrderedCollection":
@@ -2502,6 +2637,17 @@ class ActorVM:
                     return
                 else:
                     if (
+                        getattr(receiver, "is_bridge_class", False)
+                        and getattr(self, "lock_system_singletons", False)
+                        and receiver.name not in self._SAFE_CONSTRUCTIBLE_BRIDGE_CLASSES
+                    ):
+                        from actorii.bridge import ActorBridgeSecurityError
+
+                        raise ActorBridgeSecurityError(
+                            f"Direct instantiation `new({receiver.name}, ...)` is blocked while system singletons are locked; "
+                            f"use the pre-mounted singleton in `Actor[...]` instead."
+                        )
+                    if (
                         hasattr(receiver, "_default_constructor")
                         and receiver._default_constructor is not None
                     ):
@@ -2518,13 +2664,18 @@ class ActorVM:
                     return
         elif isinstance(receiver, type):
             if method_name == "new":
-                self.stack.append(receiver(*args))
-                return
-            elif hasattr(receiver, method_name):
-                attr = getattr(receiver, method_name)
-                if callable(attr):
-                    self.stack.append(attr(*args))
+                from actorii.bridge import ActorBridgeObject
+
+                is_safe_actor_sub = (
+                    issubclass(receiver, ActorObject)
+                    and not issubclass(receiver, ActorBridgeObject)
+                    and not hasattr(receiver, "__actor_bridge_specs__")
+                )
+                if receiver.__name__ in self._SAFE_TYPE_CONSTRUCTOR_NAMES or is_safe_actor_sub:
+                    self.stack.append(receiver(*args))
                     return
+            self.stack.append(None)
+            return
         elif isinstance(receiver, BlockClosure):
             if method_name in ("eval", "value", "call"):
                 res = self._call_block_closure(receiver, args)
@@ -2533,6 +2684,17 @@ class ActorVM:
 
         # Built-in 1993 Image Persistence (saveImage, loadImage, restoreImage, snapshot)
         if method_name in ("saveImage", "snapshot"):
+            if (
+                self._in_shadow_run
+                or not self.allow_bridge_commands
+                or os.environ.get("ACTORII_HOST_LOCKDOWN") == "1"
+                or (self.guardrails_enabled and int(getattr(self, "max_allowed_tier", 2)) < 2)
+            ):
+                from actorii.bridge import ActorBridgeSecurityError
+
+                raise ActorBridgeSecurityError(
+                    f"Image persistence selector '{method_name}' is disabled under lockdown/shadow/restricted tier."
+                )
             img_path = (
                 str(args[0])
                 if args
@@ -2542,6 +2704,17 @@ class ActorVM:
             self.stack.append(saved_path)
             return
         elif method_name in ("loadImage", "restoreImage"):
+            if (
+                self._in_shadow_run
+                or not self.allow_bridge_commands
+                or os.environ.get("ACTORII_HOST_LOCKDOWN") == "1"
+                or (self.guardrails_enabled and int(getattr(self, "max_allowed_tier", 2)) < 2)
+            ):
+                from actorii.bridge import ActorBridgeSecurityError
+
+                raise ActorBridgeSecurityError(
+                    f"Image persistence selector '{method_name}' is disabled under lockdown/shadow/restricted tier."
+                )
             img_path = (
                 str(args[0])
                 if args
@@ -2551,6 +2724,12 @@ class ActorVM:
             self.stack.append(stats.get("path", img_path))
             return
         elif method_name == "enableJitSynthesis":
+            if getattr(self, "lock_system_singletons", False) and self.protect_system_classes:
+                from actorii.guardrails.linter import ProtectedClassError
+
+                raise ProtectedClassError(
+                    "ProtectedSingletonError: Cannot toggle JIT synthesis while system singletons are locked."
+                )
             flag = bool(args[0]) if args else True
             if isinstance(receiver, ActorClass):
                 receiver.jit_synthesis = flag
@@ -2568,10 +2747,11 @@ class ActorVM:
             if fname.startswith("#"):
                 fname = fname[1:]
             val = None
-            if hasattr(receiver, "_fields") and isinstance(receiver._fields, dict):
-                val = receiver._fields.get(fname)
-            elif hasattr(receiver, fname):
-                val = getattr(receiver, fname)
+            if fname and not fname.startswith("_"):
+                if hasattr(receiver, "_fields") and isinstance(receiver._fields, dict):
+                    val = receiver._fields.get(fname)
+                elif self._is_safe_fallback_attr(receiver, fname) and hasattr(receiver, fname):
+                    val = getattr(receiver, fname)
             self.stack.append(val)
             return
         elif method_name == "setField":
@@ -2579,13 +2759,21 @@ class ActorVM:
             if fname.startswith("#"):
                 fname = fname[1:]
             fval = args[1] if len(args) > 1 else None
-            if hasattr(receiver, "_fields") and isinstance(receiver._fields, dict):
-                receiver._fields[fname] = fval
-            elif hasattr(receiver, fname):
-                try:
-                    setattr(receiver, fname, fval)
-                except Exception:
-                    pass
+            if fname and not fname.startswith("_"):
+                if hasattr(receiver, "_bridge_specs"):
+                    from actorii.bridge import ActorBridgeSecurityError
+
+                    raise ActorBridgeSecurityError(
+                        f"Direct setField on ActorBridgeObject '{getattr(receiver, 'class_name', type(receiver).__name__)}' is forbidden."
+                    )
+                self._check_protected_field_write(receiver, fname)
+                if hasattr(receiver, "_fields") and isinstance(receiver._fields, dict):
+                    receiver._fields[fname] = fval
+                elif self._is_safe_fallback_attr(receiver, fname, write=True) and hasattr(receiver, fname):
+                    try:
+                        setattr(receiver, fname, fval)
+                    except Exception:
+                        pass
             self.stack.append(fval)
             return
         elif method_name == "synthesizedSource":
@@ -2604,6 +2792,12 @@ class ActorVM:
             return
 
         # Polymorphic method lookup
+        if hasattr(receiver, "_bridge_specs") and method_name in ("clone", "copy"):
+            from actorii.bridge import ActorBridgeSecurityError
+
+            raise ActorBridgeSecurityError(
+                f"Cloning ActorBridgeObject '{getattr(receiver, 'class_name', type(receiver).__name__)}' is forbidden."
+            )
         class_name = self._get_class_name(receiver)
         method = None
         if class_name and hasattr(self.hierarchy, "resolve_method"):
@@ -2617,9 +2811,15 @@ class ActorVM:
             method = receiver.get_method(method_name)
 
         is_bridge_receiver = hasattr(receiver, "_bridge_specs")
+        is_blocked_python = (
+            method_name.startswith("_")
+            or method_name in self._BLOCKED_PYTHON_SELECTORS
+            or isinstance(receiver, (type, ActorVM, StackFrame, ExecutionFiber, CompiledMethod))
+            or (isinstance(receiver, str) and method_name in ("format", "format_map"))
+        )
         if (
             method is None
-            and not method_name.startswith("_")
+            and not is_blocked_python
             and hasattr(receiver, method_name)
         ):
             if not is_bridge_receiver or method_name in getattr(
@@ -2997,23 +3197,45 @@ class ActorVM:
     def _invoke_python_callable(
         self, func: Callable, receiver: Any, args: List[Any]
     ) -> Any:
-        """Invoke a Python callable adapting to its parameter signature."""
+        """Invoke a Python callable adapting to its parameter signature.
+
+        Security invariant: Never swallow runtime or security exceptions raised by `func`,
+        and never re-execute a side-effecting callable after an exception.
+        """
+        # Bound methods on `receiver` (both Python MethodType and C BuiltinMethodType
+        # such as `str.startswith` / `str.endswith`) already bind `receiver` via `__self__`.
+        bound_self = getattr(func, "__self__", None)
+        if bound_self is receiver:
+            return func(*args)
+
+        pass_receiver: Optional[bool] = None
         try:
             sig = inspect.signature(func)
             param_names = list(sig.parameters.keys())
+            has_varargs = any(
+                p.kind == inspect.Parameter.VAR_POSITIONAL for p in sig.parameters.values()
+            )
             if param_names and param_names[0] in ("self", "receiver", "this"):
-                return func(receiver, *args)
-            elif len(param_names) == len(args) + 1:
-                return func(receiver, *args)
-            elif len(param_names) == len(args):
-                return func(*args)
-        except Exception:
-            pass
+                pass_receiver = True
+            elif not has_varargs and len(param_names) == len(args) + 1:
+                pass_receiver = True
+            elif not has_varargs and len(param_names) == len(args):
+                pass_receiver = False
+        except (ValueError, TypeError):
+            pass_receiver = None
 
+        if pass_receiver is True:
+            return func(receiver, *args)
+        if pass_receiver is False:
+            return func(*args)
         try:
             return func(receiver, *args)
-        except TypeError:
-            return func(*args)
+        except TypeError as exc:
+            # Only retry without receiver when the TypeError is a call-signature mismatch
+            msg = str(exc)
+            if "positional argument" in msg or "takes" in msg or "got multiple values" in msg:
+                return func(*args)
+            raise
 
     # =========================================================================
     # High-Level Evaluation & Dispatch Helpers
@@ -3140,13 +3362,37 @@ class ActorVM:
                     for node in nodes:
                         if isinstance(node, ClassDefNode):
                             super_name = node.super_name or "Object"
+                            if node.name == super_name:
+                                raise ValueError(f"Cyclic self-inheritance detected for class '{node.name}'")
                             cls = self.hierarchy.get(node.name)
                             if cls is None:
                                 cls = ActorClass(node.name, bases=(super_name,))
                                 self.hierarchy.register(cls)
                                 self.global_vars[node.name] = cls
                                 self.global_vars["Actor"][node.name] = cls
-                            cls.ivars = list(getattr(node, "ivars", []))
+                                cls.ivars = list(getattr(node, "ivars", []))
+                            else:
+                                from actorii.guardrails.linter import (
+                                    PROTECTED_SYSTEM_CLASSES,
+                                    ProtectedClassError,
+                                    _MUTABLE_SCRAPER_CLASSES,
+                                )
+
+                                lock_singletons = bool(getattr(self, "lock_system_singletons", False))
+                                if self.protect_system_classes and (
+                                    (
+                                        node.name in PROTECTED_SYSTEM_CLASSES
+                                        and (node.name not in _MUTABLE_SCRAPER_CLASSES or lock_singletons)
+                                    )
+                                    or getattr(cls, "is_bridge_class", False)
+                                ):
+                                    new_ivars = list(getattr(node, "ivars", []))
+                                    if new_ivars and new_ivars != list(getattr(cls, "ivars", [])):
+                                        raise ProtectedClassError(
+                                            f"Cannot overwrite ivars on protected system class '{node.name}'."
+                                        )
+                                else:
+                                    cls.ivars = list(getattr(node, "ivars", []))
                             for m in getattr(node, "methods", []):
                                 cm = self.compile_method_node(m, class_name=node.name)
                                 self._validate_and_attach_method(cls, cm)
@@ -3197,6 +3443,16 @@ class ActorVM:
                     self.load(insts, consts, strings)
                     self.run()
                     total_chunk_opcodes += self._opcodes_executed
+                    if (
+                        self.max_opcodes is not None
+                        and self.max_opcodes > 0
+                        and total_chunk_opcodes > self.max_opcodes
+                    ):
+                        from actorii.guardrails.linter import OpcodeBudgetExceededError
+
+                        raise OpcodeBudgetExceededError(
+                            f"Cumulative multi-chunk execution exceeded max_opcodes budget ({self.max_opcodes})."
+                        )
                     if self.stack:
                         last_result = self.stack[-1]
                     elif self._last_popped is not _UNSET:
