@@ -61,8 +61,13 @@ ADAPTER_PROVIDER_ENDPOINTS: Dict[str, str] = {
 }
 
 
+def _sanitize_url_whitespace(url: str) -> str:
+    """Remove accidental whitespace/line-wraps (e.g. from mobile copy-paste) inside an HTTP endpoint URL."""
+    return "".join(str(url or "").split()).rstrip("/")
+
+
 def _normalize_openai_base_url(base_url: str) -> str:
-    u = str(base_url or "").strip().rstrip("/")
+    u = _sanitize_url_whitespace(base_url)
     if not u:
         return ""
     if u.endswith("/chat/completions") or u.endswith("/api/chat"):
@@ -80,13 +85,13 @@ def normalize_provider_model_and_endpoint(
     raw_model = str(model or "").strip()
     m_low = raw_model.lower()
     if explicit_endpoint:
-        ep = str(explicit_endpoint).strip()
+        ep = _sanitize_url_whitespace(explicit_endpoint)
         for pfx in ("openai/", "gemini/", "deepseek/", "openrouter/"):
             if m_low.startswith(pfx):
                 return raw_model[len(pfx) :], ep
         return raw_model, ep
 
-    env_ep = (os.environ.get("ACTORII_LLM_ENDPOINT") or os.environ.get("VALKYRIE_LLM_URL") or "").strip()
+    env_ep = _sanitize_url_whitespace(os.environ.get("ACTORII_LLM_ENDPOINT") or os.environ.get("VALKYRIE_LLM_URL") or "")
     if env_ep:
         for pfx in ("openai/", "gemini/", "deepseek/", "openrouter/"):
             if m_low.startswith(pfx):
@@ -639,8 +644,18 @@ def _build_a2a_remote_host_bridge(
             elapsed = time.monotonic() - t0
             if self._log_fn is not None:
                 preview_cmd = " ".join(cmd_str.strip().split())[:160]
-                tail_lines = [ln.strip() for ln in (out or "").splitlines() if ln.strip()][-4:]
-                tail_summary = " | ".join(tail_lines)[:260]
+                non_empty = [ln.strip() for ln in (out or "").splitlines() if ln.strip()]
+                metric_lines = [
+                    ln
+                    for ln in non_empty
+                    if re.search(r"\b(cv|oof|acc|accuracy|auc|rmse|mae|f1|logloss|score|mean|best|val)\b", ln, re.I)
+                ][-3:]
+                tail_lines = non_empty[-3:]
+                merged_lines: List[str] = []
+                for ln in metric_lines + tail_lines:
+                    if ln not in merged_lines:
+                        merged_lines.append(ln)
+                tail_summary = " | ".join(merged_lines)[:360]
                 if rc != 0 and not tail_summary:
                     err_tail = [ln.strip() for ln in (err or "").splitlines() if ln.strip()][-2:]
                     tail_summary = "ERR: " + " | ".join(err_tail)[:220]
@@ -1730,11 +1745,11 @@ class BilbyPurpleRuntime:
         """Solve an MLE-bench Kaggle competition via ActorII `AgentHarness` and return `submission.csv` artifact bytes."""
         self._configure_llm_env_locked()
         run_tag = uuid.uuid4().hex[:8]
-        raw_steps = os.environ.get("ACTORII_MLE_MAX_STEPS", "24").strip()
+        raw_steps = os.environ.get("ACTORII_MLE_MAX_STEPS", "36").strip()
         try:
             mle_steps = max(8, min(60, int(raw_steps)))
         except ValueError:
-            mle_steps = 24
+            mle_steps = 36
         raw_wall = os.environ.get("ACTORII_MLE_WALL_BUDGET_SEC", "1200").strip()
         try:
             wall_budget = max(0.0, float(raw_wall))
@@ -1852,6 +1867,7 @@ class BilbyPurpleRuntime:
                 "   - Print the top-15 highest-confidence WRONG OOF rows / worst residual slices (do NOT assume `shap` is installed) to discover missing domain/structural features and deterministic imputation rules.\n"
                 "   - General ML Engineering Rules (Offline CPU Container — NO internet downloads of pretrained weights!):\n"
                 "     * Tabular: Label-free structural features computed on combined `train+test` (group sizes, composite-ID splits, frequency counts, deterministic within-group constant fills) ARE valid & leak-free; always isolate target-dependent transforms/encodings strictly inside CV folds. Blend diverse families (LightGBM + CatBoost + XGBoost + regularized MLP/Logistic/ExtraTrees) with multi-seed averaging.\n"
+                "     * Code Hygiene (Zero-Bug Averaging & NaNs): NEVER accumulate test predictions via hardcoded manual divisors (`pred += p / N`) or patch divisors with `sed`! Always append each fold/seed/model's test probabilities to a list (`test_preds.append(p)`) and compute `np.mean(test_preds, axis=0)`, asserting `abs(test_pred_mean - oof_pred_mean) < 0.04` before saving. Always wrap `LogisticRegression`/`Ridge`/`MLP*` in `Pipeline([('imp', SimpleImputer(strategy='median')), ('sc', StandardScaler()), ('clf', ...)])` so `NaN`s never crash.\n"
                 "     * Text/NLP on CPU: Use `TfidfVectorizer` (NOT `CountVectorizer`) with `sublinear_tf=True` across word `(1,2)` + char_wb `(3,5)` views, keep matrices sparse (never `.toarray()`), and train exact `LogisticRegression` / NB-SVM log-count-ratio + LightGBM on OOF linear features.\n"
                 "     * Paired Image-to-Image / Restoration / Denoising: NEVER rely solely on unsupervised filters (`fastNlMeansDenoising`); train a SUPERVISED model on `(input, target)` pairs (e.g. multi-scale background/morphological/median/gradient/patch features -> LightGBM/Ridge pixel regressor AND/OR compact scratch PyTorch residual CNN/U-Net on CPU).\n"
                 "     * Image Classification on Offline CPU: Compact scratch PyTorch CNN (`torch.set_num_threads(nproc)`, `mkldnn`, flips/rotations/TTA, 2–3 seeds) blended with HOG/color/texture GBDT.\n"
@@ -1901,8 +1917,8 @@ class BilbyPurpleRuntime:
                         f"WAVE-2 MEDAL-PUSH PASS ({rem_sec}s and {rem_steps} steps remaining; {w1_note}):\n"
                         "You stopped early with >45% of your time budget unused! Run ONE disciplined improvement wave to push from Bronze toward Silver/Gold:\n"
                         "1. Inspect the top-15 worst / highest-confidence misclassified OOF rows (or largest residuals) to spot missing domain/structural features, composite-ID/group-level deterministic fills, or interaction terms.\n"
-                        "2. Add at least one genuinely diverse model family you haven't blended yet (e.g. regularized PyTorch/sklearn MLP, Logistic/Ridge, CatBoost, ExtraTrees, or multi-seed GBDT).\n"
-                        "3. Optimize ensemble weights and metric-matched OOF post-processing (e.g. nested-CV decision threshold for Accuracy/F1, rank/log-odds average for AUC, clipping for RMSE) and verify paired-fold CV improvement.\n"
+                        "2. Add at least one genuinely diverse model family you haven't blended yet (e.g. `Pipeline([SimpleImputer, StandardScaler, LogisticRegression/MLP])`, CatBoost, ExtraTrees, or multi-seed GBDT).\n"
+                        "3. Always average test predictions via `np.mean(test_preds, axis=0)` (NEVER hardcoded `/N` divisors or `sed` edits), optimize ensemble weights + metric-matched OOF post-processing, and assert test prediction balance matches OOF (`abs(test_mean - oof_mean) < 0.04`).\n"
                         f"4. Write experimental predictions to `{workdir}/candidate_preds.csv` first; ONLY overwrite `{best_sub}` and `{workdir}/submission.csv` if paired-fold OOF CV strictly improves AND format validation passes; otherwise leave `{best_sub}` untouched. Then emit `COMPLETE: <final CV comparison>`."
                     )
                     vm.eval_chunk(f"runGoal(Actor[#Harness], {json.dumps(wave2_prompt)}, {rem_steps})!!")
