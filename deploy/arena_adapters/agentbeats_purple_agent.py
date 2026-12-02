@@ -114,30 +114,37 @@ def normalize_provider_model_and_endpoint(
     return raw_model, resolve_default_endpoint_for_model(raw_model, explicit_endpoint)
 
 
+def _clean_api_key(val: str) -> str:
+    s = str(val or "").strip()
+    if s.lower().startswith("bearer "):
+        s = s[7:].strip()
+    return "".join(s.split())
+
+
 def resolve_endpoint_api_key(url: Optional[str] = None) -> str:
     """Match the provider-specific API key to the resolved endpoint (unless `ACTORII_LLM_API_KEY` is explicitly set)."""
-    explicit = os.environ.get("ACTORII_LLM_API_KEY", "").strip()
+    explicit = _clean_api_key(os.environ.get("ACTORII_LLM_API_KEY", ""))
     if explicit:
         return explicit
     u = str(url or "").lower()
     if "googleapis.com" in u:
-        val = os.environ.get("GEMINI_API_KEY", "").strip()
+        val = _clean_api_key(os.environ.get("GEMINI_API_KEY", ""))
         if val:
             return val
     elif "openrouter.ai" in u:
-        val = os.environ.get("OPENROUTER_API_KEY", "").strip()
+        val = _clean_api_key(os.environ.get("OPENROUTER_API_KEY", ""))
         if val:
             return val
     elif "deepseek.com" in u:
-        val = os.environ.get("DEEPSEEK_API_KEY", "").strip()
+        val = _clean_api_key(os.environ.get("DEEPSEEK_API_KEY", ""))
         if val:
             return val
     elif "api.openai.com" in u:
-        val = os.environ.get("OPENAI_API_KEY", "").strip()
+        val = _clean_api_key(os.environ.get("OPENAI_API_KEY", ""))
         if val:
             return val
     for env_var in ("OPENAI_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "DEEPSEEK_API_KEY"):
-        val = os.environ.get(env_var, "").strip()
+        val = _clean_api_key(os.environ.get(env_var, ""))
         if val:
             return val
     return ""
@@ -2559,8 +2566,18 @@ def _parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _ensure_bundled_memory_pack_env() -> None:
+    """Auto-bind the co-located sanitized memory pack when running as a server (e.g. under Amber, which overrides Docker ENV)."""
+    if "ACTORII_MEMORY_PACK" in os.environ:
+        return
+    default_pack = Path(__file__).resolve().parent / "bilby_memory_pack.json"
+    if default_pack.is_file():
+        os.environ["ACTORII_MEMORY_PACK"] = str(default_pack)
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     args = _parse_args(argv)
+    _ensure_bundled_memory_pack_env()
     runtime = BilbyPurpleRuntime(
         model=args.model,
         endpoint=args.endpoint,
