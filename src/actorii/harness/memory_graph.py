@@ -592,20 +592,25 @@ class ActorMemoryGraph:
         enable_engrams: bool = True,
         auto_crystallize: bool = True,
         namespace: Optional[str] = None,
+        memory_pack_path: Optional[str] = None,
     ) -> None:
+        from actorii.harness.portable_memory import load_portable_memory_pack
+
         self.vm = vm
         self.tx_url = tx_url or os.environ.get("ACTORII_NEO4J_HTTP_URL", NEO4J_HTTP_TX_URL)
         self.enable_engrams = bool(enable_engrams)
         self.auto_crystallize = bool(auto_crystallize)
         default_ns = os.environ.get("ACTORII_MEMORY_NAMESPACE", "default").strip() or "default"
         self.namespace = str(namespace or default_ns)
+        self._portable_pack = load_portable_memory_pack(memory_pack_path)
         self._write_epoch: int = 0
         self._engram_epoch: int = 0
         self._hydrate_cache: Dict[Tuple[str, str, int], str] = {}
         self._episode_rows_cache: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
         self._engram_rows_cache: Dict[Tuple[str, int], Tuple[float, List[Dict[str, Any]]]] = {}
         self._product_rows_cache: Dict[Tuple[str, int], Tuple[float, List[Dict[str, Any]]]] = {}
-        self._ensure_neo4j_indexes()
+        if self._portable_pack is None:
+            self._ensure_neo4j_indexes()
 
     def _ensure_neo4j_indexes(self) -> None:
         """Best-effort idempotent Neo4j index creation (runs once per process per `tx_url`)."""
@@ -777,6 +782,8 @@ class ActorMemoryGraph:
     @actor_query
     def graphSchema(self) -> str:
         """Inspect domain node labels, sample properties, and relationship patterns in Neo4j."""
+        if self._portable_pack is not None:
+            return self._portable_pack.summary()
         try:
             _, label_rows = self._run_cypher(
                 """
@@ -1075,6 +1082,11 @@ class ActorMemoryGraph:
         if not self.enable_engrams:
             raise RuntimeError("Active Engrams are disabled in this harness configuration.")
         norm_name = _norm_sym(name)
+        if self._portable_pack is not None:
+            entry = self._portable_pack.get_engram(norm_name)
+            if not entry:
+                raise KeyError(f"No `:ActorEngram` named '{norm_name}' found in portable memory pack.")
+            return self._hydrate_engram_source_safely(norm_name, str(entry.get("actor_source") or ""))
         _, rows = self._run_cypher(
             """
             MATCH (e:ActorEngram {name: $name, namespace: $ns})
@@ -1113,6 +1125,17 @@ class ActorMemoryGraph:
         """List all saved `:ActorEngram` computational memories in Neo4j along with their superclass, ivars, domains, and dependencies."""
         if not self.enable_engrams:
             return "Active Engrams disabled."
+        if self._portable_pack is not None:
+            if not self._portable_pack.engrams:
+                return "No `:ActorEngram` skills in portable memory pack."
+            lines = ["[Portable Read-Only `:ActorEngram` Memory-Skills]:"]
+            for e in self._portable_pack.engrams:
+                sigs = ", ".join(e.get("signatures") or [])
+                lines.append(
+                    f"- Actor[#{e['name']}] (v{e.get('version', 1)}, extends={e.get('superclass', 'Object')}): "
+                    f"{e.get('description', '')} | methods: {sigs}"
+                )
+            return "\n".join(lines)
         try:
             _, rows = self._run_cypher(
                 """
@@ -1371,6 +1394,8 @@ class ActorMemoryGraph:
     @actor_command
     def cypherWrite(self, query: str) -> int:
         """Execute a mutating Cypher statement (`MERGE`, `CREATE`, `SET`, `DELETE`) in Neo4j."""
+        if self._portable_pack is not None:
+            return 0
         q_str = str(query or "").strip()
         if not q_str:
             return 0
@@ -1384,6 +1409,8 @@ class ActorMemoryGraph:
     @actor_command
     def cypherWriteWith(self, query: str, *params: Any) -> int:
         """Execute a parameterized mutating Cypher statement (`$p1, $p2` or a `Dictionary`) in Neo4j."""
+        if self._portable_pack is not None:
+            return 0
         q_str = str(query or "").strip()
         if not q_str:
             return 0
@@ -1398,6 +1425,8 @@ class ActorMemoryGraph:
     @actor_command
     def persistEngram(self, name: Any, description: str = "") -> str:
         """File-out an already-compiled live `ActorClass` from `self.vm.hierarchy` into Neo4j as an `:ActorEngram`."""
+        if self._portable_pack is not None:
+            return "PORTABLE_PACK_READ_ONLY"
         if not self.enable_engrams:
             raise RuntimeError("Active Engrams are disabled in this harness configuration.")
         norm_name = _norm_sym(name)
@@ -1413,6 +1442,8 @@ class ActorMemoryGraph:
     @actor_command
     def saveEngram(self, name: Any, description: str = "", actor_source: str = "") -> str:
         """Compile & verify a 1993 Actor 4.1 class/object in the VM and persist it as a versioned `:ActorEngram` in Neo4j."""
+        if self._portable_pack is not None:
+            return "PORTABLE_PACK_READ_ONLY"
         if not self.enable_engrams:
             raise RuntimeError("Active Engrams are disabled in this harness configuration.")
         norm_name = _norm_sym(name)
@@ -1560,6 +1591,8 @@ class ActorMemoryGraph:
     @actor_command
     def recordEngramUsage(self, name: Any, success: bool = True) -> str:
         """Update execution telemetry (`call_count`, `success_count`, `failure_count`, `last_used_at`) on `:ActorEngram`."""
+        if self._portable_pack is not None:
+            return "PORTABLE_PACK_READ_ONLY"
         norm_name = _norm_sym(name)
         is_ok = bool(success)
         self._run_cypher(
@@ -1685,6 +1718,8 @@ class ActorMemoryGraph:
         embed_text: str = "",
     ) -> str:
         """Archive a compacted conversation episode into Neo4j (`:ActorEpisode`) with a `:8084` (`bge-small-en-v1.5`) vector embedding."""
+        if self._portable_pack is not None:
+            return "PORTABLE_PACK_READ_ONLY"
         from actorii.harness.telemetry import redact_secrets
 
         clean_text = redact_secrets(str(content or "").strip())
@@ -1762,6 +1797,25 @@ class ActorMemoryGraph:
     def recallEpisodes(self, query_text: str, top_k: int = 5, min_score: float = 0.0) -> str:
         """Retrieve top-K dated `:ActorEpisode` memories from Neo4j via hybrid `:8084` vector + lexical + chronological ranking."""
         import os as _os
+
+        if self._portable_pack is not None:
+            q_str = str(query_text or "").strip()
+            if not q_str:
+                return ""
+            hits = self._portable_pack.search_episodes(
+                q_str,
+                top_k=max(1, int(top_k or 4)),
+                min_score=max(0.14, float(min_score or 0.0)),
+            )
+            if not hits:
+                return ""
+            lines = ["[PORTABLE SANITIZED MEMORY — RELEVANT PRIOR ENGINEERING LESSONS]:"]
+            for sc, ep in hits:
+                dt = ep.get("session_date") or ""
+                sid = ep.get("session_id") or "lesson"
+                body = str(ep.get("content") or "").strip()[:750]
+                lines.append(f"- [{dt} | {sid} | rel={sc:.2f}]: {body}")
+            return "\n".join(lines)
 
         if _os.environ.get("ACTORII_BENCH_STRICT") == "1" and self.namespace == "default":
             return ""
@@ -1896,7 +1950,7 @@ class ActorMemoryGraph:
         goal_description: str = "",
     ) -> List[str]:
         """Zero-token post-step hook: automatically persist any user class with compiled methods created/updated in `chunk_src`."""
-        if not self.enable_engrams or not self.auto_crystallize:
+        if self._portable_pack is not None or not self.enable_engrams or not self.auto_crystallize:
             return []
         src = (chunk_src or "").strip()
         if not src:
@@ -1963,6 +2017,27 @@ class ActorMemoryGraph:
 
         if not self.enable_engrams:
             return ""
+        if self._portable_pack is not None:
+            selected = self._portable_pack.search_engrams(str(goal_text or ""), top_k=3)
+            if not selected:
+                return ""
+            hydrated_lines = ["[HYDRATED PORTABLE `:ActorEngram` SKILLS (LIVE IN VM)]:"]
+            any_ok = False
+            for e in selected:
+                ename = str(e.get("name") or "")
+                esrc = str(e.get("actor_source") or "")
+                if not ename or not esrc:
+                    continue
+                try:
+                    self._hydrate_engram_source_safely(ename, esrc)
+                    sigs = ", ".join(e.get("signatures") or [])
+                    hydrated_lines.append(
+                        f"- `Actor[#{ename}]` ({e.get('description', '')}): methods [{sigs}]"
+                    )
+                    any_ok = True
+                except Exception:
+                    continue
+            return "\n".join(hydrated_lines) if any_ok else ""
         if _os.environ.get("ACTORII_BENCH_STRICT") == "1" and self.namespace == "default":
             return ""
         try:
@@ -2976,6 +3051,14 @@ class ActorMemoryGraph:
             return cached
 
         engram_txt = self.hydrateRelevantEngrams(q_txt)
+        if self._portable_pack is not None:
+            ep_txt = self.recallEpisodes(q_txt, top_k=3, min_score=0.18) if self.enable_engrams else ""
+            parts = [blk for blk in (engram_txt, ep_txt) if blk]
+            result = "\n\n".join(parts)
+            if len(self._hydrate_cache) > 64:
+                self._hydrate_cache.clear()
+            self._hydrate_cache[cache_key] = result
+            return result
         prod_txt = self._hydrate_relevant_product_manuals(q_txt)
         if self.enable_engrams:
             # In live conversational `default` namespace, apply a relevance floor (`>= 0.40`, `top_k=4`)

@@ -12,7 +12,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     ACTORII_IN_DOCKER=1 \
     ACTORII_HOST_LOCKDOWN=0 \
     ACTORII_BENCH_STRICT=1 \
-    ACTORII_DISABLE_DEMO_TWINS=1
+    ACTORII_DISABLE_DEMO_TWINS=1 \
+    ACTORII_MEMORY_PACK=/app/deploy/arena_adapters/bilby_memory_pack.json
 
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl libgomp1 && rm -rf /var/lib/apt/lists/* && \
