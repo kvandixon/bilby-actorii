@@ -1,0 +1,436 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-01T23:44:56Z",
+  "source": "sanitized_public_engineering_subset",
+  "engrams": [
+    {
+      "name": "EngineeringPlaybook",
+      "description": "Reusable engineering playbook distilled from 2026-11-27 Terminal-Bench and Self-Evolution film study (v2 verified)",
+      "superclass": "Object",
+      "ivars": [
+        "rules"
+      ],
+      "signatures": [
+        "beforeComplete(Actor[#EngineeringPlaybook])",
+        "checklistFor(Actor[#EngineeringPlaybook], domain)",
+        "initPlaybook(Actor[#EngineeringPlaybook])",
+        "selfTest(Actor[#EngineeringPlaybook])"
+      ],
+      "version": 2,
+      "always_hydrate": true,
+      "tags": [
+        "engineering",
+        "playbook",
+        "verification",
+        "builds",
+        "forensics",
+        "actor_vm"
+      ],
+      "actor_source": "/* =========================================================================\n * FILE-OUT: EngineeringPlaybook.act\n * Auto-exported from live ActorII Image Hierarchy\n * Superclass: Object | Instance Variables (1): ['rules']\n * ========================================================================= */\n\ninherit(Object, #EngineeringPlaybook, #(#rules), 1, nil)!!\nnow(EngineeringPlaybook)!!\n\n/* Method: EngineeringPlaybook>>beforeComplete [Compiled] */\nDef beforeComplete(self) { ^\"Verify all required files/artifacts exist; run verifier/tests; check edge cases; confirm service availability; then COMPLETE\"; }!!\n\n/* Method: EngineeringPlaybook>>checklistFor [Compiled] */\nDef checklistFor(self, domain | r) { r := at(self.rules, domain); if (r == nil) then ^\"unknown domain\"; else ^r; endif; }!!\n\n/* Method: EngineeringPlaybook>>initPlaybook [Compiled | RiskTier=1] */\nDef initPlaybook(self | rules) { self.rules := new(Dictionary, 16); atPut(self.rules, #forensics, \"Back up corrupted DB/WAL files (cp) BEFORE opening with sqlite3 (which can auto-delete an invalid WAL); inspect file magic/headers read-only first.\"); atPut(self.rules, #concurrency, \"Test SIGINT/cancellation when n_tasks > max_concurrent (not just normal completion) and verify cleanup counts.\"); atPut(self.rules, #crypto, \"Extract archive hashes with format tools (*2john, e.g. 7z2john.pl) before running john; never pass raw binary archives directly.\"); atPut(self.rules, #builds, \"Use modest container parallelism (make -j4, never -j28); inspect the FIRST compiler error (head -40); verify both debug and release binaries after editing.\"); atPut(self.rules, #verification, \"Verify every required deliverable file/format/edge case end-to-end before COMPLETE; never claim a fix before editing & re-testing.\"); atPut(self.rules, #actor_vm, \"OrderedCollection uses find/indexOf (not contains); init* constructors must return ^self; always run selfTest before persistEngram.\"); ^self; }!!\n\n/* Method: EngineeringPlaybook>>selfTest [Compiled] */\nDef selfTest(self | ok, r) { if (self.rules == nil) then initPlaybook(self); endif; ok := true; r := at(self.rules, #forensics); if (r == nil) then ok := false; else if (size(r) == 0) then ok := false; endif; endif; r := at(self.rules, #concurrency); if (r == nil) then ok := false; else if (size(r) == 0) then ok := false; endif; endif; r := at(self.rules, #crypto); if (r == nil) then ok := false; else if (size(r) == 0) then ok := false; endif; endif; r := at(self.rules, #builds); if (r == nil) then ok := false; else if (size(r) == 0) then ok := false; endif; endif; r := at(self.rules, #verification); if (r == nil) then ok := false; else if (size(r) == 0) then ok := false; endif; endif; r := at(self.rules, #actor_vm); if (r == nil) then ok := false; else if (size(r) == 0) then ok := false; endif; endif; ^ok; }!!\n\nActor[#EngineeringPlaybook] := new(EngineeringPlaybook)!!"
+    }
+  ],
+  "episodes": [
+    {
+      "session_id": "mlebench_ml_dev_diagnostic_lessons_20261201",
+      "session_date": "2026-12-01",
+      "turn_range": "ml_diagnostic_6domain_upgrade",
+      "tags": [
+        "mle",
+        "kaggle",
+        "machine_learning",
+        "cv",
+        "oof",
+        "submission",
+        "vision",
+        "image",
+        "denoising",
+        "restoration",
+        "pixel",
+        "opencv",
+        "pytorch",
+        "cnn",
+        "rmse",
+        "cpu",
+        "tabular",
+        "gbdt",
+        "lightgbm",
+        "catboost",
+        "xgboost",
+        "features",
+        "ensemble",
+        "classification",
+        "nlp",
+        "text",
+        "tfidf",
+        "sparse",
+        "logistic"
+      ],
+      "content": "ML Dev Diagnostic Lessons (2026-12-01, post-spaceship-titanic Bronze 0.81379): 1) Tabular transductive FE: label-free train+test structural stats (group counts, composite-ID splits, deterministic within-group fills) are valid and high-leverage; isolate target transforms inside CV folds. 2) Error analysis: print top-15 highest-confidence wrong OOF rows directly (do not assume shap is installed). 3) CPU NLP: use TfidfVectorizer (NOT CountVectorizer) with sublinear_tf=True across word (1,2) + char_wb (3,5) + LogisticRegression/NBSVM + sparse-only matrices. 4) Offline CPU Vision/Denoising: never rely solely on unsupervised fastNlMeansDenoising for paired image restoration — train supervised pixel/patch LightGBM/Ridge or compact scratch PyTorch residual CNN/UNet on (input,target) pairs. 5) Budget: do not stop at minute 6 with 13 min left — run Wave-2 OOF error analysis, diverse non-tree family, multi-seed averaging, and nested-CV threshold/blend optimization."
+    },
+    {
+      "session_id": "mlebench_run46674892053_film_review",
+      "session_date": "2026-12-01",
+      "turn_range": "official_run_46674892053_pr495",
+      "tags": [
+        "mle",
+        "kaggle",
+        "machine_learning",
+        "cv",
+        "oof",
+        "submission",
+        "tabular",
+        "gbdt",
+        "lightgbm",
+        "catboost",
+        "xgboost",
+        "features",
+        "ensemble",
+        "classification",
+        "timeout",
+        "profiling",
+        "unbuffered",
+        "compute_budget"
+      ],
+      "content": "AgentBeats MLE-bench Official Run 46674892053 (PR #495 MERGED on leaderboard-repo): Bilby (ActorII + local inkling-2-mini-sq-15 on local 16GB GPU, $0 API cost) scored 0.81379 on spaceship-titanic — BRONZE MEDAL (valid_submission=true, above_median=true, bronze_threshold=0.80967, silver_threshold=0.81388 — only 0.00009 shy of Silver!, gold_threshold=0.82066, median=0.79565). Finished in 6m40s with 0 infra/tunnel errors using best_submission.csv CV ratchet. Key lesson: CV-gated best_submission.csv ratchet + A2A FilePart pipeline worked on first attempt; ~13 minutes of wall budget remained for deeper OOF threshold tuning, group-level missing-value imputation, and multi-seed LightGBM+CatBoost+XGBoost+MLP stacking to break Silver/Gold."
+    },
+    {
+      "session_id": "mlebench_run46694368046_film_review",
+      "session_date": "2026-12-01",
+      "turn_range": "steps 1-23",
+      "tags": [
+        "mle",
+        "kaggle",
+        "machine_learning",
+        "cv",
+        "oof",
+        "submission",
+        "tabular",
+        "gbdt",
+        "lightgbm",
+        "catboost",
+        "xgboost",
+        "features",
+        "ensemble",
+        "classification",
+        "timeout",
+        "profiling",
+        "unbuffered",
+        "compute_budget"
+      ],
+      "content": "MLE-bench spaceship-titanic rematch (PR #497, run 46694368046) MERGED: score 0.80575 (701/870, above median, -7 rows vs 0.81379 Bronze). Wave-2 safety ratchet worked and blocked an all-False blend3 candidate from overwriting best_submission.csv. Root causes of -7 row drop: (1) hardcoded manual test-prob divisors (pred += p/6 vs /30) patched across 6 blind sed loops caused 53.2% True skew vs 50.4% class rate; (2) LogisticRegression crashed on raw NaN (missing SimpleImputer+StandardScaler Pipeline); (3) burned 23/24 steps in 5.5 min with 14 min wall time unused. Fix: ALWAYS collect fold/model test predictions in a list and average with np.mean(test_preds, axis=0), assert abs(test_pos_rate - oof_pos_rate) < 0.04, wrap LogisticRegression/MLP in SimpleImputer+StandardScaler Pipeline, and never sed-patch probability divisors."
+    },
+    {
+      "session_id": "mlebench_run46756364822_denoising_film_review",
+      "session_date": "2026-12-01",
+      "turn_range": "steps 1-21",
+      "tags": [
+        "mle",
+        "kaggle",
+        "machine_learning",
+        "cv",
+        "oof",
+        "submission",
+        "vision",
+        "image",
+        "denoising",
+        "restoration",
+        "pixel",
+        "opencv",
+        "pytorch",
+        "cnn",
+        "rmse",
+        "cpu",
+        "tabular",
+        "gbdt",
+        "lightgbm",
+        "catboost",
+        "xgboost",
+        "features",
+        "ensemble",
+        "classification",
+        "timeout",
+        "profiling",
+        "unbuffered",
+        "compute_budget"
+      ],
+      "content": "MLE-bench denoising-dirty-documents (PR #502, run 46756364822) MERGED: valid 5.79M-row (122MB) CSV on first try, RMSE 0.15147 (Bronze 0.04517, Silver 0.02609, Gold 0.01794). Root cause: burned 11.5 min (3x 230s timeouts) running a full-res 540x420 PyTorch CNN on 4 CPU cores without python3 -u or timing 1 epoch first; fell back to weak 24s baseline (0.161 OOF). Universal CPU vision lessons: (1) ALWAYS run python3 -u and time 1 single epoch on 1 fold (<15s) to compute exact total wall time before launching multi-fold CNNs; (2) for CPU paired image-to-image/restoration, ALWAYS build the fast 30s multi-scale OpenCV/SciPy morphological/median/Gaussian/Sobel/local-min-max feature + LightGBM pixel regressor (200k-400k sampled pixels) FIRST to lock in Bronze/Silver before attempting patch-cropped PyTorch CNNs; (3) inspect all unique (H, W) image shapes in Step 1 EDA."
+    },
+    {
+      "session_id": "mlebench_silver_46707551056_and_raw_feature_lesson",
+      "session_date": "2026-12-01",
+      "turn_range": "PR #499 & PR #498",
+      "tags": [
+        "mle",
+        "kaggle",
+        "machine_learning",
+        "cv",
+        "oof",
+        "submission",
+        "tabular",
+        "gbdt",
+        "lightgbm",
+        "catboost",
+        "xgboost",
+        "features",
+        "ensemble",
+        "classification"
+      ],
+      "content": "MLE-bench spaceship-titanic SILVER MEDAL on PR #499 (run 46707551056): score 0.81724 (711/870, 3 rows shy of Gold 0.82066). Winning formula: kept ALL raw features + engineered features, multi-family blend (XGB+LGB+CatBoost, OOF 0.8011), printed OOF mean vs test mean on every script (0.498 vs 0.501), caught a 2.47 test-mean bug in 1 step and refused to overwrite best_submission.csv. Contrast with concurrent duplicate PR #498 (run 46707519107, 0.76552): dropped the 5 raw spend columns and kept only TotalSpend/mean/max/std aggregates, crushing OOF CV from 0.791 down to 0.747 (-4.4%!). Universal rule: NEVER drop original raw features when creating engineered aggregates (sum/mean/max/ratios); always ADD aggregates alongside raw features and only prune columns if paired-fold OOF CV strictly improves."
+    },
+    {
+      "session_id": "swebench_run46527624095_film_review",
+      "session_date": "2026-12-01",
+      "turn_range": "",
+      "tags": [
+        "swebench",
+        "git",
+        "patch",
+        "diff",
+        "pytest",
+        "repository",
+        "bugfix"
+      ],
+      "content": "17/100 (#3 global). 17 passed, 2 near-miss, 35 failed patches, 46 empty patches, 0 infra errors. Bottleneck: empty patches (46/100) especially TypeScript monorepos (0/18) and large Go/Python repos. High patch precision 31.5% overall, 100% Teleport, 57% Qutebrowser. Lessons: (1) targeted test execution before COMPLETE to catch regressions; (2) convert empty patches to edits via tighter targeted tests (npx jest single file); (3) run existing test file for modified module pre-emit."
+    },
+    {
+      "session_id": "swebench_run46455743041_film_review",
+      "session_date": "2026-11-30",
+      "turn_range": "",
+      "tags": [
+        "swebench",
+        "git",
+        "patch",
+        "diff",
+        "pytest",
+        "repository",
+        "bugfix",
+        "timeout",
+        "profiling",
+        "unbuffered",
+        "compute_budget"
+      ],
+      "content": "Run 46455743041 failed: 300 instances configured instead of 100 (5 shards x 60), 129/134 instances completed in 5h, 60 non-empty patches (46.5%), 69 empty (53.5%) from 600s wall-cap mid-exploration. Root causes: (1) config bug num_instances=300; (2) Amber docker proxy 403 on image DELETE -> disk exhaustion killed eval(4) at 4h33m; (3) agent burned 14 turns on broad exploration in large repos (ansible 20%, teleport 18%, navidrome 29%, qutebrowser 37%) before edit. Fixes: num_instances=100, num_shards=7 (14-15/shard, <=70GB), ACTORII_SWE_WALL_BUDGET_SEC 600->900, ACTORII_SWE_MAX_STEPS 22. 100% HTTP 200, 0 crashes."
+    },
+    {
+      "session_id": "tb2_run46328578521_film_review",
+      "session_date": "2026-11-30",
+      "turn_range": "",
+      "tags": [
+        "terminal",
+        "shell",
+        "linux",
+        "cli",
+        "build",
+        "debug",
+        "verification"
+      ],
+      "content": "Run 46328578521: 26/89 passed (29.21%), 0 infra errors, 63 clean agent failures. Wins came from direct file inspection + scripted verification + quick iteration. Top 3 failure patterns: (1) missing/unavailable build deps (R, primer3, 7z, Cython, povray, CompCert) causing install/build stalls; (2) verify gaps / verification omissions — agents wrote outputs but never ran the verifier or ran it late (verify_gap 25-172s); (3) near-misses running out of steps/time on multi-step pipelines (e.g. dna-assembly, distribution-search, build-cython-ext). Lessons: pre-check toolchain availability and install deps early; run the verifier immediately after each write; budget steps and verify before finishing."
+    },
+    {
+      "session_id": "tb2_pr147_film_review",
+      "session_date": "2026-11-29",
+      "turn_range": "run_46206277615",
+      "tags": [
+        "terminal",
+        "shell",
+        "linux",
+        "cli",
+        "build",
+        "debug",
+        "verification",
+        "timeout",
+        "profiling",
+        "unbuffered",
+        "compute_budget"
+      ],
+      "content": "Wins: disciplined probe-first, verify-before-write, minimal heredocs. Failures: 0-cmd early exits, unverified writes, repeated cat << EOF, burning turns without tools. Timeouts: interactive binaries without </dev/null; long queries wrapped in bash timeout below exec cap."
+    },
+    {
+      "session_id": "tb2_pr147_winning_patterns",
+      "session_date": "2026-11-29",
+      "turn_range": "run_46206277615",
+      "tags": [
+        "terminal",
+        "shell",
+        "linux",
+        "cli",
+        "build",
+        "debug",
+        "verification"
+      ],
+      "content": "Winning patterns: 5-8 cmd probes, check tools before writing, single focused writeFile, verify output immediately, avoid heredocs. Passed: build-pmars, openssl-selfsigned-cert, modernize-scientific-stack, kv-store-grpc, largest-eigenval."
+    },
+    {
+      "session_id": "tb2_run46270724383_film_review",
+      "session_date": "2026-11-29",
+      "turn_range": "run_46270724383",
+      "tags": [
+        "terminal",
+        "shell",
+        "linux",
+        "cli",
+        "build",
+        "debug",
+        "verification"
+      ],
+      "content": "11 new wins (compile-compcert, code-from-image, distribution-search, crack-7z-hash, bn-fit-modify, cobol-modernization, constraints-scheduling, extract-elf, fix-code-vulnerability, git-leak-recovery, merge-diff-arc-agi-task); anti-spin: pivot after 2-3 failed probes/downloads, cap curl retries, budget steps; 0-cmd guard: probe /app on step 1 before COMPLETE:"
+    },
+    {
+      "session_id": "tb2_run46300803417_film_review",
+      "session_date": "2026-11-29",
+      "turn_range": "",
+      "tags": [
+        "terminal",
+        "shell",
+        "linux",
+        "cli",
+        "build",
+        "debug",
+        "verification"
+      ],
+      "content": "Run 46300803417: 17/89 passed (19.1%), 10 new wins vs PR #147. Top agent-failure lessons: (1) probe environment/tooling first and stop guessing when tools are missing (R, git, torch, primer3, fasttext, 7z) — install or adapt quickly; (2) don't burn 20+ commands re-reading large files/re-running the same probe — chunk reads and write scripts once; (3) verify with the actual verifier/test command before declaring done, and don't spin on missing host tools (0-cmd exits: model-extraction-relu-logits, password-recovery, tune-mjcf). Large-file lesson: use sed/head chunks instead of cat of huge files. No-host-tool spin lesson: when a required binary is absent, install it or pivot to an alternative in 1-2 steps, not repeated probes."
+    }
+  ],
+  "learned_fixes": [
+    {
+      "error_summary": "ActorGuardrailError: [REASONING_ONLY] You output reasoning prose ('Let me check...') without an executable 1993 Actor 4.1 expression ending in `!!`. Output ONLY the Actor 4.1 code call ending in `!!`.",
+      "fixed_code": "readFile(Actor[#Host], \"/tmp/asteroids/index.html\", 30, 55)!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: [XML_TOOL_FORBIDDEN] External XML tool calls are forbidden in ActorII! Output raw 1993 Actor 4.1 code ending in `!!`, e.g. `searchFile(Actor[#Host], \"/workspace\", \"pattern\", 15)!!`, `readFile(Actor[#",
+      "fixed_code": "`readFile(Actor[#Host], \"/tmp/asteroids/index.html\", 55, 80)!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: [REASONING_ONLY] You output reasoning prose ('Let me check...') without an executable 1993 Actor 4.1 expression ending in `!!`. Output ONLY the Actor 4.1 code call ending in `!!`.",
+      "fixed_code": "readFile(Actor[#Host], \"/tmp/asteroids/index.html\", 1, 105)!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: [XML_TOOL_FORBIDDEN] External XML tool calls are forbidden in ActorII! Output raw 1993 Actor 4.1 code ending in `!!`, e.g. `searchFile(Actor[#Host], \"/workspace\", \"pattern\", 15)!!`, `readFile(Actor[#",
+      "fixed_code": "readFile(Actor[#Host], \"/tmp/asteroids/index.html\", 1, 1)!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Unterminated string literal starting at 13",
+      "fixed_code": "readFile(Actor[#Host], \"/tmp/asteroids/index.html\")!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Unterminated string literal starting at 464",
+      "fixed_code": "readFile(Actor[#Host], \"/tmp/asteroids/index.html\")!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Unexpected token in expression: ('COMMA', ',') at position 2",
+      "fixed_code": "readFile(Actor[#Host], \"/tmp/asteroids/index.html\")!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: [XML_TOOL_FORBIDDEN] External XML tool calls are forbidden in ActorII! Output raw 1993 Actor 4.1 code ending in `!!`, e.g. `searchFile(Actor[#Host], \"/workspace\", \"pattern\", 15)!!`, `readFile(Actor[#",
+      "fixed_code": "readFile(Actor[#Host], \"/tmp/asteroids/index.html\", 1, 50)!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: [LINT_UNINITIALIZED_LOCAL] Method 'Solution>>below_zero' reads local variable 'i' before assigning to it (uninitialized Actor locals default to `nil`, not `0` — initialize `i := 0;` first).",
+      "fixed_code": "now(Solution)!!\nDef below_zero(self, operations | i, n, acc, res) {\n    n := size(operations);\n    acc := 0;\n    res := false;\n    i := 0;\n    loop while (i < n) begin\n        acc := acc + operations[i];\n        if (acc < 0) then\n            res := true;\n        endif;\n        i := i + 1;\n    endLoop;\n    ^res;\n}!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: [LINT_UNDECLARED_IVAR] Method 'CloudPortfolioAuditor>>evaluateClades' writes undeclared field 'self.lastResults'. Allowed fields: ['lastReport', 'minPassScore', 'pipelineName', 'stages']",
+      "fixed_code": "now(CladeExplorer)!!\nDef evaluateClades(self, chunksArray | results) {\n    results := parallelSettle(Actor[#Threads], chunksArray, 10000);\n    self.lastResults := results;\n    ^results;\n}!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: [LINT_UNDECLARED_IVAR] Method 'DecayMathTest>>initClade' writes undeclared field 'self.cladeType'. Allowed fields: ['defaultLabel', 'lastQueryCount', 'namespace', 'testLabel']",
+      "fixed_code": "now(RecallCladeEvaluator)!! Def initClade(self, type) { initService(self, 'DreamTestEpisode'); self.cladeType := type; ^self; }!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: [LINT_UNDECLARED_IVAR] Method 'DecayMathTest>>initClade' writes undeclared field 'self.cladeType'. Allowed fields: ['defaultLabel', 'lastQueryCount', 'namespace', 'testLabel']",
+      "fixed_code": "now(RecallCladeEvaluator)!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: [LINT_UNDECLARED_IVAR] Method 'DecayMathTest>>initClade' writes undeclared field 'self.cladeType'. Allowed fields: ['defaultLabel', 'lastQueryCount', 'namespace', 'testLabel']",
+      "fixed_code": "inherit(GraphService, #RecallCladeEvaluator, #(#cladeType #lastScore), 1, nil)!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: [LINT_UNINITIALIZED_LOCAL] Method 'MemoryMaintenancePipeline>>dedupEpisodes' reads local variable 'i' before assigning to it (uninitialized Actor locals default to `nil`, not `0` — initialize `i := 0",
+      "fixed_code": "now(DreamingCycleV9)!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Unterminated string literal starting at 35",
+      "fixed_code": "inherit(GraphService, #DevPlanDashboard, #(#planId #dashboardUrl #htmlTemplate), 3, nil)!! now(DevPlanDashboard)!! Def initDashboard(self, pid, url, tmpl) { self.planId := pid; self.dashboardUrl := url; self.htmlTemplate := tmpl; ^self; }!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Expected ')' closing '#(' (got ('EOF', '') at position 673)",
+      "fixed_code": "Def initCapacity(self, cap) { self.cap := cap; self.buf := #(); self.head := 0; self.cnt := 0; ^self; }!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Expected 'while' in loop construct",
+      "fixed_code": "taskCount(Actor[#s])!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Expected ')' closing '#(' (got ('EOF', '') at position 824)",
+      "fixed_code": "Def initCapacity(self, cap) { self.cap := cap; self.buf := new(OrderedCollection); self.head := 0; self.cnt := 0; ^self; }!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: [LINT_UNINITIALIZED_LOCAL] Method 'RingTelemetry>>initCapacity' reads local variable 'i' before assigning to it (uninitialized Actor locals default to `nil`, not `0` — initialize `i := 0;` first).",
+      "fixed_code": "Def initCapacity(self, cap | i, buf) { self.cap := cap; self.head := 0; self.cnt := 0; buf := new(OrderedCollection); i := 0; loop while (i < cap) begin add(buf, 0); i := i + 1; endLoop; self.buf := buf; ^self; }!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: [XML_TOOL_FORBIDDEN] External XML tool calls are forbidden in ActorII! Output raw 1993 Actor 4.1 code ending in `!!`, e.g. `searchFile(Actor[#Host], \"/workspace\", \"pattern\", 15)!!`, `readFile(Actor[#",
+      "fixed_code": "Def isAnomaly(self, v, k | mean mad i s n) { if (self.cnt < 3) then ^false; else mean := windowMean(self); s := 0; i := 0; n := self.cnt; loop while (i < n) begin s := s + abs(self.buf[(self.head + i) % self.cap] - mean); i := i + 1; endLoop; mad := s / n; if (mad == 0) then ^(abs(v - mean) > 0); else ^(abs(v - mean) > k * mad); endif; endif; }!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Expected ')' closing '#(' (got ('EOF', '') at position 867)",
+      "fixed_code": "Def initCapacity(self, cap | ) { self.cap := cap; self.buf := nil; self.head := 0; self.cnt := 0; ^self; }!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Expected ')' closing '#(' (got ('EOF', '') at position 1086)",
+      "fixed_code": "Def initCapacity(self, cap | i, buf) { self.cap := cap; self.head := 0; self.cnt := 0; buf := new(OrderedCollection); i := 0; loop while (i < cap) begin add(buf, 0); i := i + 1; endLoop; self.buf := buf; ^self; }!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Unterminated string literal starting at 50",
+      "fixed_code": "writeFile(Actor[#Host], \"/workspace/solution.py\", \"\"\"import sys\nimport math\n\ndef solve():\n    line = sys.stdin.readline().strip()\n    if not line:\n        return\n    N = int(line)\n    k1 = math.isqrt(N // 2)\n    k2 = math.isqrt(N // 4)\n    print(k1 + k2)\n\nif __name__ == \"__main__\":\n    solve()\n\"\"\")!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Unterminated string literal starting at 1918",
+      "fixed_code": "maxSteps(Actor[#f])!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Unterminated string literal starting at 119",
+      "fixed_code": "cypherQuery(Actor[#Memory], \"MATCH (e:ActorEpisode) RETURN e.id, e.salience, e.date, e.content LIMIT 5\")!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Unterminated string literal starting at 1190",
+      "fixed_code": "exp(-1.0)!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: [LINT_UNDECLARED_IVAR] Method 'RingTelemetry>>windowMean' reads undeclared field 'self.windowSum'. Allowed fields: ['buf', 'cap', 'cnt', 'head']; [LINT_UNDECLARED_IVAR] Method 'RingTelemetry>>isAnoma",
+      "fixed_code": "Def isAnomaly(self, v, k | mean mad i s n) { if (self.cnt < 3) then ^false; endif; mean := windowMean(self); s := 0; i := 0; loop while (i < self.cnt) begin s := s + abs(self.buf[(self.head + i) % self.cap] - mean); i := i + 1; endLoop; n := self.cnt; mad := s / n; if (mad == 0) then ^(abs(v - mean) > 0); else ^(abs(v - mean) > k * mad); endif; }!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Expected ')' closing '#(' (got ('EOF', '') at position 908)",
+      "fixed_code": "Def initCapacity(self, cap) { self.cap := cap; self.buf := nil; self.head := 0; self.cnt := 0; ^self; }!!"
+    },
+    {
+      "error_summary": "ZeroDivisionError: division by zero",
+      "fixed_code": "learnProduct(Actor[#ProductLearner], \"Google Oxygen\", \"architecture capabilities\")!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Unterminated string literal starting at 2560",
+      "fixed_code": "writeFile(Actor[#Host], \"/workspace/solution.py\", \"import sys, math\\n\\ndef solve():\\n    N = int(sys.stdin.readline().strip())\\n    ans = 0\\n    for a in range(1, 61):\\n        M = N >> a\\n        if M <= 0:\\n            break\\n        ans += int(math.isqrt(M))\\n    print(ans)\\n\\nsolve()\\n\")!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Unexpected token in expression: ('COMMA', ',') at position 55",
+      "fixed_code": "writeFile(Actor[#Host], \"/workspace/solution.py\", \"import sys, math\\n\\ndef solve():\\n    N = int(sys.stdin.readline().strip())\\n    ans = 0\\n    for a in range(1, 61):\\n        M = N >> a\\n        if M <= 0:\\n            break\\n        ans += int(math.isqrt(M))\\n    print(ans)\\n\\nsolve()\\n\")!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Unterminated triple-quoted string literal starting at 51",
+      "fixed_code": "writeFile(Actor[#Host], \"/workspace/solution.py\", \"import sys, math\\n\\ndef solve():\\n    N = int(sys.stdin.readline().strip())\\n    ans = 0\\n    for a in range(1, 61):\\n        M = N >> a\\n        if M <= 0:\\n            break\\n        ans += int(math.isqrt(M))\\n    print(ans)\\n\\nsolve()\\n\")!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Unterminated string literal starting at 25",
+      "fixed_code": "execShell(Actor[#Host], \"cd /workspace/repo && git fsck --unreachable --no-reflogs 2>&1 | head -20\", 15)!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Unterminated string literal starting at 128",
+      "fixed_code": "execShell(Actor[#Host], \"cd /workspace/repo && git show 83fafa8 | grep -oE 'secret\\\\[[^]]*\\\\]' | head -5\", 15)!!"
+    },
+    {
+      "error_summary": "ActorGuardrailError: ParseError: Unterminated string literal starting at 128",
+      "fixed_code": "execShell(Actor[#Host], \"cd /workspace/repo && git show b06d29d --stat && echo '---' && git show b06d29d | grep -o 'secret[^ ]*' | head -5\", 15)!!"
+    }
+  ]
+}

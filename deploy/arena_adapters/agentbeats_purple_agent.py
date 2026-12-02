@@ -1223,8 +1223,8 @@ class BilbyPurpleRuntime:
         endpoint: Optional[str] = None,
         max_steps: int = 20,
         gas_limit: int = 100000,
-        enable_memory_graph: bool = False,
-        enable_engrams: bool = False,
+        enable_memory_graph: Optional[bool] = None,
+        enable_engrams: Optional[bool] = None,
         max_contexts: int = MAX_CONTEXT_SESSIONS,
         runner: Optional[Callable[[str, int], Dict[str, Any]]] = None,
         json_tool_llm: Optional[Callable[[List[Dict[str, str]]], str]] = None,
@@ -1239,8 +1239,27 @@ class BilbyPurpleRuntime:
         self.endpoint = resolved_endpoint
         self.max_steps = int(max_steps)
         self.gas_limit = int(gas_limit)
-        self.enable_memory_graph = bool(enable_memory_graph)
-        self.enable_engrams = bool(enable_engrams)
+        portable_pack = None
+        if enable_memory_graph is None or enable_memory_graph is True:
+            try:
+                from actorii.harness.portable_memory import load_portable_memory_pack
+
+                portable_pack = load_portable_memory_pack()
+            except Exception:
+                portable_pack = None
+        if enable_memory_graph is None:
+            self.enable_memory_graph = portable_pack is not None
+        else:
+            self.enable_memory_graph = bool(enable_memory_graph)
+        if enable_engrams is None:
+            self.enable_engrams = self.enable_memory_graph
+        else:
+            self.enable_engrams = bool(enable_engrams)
+        self.memory_mode_summary = (
+            portable_pack.summary()
+            if (self.enable_memory_graph and portable_pack is not None)
+            else ("neo4j" if self.enable_memory_graph else "disabled")
+        )
         self.max_contexts = max(1, int(max_contexts))
         self._custom_runner = runner
         self._json_tool_llm = json_tool_llm
@@ -1860,16 +1879,17 @@ class BilbyPurpleRuntime:
                 f"Dataset files in `{data_dir}`: {', '.join(data_listing[:40])}\n"
                 f"Final submission output path (REQUIRED): `{workdir}/submission.csv` (also keep your best copy at `{workdir}/best_submission.csv`)\n\n"
                 "DISCIPLINED MEDAL-HUNTING WORKFLOW:\n"
-                "1. Step 1 (EDA): IMMEDIATELY run an Actor 4.1 command ending in `!!` (e.g. `execShell(Actor[#Host], \"python3 -c '...'\", 30)!!`) "
-                "to inspect `train`/`test`/`sample_submission` shapes, columns, dtypes, target balance, missingness, composite ID/group patterns, CPU cores (`nproc`), and installed ML packages (`lightgbm`, `catboost`, `xgboost`, `sklearn`, `torch`, `scipy`, `cv2`).\n"
-                f"2. Steps 2–3 (FAST VERIFIED BASELINE FIRST): Write a clean script (`writeFile`) implementing leak-free 5-fold (or StratifiedGroupKFold if IDs encode correlated groups) CV matching the EXACT competition metric in `description.md`, train a fast baseline, write `{workdir}/submission.csv` + `{workdir}/best_submission.csv`, and verify exact header, row count, ID alignment, zero NaN/Inf, and sensible prediction distribution against `sample_submission.csv`.\n"
+                "1. Step 1 (EDA): IMMEDIATELY run an Actor 4.1 command ending in `!!` (e.g. `execShell(Actor[#Host], \"python3 -u -c '...'\", 30)!!`) "
+                "to inspect `train`/`test`/`sample_submission` shapes, columns, dtypes, unique `(H, W)` image shapes if vision, target balance, missingness, composite ID/group patterns, CPU cores (`nproc`), and installed ML packages (`lightgbm`, `catboost`, `xgboost`, `sklearn`, `torch`, `scipy`, `cv2`).\n"
+                f"2. Steps 2–3 (FAST VERIFIED BASELINE FIRST): Write a clean script (`writeFile`) implementing leak-free 5-fold (or GroupKFold/StratifiedGroupKFold by image/group ID) CV matching the EXACT competition metric in `description.md`, train a fast baseline (<45s), write `{workdir}/submission.csv` + `{workdir}/best_submission.csv`, and verify exact header, row count, ID alignment, zero NaN/Inf, and sensible prediction distribution against `sample_submission.csv`.\n"
                 "3. Steps 4+ (ERROR-ANALYSIS & DIVERSITY CV RATCHET):\n"
                 "   - Print the top-15 highest-confidence WRONG OOF rows / worst residual slices (do NOT assume `shap` is installed) to discover missing domain/structural features and deterministic imputation rules.\n"
                 "   - General ML Engineering Rules (Offline CPU Container — NO internet downloads of pretrained weights!):\n"
-                "     * Tabular: NEVER drop raw original numeric/categorical columns when adding engineered aggregates (`sum`, `mean`, `max`, ratios) — always APPEND engineered features alongside ALL raw columns and only prune a column if paired-fold OOF CV strictly improves. Label-free structural features computed on combined `train+test` (group sizes, composite-ID splits, frequency counts, deterministic within-group constant fills) ARE valid & leak-free; always isolate target-dependent transforms/encodings strictly inside CV folds. Blend diverse families (LightGBM + CatBoost + XGBoost + regularized MLP/Logistic/ExtraTrees) with multi-seed averaging.\n"
+                "     * Compute Budget & Profiling: ALWAYS run training scripts unbuffered (`python3 -u`) and benchmark 1 single epoch / 1 single fold FIRST (`<15s`) before launching any multi-fold neural network on CPU — compute `sec_per_epoch * epochs * folds` and immediately shrink/switch to crops or fast GBDT if projected wall time > 180s!\n"
+                "     * Tabular: NEVER drop raw original numeric/categorical columns when adding engineered aggregates (`sum`, `mean`, `max`, ratios) — always build `feature_cols` programmatically from ALL original columns minus `[id_col, target_col]`, APPEND engineered features, and only prune a column if paired-fold OOF CV strictly improves. Label-free structural features computed on combined `train+test` (group sizes, composite-ID splits, frequency counts, deterministic within-group constant fills) ARE valid & leak-free; always isolate target-dependent transforms/encodings strictly inside CV folds. Blend diverse families (LightGBM + CatBoost + XGBoost + regularized MLP/Logistic/ExtraTrees) with multi-seed averaging.\n"
                 "     * Code Hygiene (Zero-Bug Averaging & NaNs): NEVER accumulate test predictions via hardcoded manual divisors (`pred += p / N`) or patch divisors with `sed`! Always append each fold/seed/model's test probabilities to a list (`test_preds.append(p)`) and compute `np.mean(test_preds, axis=0)`, asserting `abs(test_pred_mean - oof_pred_mean) < 0.04` before saving. Always wrap `LogisticRegression`/`Ridge`/`MLP*` in `Pipeline([('imp', SimpleImputer(strategy='median')), ('sc', StandardScaler()), ('clf', ...)])` so `NaN`s never crash.\n"
                 "     * Text/NLP on CPU: Use `TfidfVectorizer` (NOT `CountVectorizer`) with `sublinear_tf=True` across word `(1,2)` + char_wb `(3,5)` views, keep matrices sparse (never `.toarray()`), and train exact `LogisticRegression` / NB-SVM log-count-ratio + LightGBM on OOF linear features.\n"
-                "     * Paired Image-to-Image / Restoration / Denoising: NEVER rely solely on unsupervised filters (`fastNlMeansDenoising`); train a SUPERVISED model on `(input, target)` pairs (e.g. multi-scale background/morphological/median/gradient/patch features -> LightGBM/Ridge pixel regressor AND/OR compact scratch PyTorch residual CNN/U-Net on CPU).\n"
+                "     * Paired Image-to-Image / Restoration / Denoising on CPU: NEVER rely solely on unsupervised filters (`fastNlMeansDenoising`) AND NEVER burn 3+ minutes on untimed full-resolution CPU PyTorch CNNs! ALWAYS start with a fast (`20–45s`) vectorized OpenCV/SciPy multi-scale feature extractor per pixel (raw intensity, multiple median/Gaussian/bilateral blurs, morphological close/open background estimates + background-subtracted residual, local min/max/std, Sobel/Laplacian edges, and small 3×3/5×5 neighbor intensities) -> LightGBM/CatBoost/Ridge pixel regressor trained on `200k–400k` sampled pixels with image-level K-fold CV to lock in a strong baseline FIRST; then optionally blend with a timed patch-cropped (`64×64`/`128×128`) residual CNN.\n"
                 "     * Image Classification on Offline CPU: Compact scratch PyTorch CNN (`torch.set_num_threads(nproc)`, `mkldnn`, flips/rotations/TTA, 2–3 seeds) blended with HOG/color/texture GBDT.\n"
                 "     * Metric-matched OOF post-processing: Accuracy/F1 -> nested/paired-fold CV probability threshold tuning; ROC-AUC -> rank or log-odds averaging; LogLoss -> calibrated probabilities; RMSE -> regression blend + valid-range clipping.\n"
                 f"   - RATCHET RULE: ONLY overwrite `{workdir}/submission.csv` and `{workdir}/best_submission.csv` when paired-fold OOF CV strictly improves AND format validation passes!\n"
@@ -2554,7 +2574,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         app = create_a2a_asgi_app(runtime=runtime, card_url=card_url)
         print(
             f"[agentbeats-purple] Bilby (ActorII {AGENT_VERSION}) starting a2a-sdk/uvicorn on "
-            f"http://{args.host}:{args.port} (card_url={card_url}, model={runtime.model}, endpoint={runtime.endpoint})",
+            f"http://{args.host}:{args.port} (card_url={card_url}, model={runtime.model}, "
+            f"endpoint={runtime.endpoint}, memory={runtime.memory_mode_summary})",
             flush=True,
         )
         uvicorn.run(app, host=args.host, port=args.port)
@@ -2563,7 +2584,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     server = create_server(host=args.host, port=args.port, card_url=card_url, runtime=runtime)
     print(
         f"[agentbeats-purple] Bilby (ActorII {AGENT_VERSION}) listening (stdlib) on "
-        f"http://{args.host}:{args.port} (card_url={card_url}, model={runtime.model}, endpoint={runtime.endpoint})",
+        f"http://{args.host}:{args.port} (card_url={card_url}, model={runtime.model}, "
+        f"endpoint={runtime.endpoint}, memory={runtime.memory_mode_summary})",
         flush=True,
     )
     try:

@@ -448,9 +448,12 @@ class ActorGrammarGraph:
     """Neo4j-backed 1993 Actor syntax, primitive & error-remediation knowledge graph (`Actor[#Grammar]`)."""
 
     def __init__(self, tx_url: Optional[str] = None, auto_seed: bool = True) -> None:
+        from actorii.harness.portable_memory import load_portable_memory_pack
+
         self.tx_url = (tx_url or os.environ.get("ACTORII_NEO4J_HTTP_URL", NEO4J_HTTP_TX_URL)).strip()
+        self._portable_pack = load_portable_memory_pack()
         self.online = False
-        if auto_seed:
+        if auto_seed and (self._portable_pack is None or tx_url or os.environ.get("ACTORII_NEO4J_HTTP_URL")):
             self.online = self.seed_graph()
 
     def _build_headers(self, *, read_only: bool = False) -> Dict[str, str]:
@@ -849,7 +852,18 @@ class ActorGrammarGraph:
                 if sc:
                     parts.append(f"  Grammar Rule ({sc['title']}): {sc['rule']}")
                     parts.append(f"  Canonical 1993 Actor Pattern:\n{sc['canonical_example']}")
+            if self._portable_pack is not None:
+                p_fixes = self._portable_pack.search_learned_fixes(err_str, top_k=1)
+                if p_fixes:
+                    parts.append(f"  Previously Verified Fix (Portable Pack): `{p_fixes[0]['fixed_code'][:320]}`")
             return "\n".join(parts)
+        if self._portable_pack is not None:
+            p_fixes = self._portable_pack.search_learned_fixes(err_str, top_k=2)
+            if p_fixes:
+                parts = ["[PORTABLE LEARNED-FIX DIAGNOSIS (OFFLINE)]:"]
+                for lf in p_fixes:
+                    parts.append(f"• Similar Error `{lf['error_summary'][:140]}` -> Verified Fix: `{lf['fixed_code'][:320]}`")
+                return "\n".join(parts)
         return (
             "[NEO4J GRAMMAR REMINDER]: Declare all local variables after `|` (`Def m(self, x | i, n, acc)`), "
             "use `if (cond) then ... endif;`, end every statement before `endLoop;` with `;`, "
