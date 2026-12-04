@@ -117,10 +117,105 @@ class BilbyTelegramGateway:
         self._goal_thread: Optional[threading.Thread] = None
         self._vm_lock = threading.RLock()
         self._state_lock = threading.Lock()
+        self._topic_states: Dict[str, Dict[str, Any]] = {}
+        self._active_topic_key: str = self._topic_key(self.default_chat_id, self.default_thread_id)
         self._load_state()
         self._sync_telegram_twin_route(self.default_chat_id, self.default_thread_id)
         self._running = True
         self.bot_username = os.environ.get("TELEGRAM_BOT_USERNAME", "bilby_bot").strip() or "bilby_bot"
+
+    @staticmethod
+    def _topic_key(chat_id: Any, thread_id: Optional[int]) -> str:
+        cid = str(chat_id if chat_id not in (None, "") else "default").strip() or "default"
+        tid = str(int(thread_id)) if thread_id is not None and str(thread_id).lstrip("-").isdigit() else (str(thread_id).strip() if thread_id is not None else "general")
+        return f"{cid}:{tid}"
+
+    def _snapshot_harness_context(self) -> Dict[str, Any]:
+        turns = self.session.sandbox.getChatHistory(self.session.harness)
+        recent_turns = [t for t in turns[-20:] if isinstance(t, dict)]
+        scratch_dict: Dict[str, Any] = {}
+        scratch_obj = self.session.harness._fields.get("scratchpad")
+        if scratch_obj is not None and hasattr(scratch_obj, "_entries"):
+            for k, v in list(scratch_obj._entries.items()):
+                norm_k = str(k).lstrip("#")
+                if isinstance(v, (str, int, float, bool)) or v is None:
+                    scratch_dict[norm_k] = v
+                else:
+                    scratch_dict[norm_k] = repr(v)[:500]
+        return {
+            "chat_history": recent_turns,
+            "scratchpad": scratch_dict,
+            "updated_at_epoch": time.time(),
+        }
+
+    def _apply_harness_context(self, ctx: Optional[Dict[str, Any]]) -> None:
+        from actorii.classes.collections import ActorOrderedCollection
+        from actorii.classes.dictionary import Dictionary
+        from actorii.core import Symbol
+
+        data = ctx if isinstance(ctx, dict) else {}
+        saved_turns = data.get("chat_history") if isinstance(data.get("chat_history"), list) else []
+        chat_log = ActorOrderedCollection()
+        for t in saved_turns[-20:]:
+            if isinstance(t, dict):
+                chat_log.add(t)
+        self.session.harness._fields["chatLog"] = chat_log
+        setattr(self.session.harness, "_kv_turn_cache", None)
+        setattr(self.session.harness, "_kv_history_anchor", None)
+        if hasattr(self.session.harness, "_history") and isinstance(
+            self.session.harness._history, (ActorOrderedCollection, list)
+        ):
+            self.session.harness._history.clear()
+            for t in list(chat_log)[-10:]:
+                if isinstance(t, dict):
+                    u_txt = str(t.get("user", ""))
+                    a_txt = str(t.get("reply", ""))
+                    acts = t.get("actions") or []
+                    if acts:
+                        a_txt = f"[Executed: {'; '.join(acts)}] {a_txt}"
+                    if isinstance(self.session.harness._history, ActorOrderedCollection):
+                        self.session.harness._history.add({"role": "user", "content": u_txt})
+                        self.session.harness._history.add({"role": "assistant", "content": a_txt})
+                    else:
+                        self.session.harness._history.append({"role": "user", "content": u_txt})
+                        self.session.harness._history.append({"role": "assistant", "content": a_txt})
+
+        new_scratch = Dictionary(16)
+        saved_scratch = data.get("scratchpad") if isinstance(data.get("scratchpad"), dict) else {}
+        for k, v in saved_scratch.items():
+            norm_k = str(k).lstrip("#")
+            if not norm_k:
+                continue
+            new_scratch.atPut(norm_k, v)
+            new_scratch.atPut(Symbol(norm_k), v)
+        self.session.harness._fields["scratchpad"] = new_scratch
+
+    def _switch_topic_context(self, chat_id: Any, thread_id: Optional[int]) -> str:
+        """Isolate `chatLog` and `scratchpad` per Telegram `(chat_id, thread_id)` topic so threads never bleed into each other."""
+        new_key = self._topic_key(chat_id, thread_id)
+        if new_key == self._active_topic_key:
+            return new_key
+        self._topic_states[self._active_topic_key] = self._snapshot_harness_context()
+        target_ctx = self._topic_states.get(new_key) or {"chat_history": [], "scratchpad": {}}
+        self._apply_harness_context(target_ctx)
+        self._active_topic_key = new_key
+        print(
+            f"[bilby-telegram] Switched isolated topic context -> {new_key} "
+            f"(turns={len(target_ctx.get('chat_history') or [])}, scratch_keys={len(target_ctx.get('scratchpad') or {})})",
+            flush=True,
+        )
+        return new_key
+
+    def _clear_active_scratchpad(self) -> int:
+        from actorii.classes.dictionary import Dictionary
+
+        scratch_obj = self.session.harness._fields.get("scratchpad")
+        old_keys = set()
+        if scratch_obj is not None and hasattr(scratch_obj, "_entries"):
+            old_keys = {str(k).lstrip("#") for k in scratch_obj._entries.keys()}
+        self.session.harness._fields["scratchpad"] = Dictionary(16)
+        setattr(self.session.harness, "_kv_turn_cache", None)
+        return len(old_keys)
 
     def _get_telegram_twin(self) -> Optional[Any]:
         """Return the underlying `TelegramBotTwin` bound to `Actor[#Telegram]`, if present."""
@@ -169,42 +264,27 @@ class BilbyTelegramGateway:
                         set_thinking_mode(saved_think)
                     except ValueError:
                         pass
-                saved_turns = data.get("chat_history")
-                if isinstance(saved_turns, list) and saved_turns:
-                    from actorii.classes.collections import ActorOrderedCollection
-
-                    chat_log = ActorOrderedCollection()
-                    for t in saved_turns[-20:]:
-                        if isinstance(t, dict):
-                            chat_log.add(t)
-                    self.session.harness._fields["chatLog"] = chat_log
-                    if hasattr(self.session.harness, "_history") and isinstance(
-                        self.session.harness._history, (ActorOrderedCollection, list)
-                    ):
-                        self.session.harness._history.clear()
-                        for t in list(chat_log)[-10:]:
-                            if isinstance(t, dict):
-                                u_txt = str(t.get("user", ""))
-                                a_txt = str(t.get("reply", ""))
-                                acts = t.get("actions") or []
-                                if acts:
-                                    a_txt = f"[Executed: {'; '.join(acts)}] {a_txt}"
-                                if isinstance(self.session.harness._history, ActorOrderedCollection):
-                                    self.session.harness._history.add({"role": "user", "content": u_txt})
-                                    self.session.harness._history.add({"role": "assistant", "content": a_txt})
-                                else:
-                                    self.session.harness._history.append({"role": "user", "content": u_txt})
-                                    self.session.harness._history.append({"role": "assistant", "content": a_txt})
-                saved_scratch = data.get("scratchpad")
-                if isinstance(saved_scratch, dict) and saved_scratch:
-                    from actorii.classes.dictionary import Dictionary
-                    from actorii.core import Symbol
-
-                    scratch_obj = self.session.harness._fields.get("scratchpad")
-                    if isinstance(scratch_obj, Dictionary):
-                        for k, v in saved_scratch.items():
-                            scratch_obj.atPut(str(k), v)
-                            scratch_obj.atPut(Symbol(str(k).lstrip("#")), v)
+                saved_topics = data.get("topic_states")
+                saved_active_key = str(data.get("active_topic_key") or "").strip()
+                if isinstance(saved_topics, dict) and saved_topics:
+                    self._topic_states = {
+                        str(k): dict(v) for k, v in saved_topics.items() if isinstance(v, dict)
+                    }
+                    if saved_active_key and saved_active_key in self._topic_states:
+                        self._active_topic_key = saved_active_key
+                    active_ctx = self._topic_states.get(self._active_topic_key) or {
+                        "chat_history": data.get("chat_history") or [],
+                        "scratchpad": data.get("scratchpad") or {},
+                    }
+                    self._apply_harness_context(active_ctx)
+                else:
+                    legacy_ctx = {
+                        "chat_history": data.get("chat_history") if isinstance(data.get("chat_history"), list) else [],
+                        "scratchpad": data.get("scratchpad") if isinstance(data.get("scratchpad"), dict) else {},
+                        "updated_at_epoch": float(data.get("updated_at_epoch") or time.time()),
+                    }
+                    self._apply_harness_context(legacy_ctx)
+                    self._topic_states[self._active_topic_key] = legacy_ctx
                 return self.offset
         except Exception:
             pass
@@ -220,17 +300,18 @@ class BilbyTelegramGateway:
             self.offset = int(offset)
             try:
                 self.state_path.parent.mkdir(parents=True, exist_ok=True)
-                turns = self.session.sandbox.getChatHistory(self.session.harness)
-                recent_turns = [t for t in turns[-20:] if isinstance(t, dict)]
-                scratch_dict: Dict[str, Any] = {}
-                scratch_obj = self.session.harness._fields.get("scratchpad")
-                if scratch_obj is not None and hasattr(scratch_obj, "_entries"):
-                    for k, v in list(scratch_obj._entries.items()):
-                        norm_k = str(k).lstrip("#")
-                        if isinstance(v, (str, int, float, bool)) or v is None:
-                            scratch_dict[norm_k] = v
-                        else:
-                            scratch_dict[norm_k] = repr(v)[:500]
+                active_snap = self._snapshot_harness_context()
+                self._topic_states[self._active_topic_key] = active_snap
+                if len(self._topic_states) > 24:
+                    ranked = sorted(
+                        self._topic_states.items(),
+                        key=lambda kv: float((kv[1] or {}).get("updated_at_epoch") or 0.0),
+                        reverse=True,
+                    )[:24]
+                    self._topic_states = dict(ranked)
+                    self._topic_states[self._active_topic_key] = active_snap
+                turns = active_snap["chat_history"]
+                scratch_dict = active_snap["scratchpad"]
                 payload_str = json.dumps(
                     {
                         "offset": self.offset,
@@ -243,8 +324,10 @@ class BilbyTelegramGateway:
                         "total_gas": self.total_gas,
                         "verbose_output": self._verbose_output,
                         "thinking_mode": get_thinking_mode(),
-                        "chat_history": recent_turns,
+                        "active_topic_key": self._active_topic_key,
+                        "chat_history": turns,
                         "scratchpad": scratch_dict,
+                        "topic_states": self._topic_states,
                     },
                     indent=2,
                 )
@@ -565,14 +648,59 @@ class BilbyTelegramGateway:
 
                 before = len(self.session.transcript)
                 self.session.handle_input("/clear")
+                cleared_scratch = 0
+                if cmd_lower in ("/new", "/reset"):
+                    cleared_scratch = self._clear_active_scratchpad()
                 out = "\n".join(self.session.transcript[before:]).strip()
                 self._save_offset(self.offset)
                 cur_think = get_thinking_mode()
                 return (
-                    f"✨ **New session started** — multi-turn conversation history cleared & circuit breaker reset "
-                    f"(active thinking mode: `{cur_think}`)."
+                    f"✨ **New session started** (topic `{self._active_topic_key}`) — conversation history cleared"
+                    f"{f' + {cleared_scratch} stale scratchpad key(s) flushed' if cleared_scratch else ''} "
+                    f"& circuit breaker reset (thinking mode: `{cur_think}`)."
                     if cmd_lower in ("/new", "/reset")
-                    else f"{out or 'Cleared.'} (persisted to session state)"
+                    else f"{out or 'Cleared.'} (persisted to topic `{self._active_topic_key}`)"
+                )
+
+            if cmd_lower == "/clearscratch":
+                cleared = self._clear_active_scratchpad()
+                self._save_offset(self.offset)
+                return f"🧹 Cleared **{cleared}** scratchpad key(s) in topic `{self._active_topic_key}` (chat history kept)."
+
+            if cmd_lower == "/compact":
+                keep_n = 3
+                if arg_str and arg_str.strip().isdigit():
+                    keep_n = max(1, min(10, int(arg_str.strip())))
+                before_turns = len(self.session.sandbox.getChatHistory(self.session.harness))
+                after_turns = self.session.sandbox.compactChatHistory(self.session.harness, keep_n)
+                if before_turns > keep_n:
+                    self._apply_harness_context(self._snapshot_harness_context())
+                else:
+                    setattr(self.session.harness, "_kv_turn_cache", None)
+                    setattr(self.session.harness, "_kv_history_anchor", None)
+                self._save_offset(self.offset)
+                if before_turns <= keep_n:
+                    return f"📦 Topic `{self._active_topic_key}` has only **{before_turns}** turn(s) (≤ keep={keep_n}); nothing to compact."
+                return (
+                    f"📦 **Compacted topic `{self._active_topic_key}`:** {before_turns} → **{after_turns}** turn(s) "
+                    f"(older turns archived to Neo4j `:ActorEpisode`s; kept last {keep_n} verbatim)."
+                )
+
+            if cmd_lower == "/context":
+                snap = self._snapshot_harness_context()
+                turns_cnt = len(snap["chat_history"])
+                scratch_cnt = len(snap["scratchpad"])
+                hist_kb = len(json.dumps(snap["chat_history"])) / 1024.0
+                scratch_kb = len(json.dumps(snap["scratchpad"])) / 1024.0
+                est_tokens = int((len(json.dumps(snap["chat_history"])) + len(json.dumps(snap["scratchpad"]))) / 4) + 3200
+                budget = int(self.session.harness._fields.get("tokenBudget") or 44000)
+                return (
+                    f"🧠 **Context Status** (topic `{self._active_topic_key}`)\n"
+                    f"• Isolated topics tracked: **{len(self._topic_states)}**\n"
+                    f"• Active turns: **{turns_cnt}** ({hist_kb:.1f} KB)\n"
+                    f"• Scratchpad keys: **{scratch_cnt}** ({scratch_kb:.1f} KB)\n"
+                    f"• Est. prompt size: **~{est_tokens:,}** / `{budget:,}` auto-compact threshold (`65,536` model max)\n"
+                    "• Hygiene commands: `/compact [N]`, `/clearscratch`, `/new`"
                 )
 
             if self._frozen:
@@ -597,7 +725,8 @@ class BilbyTelegramGateway:
                     "• `/controls` — Inspect active security & containment locks\n"
                     "• `/freeze` | `/unlock` — Emergency kill-switch\n"
                     "• `/eval <code!!>` — Direct Actor 4.1 bytecode evaluation\n"
-                    "• `/new` (or `/clear`) — Start a fresh conversation session\n"
+                    "• `/new` (or `/clear`) — Start a fresh conversation session (clears history + scratchpad for this topic)\n"
+                    "• `/context` | `/compact [N]` | `/clearscratch` — Inspect/compact context or flush scratchpad\n"
                     "• `/engrams` | `/scratch` | `/history`"
                 )
 
@@ -621,7 +750,8 @@ class BilbyTelegramGateway:
                 import difflib
 
                 known_cmds = [
-                    "/new", "/clear", "/reset", "/engine", "/model", "/think", "/thinking",
+                    "/new", "/clear", "/reset", "/clearscratch", "/compact", "/context",
+                    "/engine", "/model", "/think", "/thinking",
                     "/last", "/verbose", "/status", "/stop", "/cancel", "/controls", "/twins",
                     "/protocols", "/network", "/proxy", "/engrams", "/scratch", "/history",
                     "/eval", "/freeze", "/unlock", "/help", "/bench",
@@ -800,6 +930,7 @@ class BilbyTelegramGateway:
                     reply_text = self.handle_text_command_or_goal(text)
             else:
                 with self._vm_lock:
+                    self._switch_topic_context(chat_id, thread_id)
                     reply_text = self.handle_text_command_or_goal(text)
         except Exception as exc:
             reply_text = f"⚠️ Bilby harness error: {type(exc).__name__}: {exc}"
@@ -1025,7 +1156,9 @@ class BilbyTelegramGateway:
                 if chat_id:
                     self.send_typing(chat_id, thread_id=thread_id)
                 t0 = time.time()
-                reply_text = self.handle_text_command_or_goal(text)
+                with self._vm_lock:
+                    self._switch_topic_context(chat_id, thread_id)
+                    reply_text = self.handle_text_command_or_goal(text)
                 elapsed = time.time() - t0
                 if chat_id and notify:
                     self.send_message(chat_id, reply_text, thread_id=thread_id)
