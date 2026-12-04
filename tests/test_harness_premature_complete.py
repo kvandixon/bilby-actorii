@@ -85,3 +85,31 @@ def test_strips_hallucinated_executed_comment_before_code_and_never_injects_in_h
     assistant_msgs = [m["content"] for m in msgs if m.get("role") == "assistant"]
     assert assistant_msgs == ["COMPLETE: Working on JEVRouter."]
     assert all("/* Executed" not in c for c in assistant_msgs)
+
+
+def test_unwraps_json_thought_code_step_wrapper_without_touching_normal_json() -> None:
+    fenced_step = (
+        '```json\n'
+        '{"thought": "Load core engrams and run selfTest.", '
+        '"code": "dc := loadEngram(Actor[#Memory], #DreamingCycle)!!\\nselfTest(dc)!!"}\n'
+        '```'
+    )
+    extracted = extract_actor_action(fenced_step)
+    assert not extracted.startswith("COMPLETE:")
+    assert "loadEngram(Actor[#Memory], #DreamingCycle)!!" in extracted
+    assert extracted.endswith("!!")
+
+    raw_step = '{"thought": "Query graph", "action": "graphSchema(Actor[#Memory])!!"}'
+    extracted_raw = extract_actor_action(raw_step)
+    assert extracted_raw == "graphSchema(Actor[#Memory])!!"
+
+    # Normal conversational JSON data must remain a conversational completion
+    normal_json = '```json\n{"name": "Alice", "role": "engineer"}\n```'
+    assert extract_actor_action(normal_json).startswith("COMPLETE:")
+
+    # Bare ```text fence containing ONLY raw Actor 4.1 code should execute, while plain ```text stays COMPLETE:
+    text_actor = '```text\nout := askSkippy(Actor[#Valkyrie], "verify")!!;\n"SKIPPY=" + asString(out)!!\n```'
+    ext_txt = extract_actor_action(text_actor)
+    assert not ext_txt.startswith("COMPLETE:")
+    assert "askSkippy(Actor[#Valkyrie]" in ext_txt
+    assert extract_actor_action("```text\nhello world plain output\n```").startswith("COMPLETE:")

@@ -726,6 +726,36 @@ def _clean_complete_summary(summary_raw: str) -> str:
     return s
 
 
+_JSON_STEP_ALLOWED_KEYS = frozenset(
+    {"thought", "reasoning", "plan", "step", "action", "code", "actor_code", "command"}
+)
+
+
+def _try_unwrap_json_actor_step(raw_json: str) -> Optional[str]:
+    """Unwrap accidental JSON tool-step envelopes like `{"thought": "...", "code": "loadEngram(...)!!"}`."""
+    try:
+        obj = json.loads(raw_json)
+    except Exception:
+        return None
+    if not isinstance(obj, dict) or not obj:
+        return None
+    norm_keys = {str(k).strip().lower() for k in obj.keys()}
+    if not norm_keys.issubset(_JSON_STEP_ALLOWED_KEYS):
+        return None
+    for code_key in ("code", "actor_code", "action", "command"):
+        val = obj.get(code_key)
+        if isinstance(val, str) and val.strip():
+            cand = val.strip()
+            if _is_likely_actor_code(cand) and (
+                "!!" in cand
+                or "Actor[" in cand
+                or ":=" in cand
+                or bool(re.search(r"\b(?:inherit|now|Def|storeScratch|readScratch)\b", cand))
+            ):
+                return cand if cand.endswith("!!") else f"{cand.rstrip('!')}!!"
+    return None
+
+
 def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
     """Separate executable Actor 4.1 code chunks from any trailing `COMPLETE:` or conversational summary."""
     text = _unwrap_xml_tool_call((raw_text or "").strip())
@@ -798,11 +828,31 @@ def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
         if is_actor_fence and not outside:
             text = fenced
         elif fence_lang in _NON_ACTOR_FENCE_LANGS:
+            # Unwrap JSON agent-step wrappers like ```json {"thought": "...", "code": "loadEngram(...)!!"} ```
+            # emitted by some models (e.g. Qwen4) instead of sending raw JSON as a final user reply!
+            if fence_lang == "json" and not comp_match and not outside:
+                unwrapped_json_code = _try_unwrap_json_actor_step(fenced)
+                if unwrapped_json_code:
+                    return unwrapped_json_code, None
+            # Unwrap bare ```text / ```txt fences containing ONLY raw executable Actor 4.1 code (Qwen4 quirk)
+            if (
+                fence_lang in ("text", "txt")
+                and not comp_match
+                and not outside
+                and _is_likely_actor_code(fenced)
+                and "!!" in fenced
+                and ("Actor[" in fenced or ":=" in fenced)
+            ):
+                return (fenced if fenced.endswith("!!") else f"{fenced.rstrip('!')}!!"), None
             # Conversational answer containing a bash/python/json tutorial block without leading `COMPLETE:`
             if comp_match:
                 return "", _clean_complete_summary(text)
             if "!!" not in outside or not _is_likely_actor_code(outside):
                 return "", text.strip()
+    elif text.startswith("{") and text.endswith("}"):
+        unwrapped_json_code = _try_unwrap_json_actor_step(text)
+        if unwrapped_json_code:
+            return unwrapped_json_code, None
 
     # 3. Check if there is a trailing COMPLETE: directive after Actor code (either on a new line or after `!!`)
     comp_idx = re.search(r"(?:^|!!)\s*`?\s*COMPLETE\s*:\s*(.+)$", text, flags=re.IGNORECASE | re.DOTALL)
@@ -1248,7 +1298,38 @@ class LLMBridge:
                     model=harness_obj.model,
                 )
                 try:
-                    raw_reply = client.complete_messages(messages, max_tokens=4096, temperature=0.2)
+                    try:
+                        raw_reply = client.complete_messages(messages, max_tokens=4096, temperature=0.2)
+                    except Exception as first_exc:
+                        err_low = str(first_exc).lower()
+                        is_ctx_err = any(
+                            tok in err_low
+                            for tok in ("exceed", "context", "http error 400", "too long", "token")
+                        )
+                        if not is_ctx_err or len(messages) <= 2:
+                            raise
+                        # Auto-recover once from context overflow by dropping prior turns & old steps,
+                        # keeping system + goal + latest step pair (each message bounded).
+                        cache_obj = getattr(harness_obj, "_kv_turn_cache", None)
+                        sys_m = messages[0]
+                        goal_m = (
+                            cache_obj["base_messages"][-1]
+                            if isinstance(cache_obj, dict) and cache_obj.get("base_messages")
+                            else messages[1]
+                        )
+                        trimmed_msgs: List[Dict[str, str]] = [sys_m]
+                        goal_txt = str(goal_m.get("content") or "")
+                        if len(goal_txt) > 8000:
+                            goal_txt = goal_txt[:4000] + "\n...[trimmed for context]...\n" + goal_txt[-3500:]
+                        trimmed_msgs.append({"role": "user", "content": goal_txt})
+                        if len(messages) >= 4:
+                            for tail_m in messages[-2:]:
+                                t_txt = str(tail_m.get("content") or "")
+                                if len(t_txt) > 6000:
+                                    t_txt = t_txt[:3000] + "\n...[trimmed for context]...\n" + t_txt[-2500:]
+                                trimmed_msgs.append({"role": tail_m.get("role", "user"), "content": t_txt})
+                        messages = trimmed_msgs
+                        raw_reply = client.complete_messages(messages, max_tokens=4096, temperature=0.2)
                     stats1 = dict(client.last_call_stats or {})
                     agg_p_tok = int(stats1.get("prompt_tokens") or 0)
                     agg_c_tok = int(stats1.get("completion_tokens") or 0)
@@ -1311,11 +1392,19 @@ class LLMBridge:
                 except Exception as exc:
                     if os.environ.get("ACTORII_BENCH_STRICT") == "1" or os.environ.get("ACTORII_LLM_FAIL_FAST_ON_ERROR") == "1":
                         raise
-                    mem_keys = sorted(str(k).lstrip("#") for k in harness_obj.memory()._entries.keys())
-                    raw_reply = (
-                        f"[{harness_obj.name} ({harness_obj.class_name})] Processed: {prompt_str} "
-                        f"(memory_keys={mem_keys}, error={exc})"
+                    exc_str = str(exc)
+                    is_live_http_or_timeout = any(
+                        tok in exc_str.lower()
+                        for tok in ("http error", "exceed", "context", "timed out", "timeout", "status 4", "status 5")
                     )
+                    if is_live_http_or_timeout:
+                        raw_reply = f"COMPLETE: [LLM Error at Step {step_num}] {exc_str[:400]}"
+                    else:
+                        mem_keys = sorted(str(k).lstrip("#") for k in harness_obj.memory()._entries.keys())
+                        raw_reply = (
+                            f"[{harness_obj.name} ({harness_obj.class_name})] Processed: {prompt_str} "
+                            f"(memory_keys={mem_keys}, error={exc})"
+                        )
                 harness_obj.last_response = str(raw_reply)
             else:
                 saved_hist = list(harness_obj._history) if hasattr(harness_obj, "_history") else []
@@ -2116,16 +2205,48 @@ class VMSandboxBridge:
         return turn_entry
 
     @actor_query
-    def formatScratchpad(self, harness_obj: Any = None) -> str:
-        """Format `harness_obj.scratchpad` as a compact string for `AgentHarness>>buildStepPrompt`."""
+    def formatScratchpad(self, harness_obj: Any = None, max_val_chars: int = 360, max_total_chars: int = 2400) -> str:
+        """Format `harness_obj.scratchpad` as a bounded compact string for `AgentHarness>>buildStepPrompt`.
+
+        Full unclipped values remain intact inside `Actor[#Harness].scratchpad` for `readScratch(...)`,
+        while prompt serialization stays strictly bounded so multi-step turns never explode context.
+        """
         target = harness_obj or self.vm.global_vars.get("Actor", {}).get("Harness")
         scratch = getattr(target, "_fields", {}).get("scratchpad") if target is not None else None
-        scratch_dict: Dict[str, Any] = {}
-        if isinstance(scratch, Dictionary):
-            for k, v in scratch._entries.items():
-                norm_k = k.name if isinstance(k, Symbol) else str(k).lstrip("#")
-                scratch_dict[norm_k] = v
-        return repr(scratch_dict)
+        if not isinstance(scratch, Dictionary) or not scratch._entries:
+            return "{}"
+
+        # Deduplicate Symbol vs str keys while preserving insertion order (latest keys last)
+        ordered_items: List[Tuple[str, Any]] = []
+        seen_idx: Dict[str, int] = {}
+        for k, v in scratch._entries.items():
+            norm_k = k.name if isinstance(k, Symbol) else str(k).lstrip("#")
+            if norm_k in seen_idx:
+                ordered_items[seen_idx[norm_k]] = (norm_k, v)
+            else:
+                seen_idx[norm_k] = len(ordered_items)
+                ordered_items.append((norm_k, v))
+
+        rendered_pairs: List[str] = []
+        total_len = 2  # "{}"
+        omitted = 0
+        # Keep newest entries preferentially when total scratchpad is large
+        selected_rev: List[str] = []
+        for norm_k, v in reversed(ordered_items):
+            v_repr = repr(v)
+            if len(v_repr) > max_val_chars:
+                extra = len(v_repr) - max_val_chars
+                v_repr = f"{v_repr[:max_val_chars]}... [+{extra} chars; use readScratch(Actor[#Harness], #{norm_k})]'"
+            entry_txt = f"{norm_k!r}: {v_repr}"
+            if selected_rev and total_len + len(entry_txt) + 2 > max_total_chars:
+                omitted += 1
+                continue
+            selected_rev.append(entry_txt)
+            total_len += len(entry_txt) + 2
+        rendered_pairs = list(reversed(selected_rev))
+        if omitted:
+            rendered_pairs.insert(0, f"'_omitted_older_keys': {omitted}")
+        return "{" + ", ".join(rendered_pairs) + "}"
 
     @actor_query
     def formatLastResult(self, harness_obj: Any = None) -> str:
