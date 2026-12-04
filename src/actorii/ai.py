@@ -727,7 +727,7 @@ class ValkyrieLLMClient:
                     payload["reasoning_budget_tokens"] = think_budget
                 else:
                     payload["force_no_think"] = True
-                    payload["reasoning_effort"] = "low"
+                    payload["reasoning_effort"] = "none"
 
         headers: Dict[str, str] = {"Content-Type": "application/json"}
         api_key = resolve_llm_api_key()

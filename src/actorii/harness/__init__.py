@@ -734,7 +734,7 @@ _JSON_STEP_ALLOWED_KEYS = frozenset(
 def _try_unwrap_json_actor_step(raw_json: str) -> Optional[str]:
     """Unwrap accidental JSON tool-step envelopes like `{"thought": "...", "code": "loadEngram(...)!!"}`."""
     try:
-        obj = json.loads(raw_json)
+        obj = json.loads(raw_json, strict=False)
     except Exception:
         return None
     if not isinstance(obj, dict) or not obj:
@@ -753,6 +753,30 @@ def _try_unwrap_json_actor_step(raw_json: str) -> Optional[str]:
                 or bool(re.search(r"\b(?:inherit|now|Def|storeScratch|readScratch)\b", cand))
             ):
                 return cand if cand.endswith("!!") else f"{cand.rstrip('!')}!!"
+    return None
+
+
+def _try_unwrap_wrapped_actor_step(body: str) -> Optional[str]:
+    """Detect a bare ```json {"thought","code"} or ```text <raw Actor code> envelope mistakenly placed after COMPLETE:."""
+    s = (body or "").strip()
+    if not s:
+        return None
+    if s.startswith("{") and s.endswith("}"):
+        return _try_unwrap_json_actor_step(s)
+    m = _CODE_FENCE_RE.fullmatch(s)
+    if not m:
+        return None
+    flang = (m.group(1) or "").strip().lower()
+    fenced = (m.group(2) or "").strip()
+    if flang == "json":
+        return _try_unwrap_json_actor_step(fenced)
+    if (
+        flang in ("text", "txt", "actor", "act", "")
+        and _is_likely_actor_code(fenced)
+        and "!!" in fenced
+        and ("Actor[" in fenced or ":=" in fenced)
+    ):
+        return fenced if fenced.endswith("!!") else f"{fenced.rstrip('!')}!!"
     return None
 
 
@@ -797,6 +821,9 @@ def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
     )
     if lead_comp:
         cleaned_comp = _clean_complete_summary(lead_comp.group(1))
+        unwrapped_comp_step = _try_unwrap_wrapped_actor_step(cleaned_comp)
+        if unwrapped_comp_step:
+            return unwrapped_comp_step, None
         if _is_premature_action_promise_complete(cleaned_comp):
             return (
                 '__INCOMPLETE_REASONING_STEP__("Do NOT wrap an unexecuted action promise (\'Let me...\') in COMPLETE:; emit raw Actor 4.1 code ending in !! right now")!!',

@@ -113,3 +113,13 @@ def test_unwraps_json_thought_code_step_wrapper_without_touching_normal_json() -
     assert not ext_txt.startswith("COMPLETE:")
     assert "askSkippy(Actor[#Valkyrie]" in ext_txt
     assert extract_actor_action("```text\nhello world plain output\n```").startswith("COMPLETE:")
+
+    # Even when prefixed by `COMPLETE:`, a bare JSON thought/code envelope must unwrap and execute!
+    comp_json = (
+        'COMPLETE: ```json\n'
+        '{"thought": "Read source first.", "code": "rows := cypherQuery(Actor[#Memory], \\"MATCH (e:ActorEngram) WHERE e.namespace = \'default\' RETURN e.name\\")!!"}\n'
+        '```'
+    )
+    ext_comp_json = extract_actor_action(comp_json)
+    assert not ext_comp_json.startswith("COMPLETE:")
+    assert "cypherQuery(Actor[#Memory]" in ext_comp_json
