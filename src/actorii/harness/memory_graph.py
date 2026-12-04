@@ -1378,14 +1378,31 @@ class ActorMemoryGraph:
                     "executable `:ActorEngram` or `:ActorGrammar*` kernel nodes is forbidden! "
                     "Use the audited `saveEngram` / `persistEngram` / `rollbackEngram` APIs instead."
                 )
-            # For `:ActorEpisode`, allow safe metadata tagging (`SET ep.archived = ...` / `ep.salience = ...`),
-            # but forbid raw `REMOVE` or overwriting immutable episode content (`ep.content`, `ep.episode_hash`, `ep = {...}`).
+            # For `:ActorEpisode`, allow safe metadata tagging (`SET ep.archived = ...` / `ep.salience = ...`)
+            # with read-only `WHERE ep.namespace = 'default'` filters, while forbidding raw `CREATE`/`MERGE`/`REMOVE`
+            # or mutating immutable fields (`ep.content`, `ep.episode_hash`, `ep.namespace`, `ep = {...}`, `ep += {...}`) inside `SET`.
             if re.search(r":\s*ActorEpisode\b", stripped, re.IGNORECASE):
-                if re.search(
-                    r"\bREMOVE\b|\bCREATE\b|\bMERGE\b|\.\s*(?:content|episode_hash|namespace)\s*=|\bSET\s+[A-Za-z_]\w*\s*=\s*\{",
-                    stripped,
-                    re.IGNORECASE,
-                ):
+                immutable_episode_mutation = bool(
+                    re.search(
+                        r"\bREMOVE\b|\bCREATE\b|\bMERGE\b|\bSET\s+[A-Za-z_]\w*\s*\+?=\s*\{",
+                        stripped,
+                        re.IGNORECASE,
+                    )
+                )
+                if not immutable_episode_mutation:
+                    for set_m in re.finditer(
+                        r"\bSET\b(.*?)(?=\b(?:RETURN|WITH|WHERE|MATCH|OPTIONAL|ORDER|LIMIT|UNION)\b|$)",
+                        stripped,
+                        flags=re.IGNORECASE | re.DOTALL,
+                    ):
+                        if re.search(
+                            r"\.\s*(?:content|episode_hash|namespace)\s*=",
+                            set_m.group(1),
+                            re.IGNORECASE,
+                        ):
+                            immutable_episode_mutation = True
+                            break
+                if immutable_episode_mutation:
                     raise PermissionError(
                         "BLOCKED [MEMORY_SELF_PRESERVATION_GUARD]: Overwriting `:ActorEpisode` content/hashes or raw `CREATE`/`MERGE`/`REMOVE` via "
                         "`cypherWrite` is forbidden! Use `recordEpisode(Actor[#Memory], ...)` for new episodes, or `SET e.archived = true` for soft archiving."
@@ -1460,9 +1477,10 @@ class ActorMemoryGraph:
 
         target_cls, signatures, normalized_src = _extract_engram_metadata(norm_name, src_arg)
         domain_labels, dep_engrams = _extract_engram_graph_links(norm_name, normalized_src)
+        src_sha256 = _compute_engram_source_sha256(norm_name, self.namespace, normalized_src)
 
-        # Compile and execute inside the live VM first so any syntax/lint error is caught immediately
-        self._hydrate_engram_source_safely(norm_name, normalized_src)
+        # Compile and execute inside the live VM first so any syntax/lint/safety error is caught immediately
+        self._hydrate_engram_source_safely(norm_name, normalized_src, stored_sha256=src_sha256)
 
         # If the Engram class defines `selfTest(self)`, automatically run it as a shadow pre-commit verification gate!
         cls_obj = self.vm.hierarchy.get(target_cls)
@@ -1493,7 +1511,6 @@ class ActorMemoryGraph:
             f"{' '.join(signatures)} | {' '.join(domain_labels)} | {' '.join(ivars)}"
         )
         embedding = _compute_embedding(emb_text) or []
-        src_sha256 = _compute_engram_source_sha256(norm_name, self.namespace, normalized_src)
 
         # Archive previous version if `actor_source` changed, then upsert `:ActorEngram` and graph edges
         self._run_cypher(
@@ -1838,7 +1855,8 @@ class ActorMemoryGraph:
                            coalesce(ep.turn_range, '') AS turn_range,
                            ep.content AS content,
                            ep.embedding AS embedding,
-                           coalesce(ep.created_at, 0) AS created_at
+                           coalesce(ep.created_at, 0) AS created_at,
+                           coalesce(ep.salience, 0.5) AS salience
                     ORDER BY created_at ASC
                     """,
                     {"ns": self.namespace},
@@ -1866,6 +1884,9 @@ class ActorMemoryGraph:
             }
             q_emb = _compute_embedding(raw_q)
             total_eps = max(1, len(rows))
+            ts_vals = [int(r.get("created_at") or 0) for r in rows]
+            min_ts, max_ts = min(ts_vals), max(ts_vals)
+            ts_span = max_ts - min_ts
             scored: List[Tuple[float, int, Dict[str, Any]]] = []
             for idx, r in enumerate(rows):
                 c_txt = str(r.get("content") or "")
@@ -1881,10 +1902,20 @@ class ActorMemoryGraph:
                         lex_hits += 0.45
                 lex_score = (lex_hits / max(1, len(q_words))) if q_words else 0.0
                 emb_score = _cosine_similarity(q_emb, r.get("embedding"))
-                t_rng_str = str(r.get("turn_range") or "")
-                t1_bonus = 0.035 if t_rng_str == "T1" else 0.0
-                recency_bonus = 0.01 * (idx / total_eps)
-                score = 0.52 * emb_score + 0.47 * lex_score + t1_bonus + recency_bonus
+                # Favor newer chronological episodes on tie-breaks so knowledge updates / conflict resolutions
+                # outrank earlier superseded turns (without an older `T1` bonus overpowering later updates),
+                # and reward DreamingCycle recall-feedback salience (`[0.05, 1.0]`, centered at `0.5`).
+                if ts_span > 0:
+                    recency_ratio = (int(r.get("created_at") or 0) - min_ts) / ts_span
+                else:
+                    recency_ratio = 0.5
+                recency_bonus = 0.045 * recency_ratio
+                try:
+                    sal_val = float(r.get("salience") if r.get("salience") is not None else 0.5)
+                except (TypeError, ValueError):
+                    sal_val = 0.5
+                salience_bonus = 0.03 * (max(0.0, min(1.0, sal_val)) - 0.5)
+                score = 0.52 * emb_score + 0.47 * lex_score + recency_bonus + salience_bonus
                 scored.append((score, idx, r))
 
             scored.sort(key=lambda x: x[0], reverse=True)
@@ -1898,7 +1929,7 @@ class ActorMemoryGraph:
                 if sc_val < max(0.25, floor):
                     continue
                 sid_val = str(r_dict.get("session_id") or "")
-                if sid_val and sid_val not in seen_sessions and len(selected_map) < max(2, k // 2):
+                if sid_val and sid_val not in seen_sessions and len(selected_map) < min(k, max(2, k // 2)):
                     seen_sessions.add(sid_val)
                     selected_map[i_val] = item_tuple
             for item_tuple in scored:

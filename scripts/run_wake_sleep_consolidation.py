@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -22,6 +23,7 @@ if str(SRC) not in sys.path:
 
 from actorii.classes.dictionary import Dictionary
 from actorii.core import Symbol
+from actorii.harness.memory_graph import ActorMemoryGraph
 from actorii.harness.telemetry import resolve_actorii_state_dir
 from actorii.harness.wake_sleep import ConsolidatorBridge
 from actorii.vm import ActorVM
@@ -43,10 +45,65 @@ def _to_plain(val):
     return val
 
 
+def _run_dreaming_cycle_engram(vm: ActorVM, namespace: str, dry_run: bool) -> dict:
+    """Hydrate Bilby's SHA-256-verified `:ActorEngram` `DreamingCycle` under host lockdown and execute `runDreaming`."""
+    t_dream = time.perf_counter()
+    os.environ.setdefault("ACTORII_HOST_LOCKDOWN", "1")
+    mem = ActorMemoryGraph(vm, namespace=namespace, enable_engrams=True)
+    vm.global_vars.setdefault("Actor", {})["Memory"] = mem
+    try:
+        mem.loadEngram("DreamingCycle")
+    except KeyError as exc:
+        return {
+            "ok": True,
+            "skipped": True,
+            "reason": str(exc),
+            "elapsed_ms": round((time.perf_counter() - t_dream) * 1000.0, 2),
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": f"{type(exc).__name__}: {exc}",
+            "elapsed_ms": round((time.perf_counter() - t_dream) * 1000.0, 2),
+        }
+
+    try:
+        self_test_ok = bool(vm.eval_chunk("selfTest(Actor[#DreamingCycle])!!"))
+        if not self_test_ok:
+            return {
+                "ok": False,
+                "self_test": False,
+                "error": "DreamingCycle>>selfTest returned falsy",
+                "elapsed_ms": round((time.perf_counter() - t_dream) * 1000.0, 2),
+            }
+        if dry_run:
+            return {
+                "ok": True,
+                "dry_run": True,
+                "self_test": True,
+                "elapsed_ms": round((time.perf_counter() - t_dream) * 1000.0, 2),
+            }
+        stats = _to_plain(vm.eval_chunk("runDreaming(Actor[#DreamingCycle])!!"))
+        return {
+            "ok": True,
+            "dry_run": False,
+            "self_test": True,
+            "stats": stats,
+            "elapsed_ms": round((time.perf_counter() - t_dream) * 1000.0, 2),
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "error": f"{type(exc).__name__}: {exc}",
+            "elapsed_ms": round((time.perf_counter() - t_dream) * 1000.0, 2),
+        }
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run Bilby wake-sleep consolidation cycle (0 MB GPU VRAM).")
+    parser = argparse.ArgumentParser(description="Run Bilby wake-sleep consolidation + DreamingCycle (0 MB GPU VRAM).")
     parser.add_argument("--max-episodes", type=int, default=40)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--skip-dreaming", action="store_true", help="Skip hydrating/executing the DreamingCycle engram.")
     parser.add_argument("--namespace", default="default")
     args = parser.parse_args()
 
@@ -54,12 +111,18 @@ def main() -> int:
     vm = ActorVM()
     bridge = ConsolidatorBridge(vm=vm, namespace=args.namespace)
     res = _to_plain(bridge.runConsolidationCycle(max_episodes=args.max_episodes, dry_run=args.dry_run))
+    dreaming_res = (
+        {"ok": True, "skipped": True, "reason": "--skip-dreaming"}
+        if args.skip_dreaming
+        else _run_dreaming_cycle_engram(vm=vm, namespace=args.namespace, dry_run=bool(args.dry_run))
+    )
     record = {
         "timestamp": round(time.time(), 3),
         "namespace": args.namespace,
         "dry_run": bool(args.dry_run),
         "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 2),
         "result": res,
+        "dreaming": dreaming_res,
     }
 
     log_dir = resolve_actorii_state_dir() / "logs"
@@ -69,7 +132,7 @@ def main() -> int:
         f.write(json.dumps(record, default=str) + "\n")
 
     print(json.dumps(record, default=str))
-    return 0 if bool(res.get("ok", True)) else 1
+    return 0 if (bool(res.get("ok", True)) and bool(dreaming_res.get("ok", True))) else 1
 
 
 if __name__ == "__main__":

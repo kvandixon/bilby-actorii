@@ -747,6 +747,17 @@ def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
         elif text.endswith("`!!") and "`" not in text[1:-3]:
             text = (text[1:-3].strip().rstrip("!") + "!!")
 
+    # Strip hallucinated `/* Executed N step(s): ... */` prefix comments before executable code (never store or mimic them)
+    if re.match(r"^\s*/\*\s*Executed\b", text, flags=re.IGNORECASE):
+        stripped_exec = re.sub(
+            r"^\s*(?:/\*\s*Executed\b.*?\*/\s*)+",
+            "",
+            text,
+            flags=re.IGNORECASE | re.DOTALL,
+        ).strip()
+        if stripped_exec and not re.match(r"^`?\s*COMPLETE\s*:", stripped_exec, flags=re.IGNORECASE):
+            text = stripped_exec
+
     # 1. Check leading `COMPLETE:` (optionally preceded by `/* ... */` comments) FIRST so conversational Markdown
     # code blocks (` ```bash `, ` ```python `) inside human-facing answers are NEVER hijacked and executed as Actor 4.1 VM bytecode!
     lead_comp = re.match(
@@ -755,7 +766,13 @@ def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
         flags=re.IGNORECASE | re.DOTALL,
     )
     if lead_comp:
-        return "", _clean_complete_summary(lead_comp.group(1))
+        cleaned_comp = _clean_complete_summary(lead_comp.group(1))
+        if _is_premature_action_promise_complete(cleaned_comp):
+            return (
+                '__INCOMPLETE_REASONING_STEP__("Do NOT wrap an unexecuted action promise (\'Let me...\') in COMPLETE:; emit raw Actor 4.1 code ending in !! right now")!!',
+                None,
+            )
+        return "", cleaned_comp
 
     # 2. Check fenced blocks ONLY when tagged as Actor/untagged AND genuinely valid Actor 4.1 code
     m = _CODE_FENCE_RE.search(text)
@@ -841,6 +858,12 @@ def extract_actor_action(raw_text: str) -> str:
     return code_part
 
 
+_COMPACTED_LEDGER_BANNER = (
+    "[ARCHIVED INDEX ONLY — truncated previews may omit later updates or details; "
+    "always call recallEpisodes(Actor[#Memory], \"<query>\", 8) to inspect full chronological episodes before answering about past facts, numbers, or changes.] "
+)
+
+
 _INCOMPLETE_THOUGHT_RE = re.compile(
     r"(?:\b(?:let me|let's|i will|i'll|i need to|i just need to|i am going to|i'm going to|"
     r"now i'll|next i'll|first,?\s+i'll|going to check|going to inspect)\b|"
@@ -850,11 +873,51 @@ _INCOMPLETE_THOUGHT_RE = re.compile(
 )
 
 
+_PREMATURE_ACTION_PROMISE_RE = re.compile(
+    r"(?:"
+    r"\blet\s+me\s+(?!know\b)(?:first\s+|just\s+)?(?:ask|check|inspect|read|look|search|query|run|test|verify|fetch|pull|"
+    r"consult|ping|call|find|examine|review|see|start|begin|implement|build|write|create|draft|edit|fix|debug|grab|open|load)\b"
+    r"|\b(?:(?:i'll|i\s+will|i'm\s+going\s+to|i\s+am\s+going\s+to|let's)\s+(?:(?:need\s+to|have\s+to|first|just)\s+)*|"
+    r"i\s+(?:need\s+to|have\s+to|must|just\s+need\s+to)\s+(?:first\s+)?)"
+    r"(?:ask\s+skippy|check|inspect|read|search|query|run|test|verify|fetch|consult|call|look\s+at|look\s+into|open|examine|implement|build|write|start)\b"
+    r"|\b(?:see|running|executing|emitting)\s+(?:the\s+)?(?:bytecode|actor\s+code|code|command)\s+below\b"
+    r"|(?:^|[.!?—–:\-]\s+)(?:reading|checking|inspecting|running|testing|verifying|looking|searching|"
+    r"writing|building|creating|calling|querying|trying|asking|consulting|fetching|implementing|"
+    r"starting|loading|opening|reviewing|working\s+on)\b"
+    r"(?!\s+(?:done|complete|completed|finished|passed|succeeded|ready|fixed|verified|confirmed|failed|works|worked|is\s+(?:done|complete|ready|finished))\b)"
+    r")",
+    flags=re.IGNORECASE,
+)
+
+
+def _is_premature_action_promise_complete(summary: str) -> bool:
+    """Detect short `COMPLETE:` replies that merely narrate an unexecuted next step ('Let me ask him.', 'Let me check...')."""
+    s = str(summary or "").strip()
+    if not s or len(s) >= 260:
+        return False
+    if re.search(
+        r"\b(?:let me know|if you want|if you'd like|want me to|would you like|shall i|should i)\b",
+        s,
+        flags=re.IGNORECASE,
+    ):
+        return False
+    if s.endswith("?"):
+        return False
+    return bool(_PREMATURE_ACTION_PROMISE_RE.search(s))
+
+
 def _is_incomplete_thought_prose(cleaned_check: str) -> bool:
-    """Detect mid-turn thinking-out-loud prose (e.g. 'Checking what primitives exist:') that forgot to emit Actor code."""
+    """Detect mid-turn thinking-out-loud prose (e.g. 'Checking what primitives exist:' or 'COMPLETE: Let me check...') that forgot to emit Actor code."""
     s = str(cleaned_check or "").strip()
     if not s or len(s) >= 650:
         return False
+    lead_comp = re.match(
+        r"^\s*(?:/\*.*?\*/\s*)*`?\s*COMPLETE\s*:\s*(.+)$",
+        s,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    if lead_comp:
+        return _is_premature_action_promise_complete(lead_comp.group(1))
     if re.search(r"\bCOMPLETE\s*:", s, flags=re.IGNORECASE):
         return False
     if _is_likely_actor_code(s):
@@ -959,17 +1022,23 @@ class LLMBridge:
                     continue
                 u_txt = str(t.get("user") or "").strip()
                 r_txt = str(t.get("reply") or "").strip()
-                if len(r_txt) > 1600:
+                if u_txt == "[COMPACTED PRIOR TURNS]":
+                    # Never head-truncate compacted turn ledgers (which would drop the newest archived turns
+                    # while leaving older stale facts visible!). Preserve banner + tail up to 3800 chars.
+                    if len(r_txt) > 3800:
+                        if r_txt.startswith(_COMPACTED_LEDGER_BANNER):
+                            body_part = r_txt[len(_COMPACTED_LEDGER_BANNER):]
+                            r_txt = _COMPACTED_LEDGER_BANNER + "... " + body_part[-(3800 - len(_COMPACTED_LEDGER_BANNER) - 4):]
+                        else:
+                            r_txt = "... " + r_txt[-3796:]
+                elif len(r_txt) > 1600:
                     r_txt = r_txt[:1597] + "..."
-                acts = t.get("actions") or []
-                act_note = ""
-                if acts:
-                    briefs = [summarize_actor_action_brief(str(a), max_len=64) for a in acts[:4]]
-                    extra = f" (+{len(acts) - 4} more)" if len(acts) > 4 else ""
-                    act_note = f"/* Executed {len(acts)} step(s): {'; '.join(briefs)}{extra} */\n"
+                # Keep prior assistant messages strictly canonical (`COMPLETE: ...`) — NEVER inject synthetic
+                # `/* Executed N step(s): ... */` Actor comments into the assistant role, or quantized local models
+                # mimic that comment template and emit fake-executed `/* Executed ... */\nCOMPLETE:` replies!
                 if u_txt:
                     prior_msgs.append({"role": "user", "content": u_txt})
-                    prior_msgs.append({"role": "assistant", "content": f"{act_note}COMPLETE: {r_txt}"})
+                    prior_msgs.append({"role": "assistant", "content": f"COMPLETE: {r_txt}"})
 
             # 3. Initial user message for this turn (built ONCE at Step 1 and NEVER mutated on Steps 2..N!)
             # Reuse `cachedEngramCtx` already fetched by `AgentHarness>>step` (avoids double Neo4j/embedding calls & honors evolved `selectEngramContext`).
@@ -1187,17 +1256,36 @@ class LLMBridge:
                     cleaned_check = _strip_leading_prose_before_code(
                         _unwrap_xml_tool_call(str(raw_reply or "").strip())
                     )
-                    is_incomplete_thought = _is_incomplete_thought_prose(cleaned_check)
+                    hallucinated_exec_comment = bool(
+                        step_num <= 1
+                        and re.match(
+                            r"^\s*(?:/\*\s*Executed\b.*?\*/\s*)+`?\s*COMPLETE\s*:",
+                            cleaned_check,
+                            flags=re.IGNORECASE | re.DOTALL,
+                        )
+                    )
+                    is_incomplete_thought = hallucinated_exec_comment or _is_incomplete_thought_prose(cleaned_check)
                     if is_incomplete_thought:
+                        was_premature_comp = hallucinated_exec_comment or bool(
+                            re.match(r"^\s*(?:/\*.*?\*/\s*)*`?\s*COMPLETE\s*:", cleaned_check, flags=re.IGNORECASE)
+                        )
+                        nudge_txt = (
+                            "DO NOT emit `COMPLETE:` or fake `/* Executed ... */` comments — comments do NOT execute tools! "
+                            "Output ONLY a single raw executable 1993 Actor 4.1 command ending in `!!` right now "
+                            "(e.g. `recallEpisodes(Actor[#Memory], \"...\", 6)!!` or `inherit(...)!!`). "
+                            "No prose, no `/* Executed */` comments, no `COMPLETE:`:"
+                            if was_premature_comp
+                            else (
+                                "Now output ONLY the single executable 1993 Actor 4.1 expression ending in `!!` "
+                                "or `COMPLETE: <final summary>` if the task is already finished. Do NOT output prose:"
+                            )
+                        )
                         cont_msgs = [
                             *messages,
                             {"role": "assistant", "content": str(raw_reply).strip()},
                             {
                                 "role": "user",
-                                "content": (
-                                    "Now output ONLY the single executable 1993 Actor 4.1 expression ending in `!!` "
-                                    "or `COMPLETE: <final summary>` if the task is already finished. Do NOT output prose:"
-                                ),
+                                "content": nudge_txt,
                             },
                         ]
                         raw_reply = client.complete_messages(cont_msgs, max_tokens=4096, temperature=0.2)
@@ -1831,7 +1919,13 @@ class VMSandboxBridge:
                 r_full = str(t.get("reply", "")).strip()
                 if u_full == "[COMPACTED PRIOR TURNS]":
                     if r_full:
-                        user_ledger_lines.append(r_full)
+                        stripped_prev = (
+                            r_full[len(_COMPACTED_LEDGER_BANNER):].strip()
+                            if r_full.startswith(_COMPACTED_LEDGER_BANNER)
+                            else r_full
+                        )
+                        if stripped_prev:
+                            user_ledger_lines.append(stripped_prev)
                     continue
                 t_num = t.get("turn", idx_o + 1)
                 t_date = str(t.get("session_date") or t.get("date") or "").strip()
@@ -1839,7 +1933,11 @@ class VMSandboxBridge:
                 date_tag = f"[{t_date}] " if t_date else ""
                 u_clean = " ".join(u_full.split())
                 r_clean = " ".join(r_full.split())
-                user_ledger_lines.append(f"{date_tag}T{t_num} ({t_sid}): {u_clean[:220]}")
+                if len(u_clean) > 220:
+                    u_preview = f"{u_clean[:220]}... [+{len(u_clean) - 220} chars in Neo4j]"
+                else:
+                    u_preview = u_clean
+                user_ledger_lines.append(f"{date_tag}T{t_num} ({t_sid}): {u_preview}")
                 ep_content = f"{date_tag}Turn {t_num} — User: {u_full[:1100]} | Assistant: {r_full[:550]}"
                 ep_embed_text = f"User: {u_full[:750]} | Assistant: {r_full[:200]}"
                 episode_records.append((t_sid, t_date, ep_content, f"T{t_num}", ep_embed_text))
@@ -1852,9 +1950,10 @@ class VMSandboxBridge:
                 except Exception:
                     pass
 
-        ledger_text = " | ".join(user_ledger_lines)
-        if len(ledger_text) > 3600:
-            ledger_text = "... " + ledger_text[-3600:]
+        ledger_body = " | ".join(user_ledger_lines)
+        if len(ledger_body) > 3400:
+            ledger_body = "... " + ledger_body[-3400:]
+        ledger_text = _COMPACTED_LEDGER_BANNER + ledger_body
         summary_entry = {
             "turn": 1,
             "user": "[COMPACTED PRIOR TURNS]",
