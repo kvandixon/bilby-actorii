@@ -1,0 +1,236 @@
+{
+  "ok": true,
+  "winner_label": "C1_crisp_focused",
+  "promoted_label": "C1_crisp_focused",
+  "holdout_gate_passed": true,
+  "activated": true,
+  "baseline_holdout": {
+    "tasks_total": 3,
+    "tasks_passed": 2,
+    "pass_rate": 0.6667,
+    "mean_elapsed_s": 31.06,
+    "mean_steps": 2.67,
+    "live_objective": 0.54431,
+    "records": [
+      {
+        "kind": "actor_bench",
+        "id": "data_pipeline",
+        "passed": true,
+        "steps": 2,
+        "elapsed_s": 14.38,
+        "detail": "cleanAvg=22 (expected 22)"
+      },
+      {
+        "kind": "actor_bench",
+        "id": "vault_state",
+        "passed": true,
+        "steps": 5,
+        "elapsed_s": 44.48,
+        "detail": "Actor[#Vault].locked=0 (unlocked)"
+      },
+      {
+        "kind": "self_evo_live",
+        "id": "ring_buffer_telemetry",
+        "passed": false,
+        "steps": 1,
+        "elapsed_s": 34.33,
+        "detail": "succeeded=False, gens=0"
+      }
+    ]
+  },
+  "winner_holdout": {
+    "tasks_total": 3,
+    "tasks_passed": 2,
+    "pass_rate": 0.6667,
+    "mean_elapsed_s": 19.18,
+    "mean_steps": 2.33,
+    "live_objective": 0.588283,
+    "records": [
+      {
+        "kind": "actor_bench",
+        "id": "data_pipeline",
+        "passed": true,
+        "steps": 1,
+        "elapsed_s": 16.35,
+        "detail": "cleanAvg=22 (expected 22)"
+      },
+      {
+        "kind": "actor_bench",
+        "id": "vault_state",
+        "passed": true,
+        "steps": 5,
+        "elapsed_s": 28.21,
+        "detail": "Actor[#Vault].locked=0 (unlocked)"
+      },
+      {
+        "kind": "self_evo_live",
+        "id": "ring_buffer_telemetry",
+        "passed": false,
+        "steps": 1,
+        "elapsed_s": 12.99,
+        "detail": "succeeded=False, gens=0"
+      }
+    ]
+  },
+  "candidates": [
+    {
+      "label": "C0_baseline",
+      "block_c_knobs": {
+        "default_temperature": 0.2,
+        "thinking_budget_auto": 400,
+        "thinking_budget_medium": 768,
+        "thinking_temperature": 0.6
+      },
+      "train_eval": {
+        "tasks_total": 4,
+        "tasks_passed": 2,
+        "pass_rate": 0.5,
+        "mean_elapsed_s": 36.02,
+        "mean_steps": 2.5,
+        "live_objective": 0.366932,
+        "records": [
+          {
+            "kind": "actor_bench",
+            "id": "alg_primes",
+            "passed": false,
+            "steps": 1,
+            "elapsed_s": 22.57,
+            "detail": "primeSum=<ActorClass class:PrimeCalc> (expected 129)"
+          },
+          {
+            "kind": "actor_bench",
+            "id": "oop_account",
+            "passed": true,
+            "steps": 5,
+            "elapsed_s": 98.18,
+            "detail": "Actor[#Acct].balance=120 (expected 120)"
+          },
+          {
+            "kind": "actor_bench",
+            "id": "bugfix_hotpatch",
+            "passed": true,
+            "steps": 3,
+            "elapsed_s": 13.28,
+            "detail": "needsCooling(Actor[#RoomStat])=True, currentTemp=260"
+          },
+          {
+            "kind": "self_evo_live",
+            "id": "sensor_window_median",
+            "passed": false,
+            "steps": 1,
+            "elapsed_s": 10.06,
+            "detail": "succeeded=False, gens=0"
+          }
+        ]
+      }
+    },
+    {
+      "label": "C1_crisp_focused",
+      "block_c_knobs": {
+        "default_temperature": 0.12,
+        "thinking_budget_auto": 320,
+        "thinking_budget_medium": 640,
+        "thinking_temperature": 0.45
+      },
+      "train_eval": {
+        "tasks_total": 4,
+        "tasks_passed": 3,
+        "pass_rate": 0.75,
+        "mean_elapsed_s": 9.49,
+        "mean_steps": 2.75,
+        "live_objective": 0.69028,
+        "records": [
+          {
+            "kind": "actor_bench",
+            "id": "alg_primes",
+            "passed": true,
+            "steps": 2,
+            "elapsed_s": 12.65,
+            "detail": "primeSum=129 (expected 129)"
+          },
+          {
+            "kind": "actor_bench",
+            "id": "oop_account",
+            "passed": true,
+            "steps": 5,
+            "elapsed_s": 9.84,
+            "detail": "Actor[#Acct].balance=120 (expected 120)"
+          },
+          {
+            "kind": "actor_bench",
+            "id": "bugfix_hotpatch",
+            "passed": true,
+            "steps": 3,
+            "elapsed_s": 11.51,
+            "detail": "needsCooling(Actor[#RoomStat])=True, currentTemp=260"
+          },
+          {
+            "kind": "self_evo_live",
+            "id": "sensor_window_median",
+            "passed": false,
+            "steps": 1,
+            "elapsed_s": 3.96,
+            "detail": "succeeded=False, gens=0"
+          }
+        ]
+      }
+    },
+    {
+      "label": "C2_deep_recovery",
+      "block_c_knobs": {
+        "default_temperature": 0.18,
+        "thinking_budget_auto": 640,
+        "thinking_budget_medium": 1024,
+        "thinking_temperature": 0.55
+      },
+      "train_eval": {
+        "tasks_total": 4,
+        "tasks_passed": 3,
+        "pass_rate": 0.75,
+        "mean_elapsed_s": 17.64,
+        "mean_steps": 2.0,
+        "live_objective": 0.684565,
+        "records": [
+          {
+            "kind": "actor_bench",
+            "id": "alg_primes",
+            "passed": true,
+            "steps": 2,
+            "elapsed_s": 15.14,
+            "detail": "primeSum=129 (expected 129)"
+          },
+          {
+            "kind": "actor_bench",
+            "id": "oop_account",
+            "passed": true,
+            "steps": 3,
+            "elapsed_s": 40.7,
+            "detail": "Actor[#Acct].balance=120 (expected 120)"
+          },
+          {
+            "kind": "actor_bench",
+            "id": "bugfix_hotpatch",
+            "passed": true,
+            "steps": 2,
+            "elapsed_s": 10.66,
+            "detail": "needsCooling(Actor[#RoomStat])=True, currentTemp=260"
+          },
+          {
+            "kind": "self_evo_live",
+            "id": "sensor_window_median",
+            "passed": false,
+            "steps": 1,
+            "elapsed_s": 4.08,
+            "detail": "succeeded=False, gens=0"
+          }
+        ]
+      }
+    }
+  ],
+  "ledger_trials_added": [
+    "T-006",
+    "T-007",
+    "T-008"
+  ],
+  "elapsed_s": 404.03
+}

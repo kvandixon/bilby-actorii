@@ -208,6 +208,18 @@ class TestActorObjectProtocol:
             obj.error("Fatal actor failure")
         assert "Fatal actor failure" in str(exc_info.value)
 
+    def test_nil_receiver_object_root_methods_in_vm(self):
+        """Regression: unbound Object functions must not collide with `receiver is None` (`nil`) via `getattr(func, '__self__', None)`."""
+        vm = ActorVM()
+        assert vm.eval_chunk("asString(nil)!!") == "nil"
+        assert vm.eval_chunk("d := new(Dictionary, 4)!!; asString(at(d, #missing))!!") == "nil"
+        assert vm.eval_chunk("init(nil)!!") is None
+        assert vm.eval_chunk("copy(nil)!!") is None
+        assert vm.eval_chunk("isKindOf(nil, Object)!!") is False
+        assert vm.eval_chunk("nil == nil!!") is True
+        assert vm.eval_chunk("nil != 42!!") is True
+        assert vm.eval_chunk("print(nil)!!") is None
+
 
 # ==============================================================================
 # 2. Collection Hierarchy (IndexedCollection, Array, OrderedCollection, List)

@@ -1609,6 +1609,11 @@ class Actor1993Parser:
 
         self.consume("RPAREN", "Expected ')' closing method signature")
         self.match("SEMICOLON")
+        if self.has_tokens() and self.current_token()[0] == "PIPE":
+            self.consume(
+                "LBRACE",
+                "Expected '{' starting method body — in 1993 Actor 4.1 declare locals inside signature parens: Def m(self, arg | local1, local2) { ... }",
+            )
         self.consume("LBRACE", "Expected '{' starting method body")
 
         body = self.parse_statement_list(stop_tokens=("RBRACE", "EOF"))
@@ -2101,6 +2106,12 @@ class Actor1993Parser:
             target = self.parse_expression(PREC_POSTFIX)
             return CallNode(func=Identifier("Call"), args=[target])
 
+        if tt == "NOW":
+            raise SyntaxError(
+                f"Unexpected token in expression: {tok} at position {self.pos} "
+                "(Hint: 'now(ClassName)!!' is a top-level class-scope directive, not an expression or timestamp function; "
+                "to instantiate an object use 'new(ClassName)', and for timestamps pass an integer)"
+            )
         raise SyntaxError(
             f"Unexpected token in expression: {tok} at position {self.pos}"
         )

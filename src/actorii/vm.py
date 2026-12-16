@@ -3194,6 +3194,8 @@ class ActorVM:
 
         return None
 
+    _UNBOUND_SELF = object()
+
     def _invoke_python_callable(
         self, func: Callable, receiver: Any, args: List[Any]
     ) -> Any:
@@ -3204,7 +3206,8 @@ class ActorVM:
         """
         # Bound methods on `receiver` (both Python MethodType and C BuiltinMethodType
         # such as `str.startswith` / `str.endswith`) already bind `receiver` via `__self__`.
-        bound_self = getattr(func, "__self__", None)
+        # Use a sentinel default so unbound functions (`__self__` absent) never match `receiver is None` (`nil`).
+        bound_self = getattr(func, "__self__", self._UNBOUND_SELF)
         if bound_self is receiver:
             return func(*args)
 

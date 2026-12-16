@@ -1,100 +1,101 @@
-# Graph Report - ActorII  (2026-11-27)
+# Graph Report - ActorII  (2026-12-15)
 
 ## Corpus Check
-- 264 files · ~676,268 words
+- 295 files · ~786,453 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 24642 nodes · 46573 edges · 1387 communities (1026 shown, 361 thin omitted)
-- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 3413 edges (avg confidence: 0.59)
+- 25137 nodes · 47812 edges · 1385 communities (1016 shown, 369 thin omitted)
+- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 3554 edges (avg confidence: 0.59)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `88c9ad54`
+- Built from commit: `f73b7d0e`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - ActorVM
-- test_leaps12_integration.py
-- test_session_integration_regressions.py
+- Interval
+- ASTNode
 - TestTier2BoundaryCases
-- VMSandboxBridge
-- parse_actor
-- display/__init__.py
-- tomographicModels
-- ActorInheritanceHierarchy
-- test_qwen_code.py
-- CostModel
-- test_conversational_polish.py
-- OpenClawCliDeployer
-- _apply
-- BaseTaskSetup
-- GeneralTaskConfig
-- Any
-- HostWorkspaceBridge
+- DisplaySurface
+- ActorArray
 - WebSocketSurface
-- ActivePlannerBridge
+- tomographicModels
+- HostWorkspaceBridge
+- BilbyTelegramGateway
+- CostModel
+- ActorWorkspace
+- AgentRunResult
+- LocalExecutor
+- actor_query
+- ar_full_300/main.py
+- Any
+- actorii/harness/__init__.py
+- VMSandboxBridge
+- active_planner.py
 - Milestone M1 Analysis & Specification: Expressions, Closures, Indexing, Early-Bound & Control Flow
 - _make_messages
-- SandboxHandle
-- bootstrap_agent_harness
-- test_analogy_engine.py
-- OpenClawComputerHandler
+- TaskDataSpec
+- RunUnit
+- CompiledMethod
+- parse_transcripts_into
 - bilby_dashboard.py
 - test_reasoning_and_generation.py
-- AgentRunResult
+- GrokBuildDeployer
 - evaluation.py
-- BilbyTelegramGateway
+- ToolLoggingCallback
 - 2. Full Language Grammar & Syntax Specification
 - ASPSolverBridge
-- base_interface/sandbox.py
-- resolve_model
+- SandboxHandle
+- ModelConfig
 - ActorII Exploration & Baseline Gap Analysis Report
 - Actor Professional 4.1 Clean-Room Display Layer Architecture
 - M2 Compiler Architecture & Algorithm Design
 - test_digital_marketing_ab_test_verifier.py
-- simglucose_safe_basal_control_instance_1/main.py
+- sanitize_items
+- test_docker_image_build.py
 - M2 Technical Analysis: Block Closures, Control Flow Jumps & Early-Binding Compilation
 - BPMNGraph
-- ActorTUISession
+- OpenClawComputerHandler
 - aliyun.py
 - Milestone M1 Analysis: Class, Method, and Action Handler AST & Parser Rules
-- BytecodeCompiler
-- RunUnit
-- TestEmpiricalNonLocalReturns
+- test_solver_termination.py
+- TestTier1FeatureCoverage
+- parse_actor
 - CostModel
-- Dictionary
+- WaylandSurface
 - feal.c
 - codex/telemetry.py
 - scoreboard.py
-- ar_full_300/main.py
+- test_cli_install_identity.py
 - ActorII Display Surfaces, Visual Workspace & Repository Survey Report (Explorer 2)
 - ActorII & The Metacircular AgentHarness: Architectural Blueprint
-- OpenClawImageRetentionCallback
-- parse_transcripts_into
-- group_step_output
-- TestTier1FeatureCoverage
+- Any
+- knob_replay_bench.py
+- OpenClawComputerAgent
+- ActorTUISession
 - ZCodeDeployer
 - db-wal-recovery/tests/test_outputs.py
-- Any
+- Dictionary
 - Handoff Report — Milestone M2 Remediation Verification (Reviewer 2)
 - test.py
 - antigravity_cli/deployer.py
-- ActorBridgeObject
+- reference_sieve
 - Milestone M1: Lexer & Tokenizer Extensions Analysis
 - Technical Analysis & Design Specification: Opcode Set & Instruction Encoding (Milestone M2)
 - 1. Observation
-- test_main_harness_regressions.py
+- providers/docker.py
 - Technical Analysis: Return Assignment Parsing Precedence (`^var := expr;`)
 - Handoff Report — Milestone M2 Remediation: Boolean Operators, Modulo Opcode & Early-Bound Call Fixes
 - Milestone M1 Gate Review & Adversarial Challenge Report
 - run_industry_harness_suite.py
 - 4.2 Concrete Code Patches
 - 2. Leap 1: Wake-Sleep Neocortical Library Compression & Production Compilation (`stitch-core` + `egglog`)
-- SessionState
+- GeminiCliDeployer
 - constraints-scheduling/tests/test_outputs.py
-- providers/docker.py
+- ECGRhythmConductionConfig
 - feal.py
 - 3. Detailed Failure Evidence & Repro Steps
 - Milestone M1 Remediation: Tokenizer & Lexer Architecture Analysis (Explorer 2)
@@ -106,14 +107,14 @@
 - Handoff Report: Block Closure Execution, Lexical Scoping & Non-Local Returns (M3.2)
 - Constraints Scheduling Task
 - Project ActorII — Ground Truth Status & Architecture Session
-- .FBP_slice
+- .get_numAngles
 - test_release_gate.py
-- ThermoProTwin
+- lifecycle.py
 - gcloud.py
 - Milestone M6 Empirical Challenge Report (Challenger 2: Surfaces, Workspace & Class Library)
 - ContextOverflowCallback
 - TestVMClassLibraryAdversarialIntegration
-- ASTNode
+- ArrayLiteralNode
 - Technical Analysis: Dual-Mode Discriminator Leak Remediation in `is_authentic_1993_actor`
 - Handoff Report: Dictionary, Interval, and Geometry/Math Classes (Milestone M4)
 - 5. Verification Method
@@ -127,7 +128,7 @@
 - 1. Observation
 - 2. Logic Chain
 - 1. Observation
-- Actor1993Parser
+- aws.py
 - Handoff Report: Milestone M1 Remediation — CARET Return Assignment Precedence Fix
 - Handoff Report: 1993 Whitewater Actor Collection Hierarchy & Standard Library Design (Milestone 4)
 - 1. Observation
@@ -177,8 +178,8 @@
 - BRIEFING — 2026-10-21T10:44:00Z
 - 1. Observation
 - FEAL Differential Cryptanalysis
-- Agent
-- test_solver_termination.py
+- AgentSpec
+- ActorGrammarGraph
 - Forensic Audit Report — Milestone M4: Authentic 1993 Standard Class Library Port
 - BRIEFING — 2026-10-21T04:48:00Z
 - BRIEFING — 2026-10-21T04:49:30Z
@@ -219,7 +220,7 @@
 - BRIEFING — 2026-10-21T06:34:00Z
 - BRIEFING — 2026-10-21T07:44:00Z
 - TEST READY — Project ActorII Opaque-Box E2E Test Suite
-- WebSocketSurface
+- export_pack
 - DB WAL Recovery Task
 - TEST READY — Project ActorII Opaque-Box E2E Test Suite
 - Milestone M1 Remediation Handoff Report: Dual-Mode Discriminator Leak Fix
@@ -230,7 +231,7 @@
 - fix-git/tests/test_outputs.py
 - Fix Code Vulnerability
 - pre-push
-- WaylandDisplay
+- BpmnCategoryGovernanceConfig
 - BRIEFING — 2026-10-21T03:46:35Z
 - Forensic Audit & Milestone M1 Handoff Report: 1993 Whitewater Actor 4.1 Parser & AST
 - Forensic Audit Report: Milestone M6 White-Box Adversarial Coverage Hardening
@@ -264,15 +265,15 @@
 - Handoff Report — Milestone M2 Remediation Implementation
 - 1. Core Language Grammar & Syntax
 - install_hooks.sh
-- score_mapping_csv
-- Any
+- run_actor_vs_hermes_bench.py
+- ActorMemoryGraph
 - test_tokenizer_prototype.py
-- test_cli_install_identity.py
+- test_gsbucket_symlinks.py
 - Handoff Report: Milestone M1 Remediation — Lexer, Parser & Discriminator Remediation
 - Dispatch: Worker M5 (Interactive Visual Workspace & Surfaces)
 - What Was Done
 - Identifier
-- TestMemorySearchTool
+- MemoryStore
 - skeletal_animation_reproduction/_shared_eval.py
 - SessionManager
 - Sentinel Handoff Report — Project ActorII
@@ -307,7 +308,7 @@
 - ._execute_task_sync
 - BPMNGraph
 - test_self_evolution_benchmark.py
-- reference_sieve
+- convert_to_responses_api_items
 - Tournament Summary
 - Summary Results
 - Fix Git Task
@@ -527,7 +528,7 @@
 - entrypoint.sh
 - Benchmark #3 Report: 3-Harness Head-to-Head on `LongMemEval` (ICLR 2025) + `LOCOMO` (Snap Research)
 - test_feal_differential_cryptanalysis_attack
-- lifecycle.py
+- SubagentRegistry
 - start_server.sh
 - actorii
 - constraints-scheduling/tests/test.sh
@@ -536,7 +537,7 @@
 - fix-code-vulnerability/tests/test.sh
 - Results Comparison: No-Think Clade vs Thinking Clade (`ACTORII_ENABLE_THINKING=1`)
 - llm-inference-batching-scheduler/tests/test.sh
-- Any
+- BytecodeCompiler
 - judge_deterministic_only
 - test.sh script
 - setup.sh
@@ -550,7 +551,7 @@
 - Containerized Official Multi-Harness Benchmark Report
 - tools_web.py
 - Empirical A/B/C Benchmark Report: Active Engrams (Memory+Skill) vs Passive Graph-RAG vs RAM-Only OOP
-- .down_sample_volume
+- .FBP_slice
 - Containerized Official Multi-Harness Benchmark Report
 - openroad_sky130_ibex_pnr_signoff/scripts/verify_submission.py
 - Containerized Official Multi-Harness Benchmark Report
@@ -565,26 +566,26 @@
 - Containerized Official Multi-Harness Benchmark Report
 - Containerized Official Multi-Harness Benchmark Report
 - llm_socket_bridge.py
-- TestCollectionPackagingAndImports
+- TaskConfig
 - .RWLS
-- ale_claw/deployer.py
+- resolve_model
 - Benchmark #3 Report: 3-Harness Head-to-Head on `LongMemEval` (ICLR 2025) + `LOCOMO` (Snap Research)
-- EditFileTool
+- _wrap_with_cwd
 - Benchmark #3 Report: 3-Harness Head-to-Head on `LongMemEval` (ICLR 2025) + `LOCOMO` (Snap Research)
 - _make_interface
 - ActorII AgentHarness — Official OpenAI HumanEval & GSM8K Benchmark Report
 - KimiCodeDeployer
 - config_loader.py
 - SpatialDomainConfig
-- self_evolution_bench.py
+- Any
 - test_benchmark_scoreboard.py
 - Containerized Official Multi-Harness Benchmark Report
-- ReverseProxyTwin
-- convert_to_responses_api_items
-- TaskConfig
+- reverse_proxy.py
+- ThermoProTwin
+- Actor1993Parser
 - Active Backlog (Priority Order)
 - Containerized Official Multi-Harness Benchmark Report
-- TestTier3CrossFeatureInteractions
+- render_parts_dataset.py
 - Containerized Official Multi-Harness Benchmark Report
 - verify_ab_test_outputs.py
 - SelfEvolutionRunner
@@ -595,53 +596,53 @@
 - Containerized Official Multi-Harness Benchmark Report
 - Containerized Official Multi-Harness Benchmark Report
 - Containerized Official Multi-Harness Benchmark Report
-- is_authentic_1993_actor_robust
+- read_json
 - ExecTool
 - otel.py
-- actor_query
-- ConsolidatorBridge
+- Any
+- SessionState
 - EvaluationUnavailableError
 - prostate_imrt_matrad_reproduction/scripts/evaluate.py
 - normalize_to_canonical
 - score_logical_error_rates_bytes
 - QemuProvider
-- sanitize_items
+- test_grader_failure_handling.py
 - AnsibleOpsBridge
-- ScoreResult
+- FF5PublicReconstructionConfig
 - test_cailian_alignment_contract.py
-- TaskLoader
-- TaskDriver
-- definitional_chunks
+- ECGSuperclassConfig
+- actor_command
+- self_evolution_bench.py
 - Containerized Official Multi-Harness Benchmark Report
 - Containerized Official Multi-Harness Benchmark Report
 - bilby_textarena.py
 - test_digital_marketing_ab_report_judge.py
 - qa_answers_schema.json
-- FamilyRunner
+- _apply
 - validate_result_rows
-- ThermometerUI
-- replay.py
+- neuro_common.py
+- CostOptimizationConfig
 - make_live_provider
 - mpc_control_building_v1/scripts/verify_outputs.py
 - chroma_key_from_reference/_shared_eval.py
-- aws.py
+- MarcRemediationFolioOverlayConfig
 - SimGlucoseSafeBasalControlConfig
 - UVTaskConfig
 - test_merfish_contract.py
 - score_american_option_outputs.py
-- ActorBenchSuite
+- test_sandbox_liveness.py
 - robotics_blender_tabletop_reconstruction/main.py
 - SumoUrbanCalibrationConfig
 - healthcare_tcga_luad_survival_kras/scripts/score_outputs.py
 - test_spatial_domain_visual_contract.py
-- test_ltmle_evaluator_integrity.py
+- DataPipelineEtlConfig
 - _make_tool
 - test_amber_workflow_contracts.py
 - scene_restoration/main.py
-- TranscriptEntry
+- test_qwen_code.py
 - 2d_drawings_to_3d_bridge_model/main.py
-- render_parts_dataset.py
-- WebSocketSurface
+- ._run
+- BaseTaskSetup
 - cfr_game_theory_equilibrium/scripts/score_outputs.py
 - FluSightOfflineHospForecastConfig
 - WGS_Variant_Calling/main.py
@@ -649,9 +650,9 @@
 - shared.py
 - recsys_cold_start_instance_1/main.py
 - test_prostate_contract.py
-- sanitize_history
+- ClaudeCodeOtelCollector
 - HermesDeployer
-- Image
+- TranscriptEntry
 - sec_10k_financial_parsing/scripts/score_outputs.py
 - test_power_feeder_contract.py
 - get
@@ -663,13 +664,13 @@
 - Compress3dgsScenePlyConfig
 - music_transcription/main.py
 - test_inner_support_source_review.py
-- ._run_cypher
+- LinuxTaskConfig
 - _log
 - cell_tracking_instance_1/main.py
 - HangzhouMetroConfig
-- test_image_retention.py
+- OpenClawImageRetentionCallback
 - cli.py
-- test_gsbucket_symlinks.py
+- .syncLive
 - denoisingFilter
 - verify_k8s_migration.py
 - MPCheckpointConsolidationV2Config
@@ -677,41 +678,41 @@
 - test_odoo_postgres_scoring.py
 - CanonicalMessage
 - TextBlock
-- ECGSuperclassConfig
+- ltmle_targeted_bootstrap_simulation_study/main.py
 - leap_preprocessing_algorithms.py
 - score_audit_report.py
 - OnePagerBrandRefreshConfig
 - native_result_adapter.py
 - YeastColonyDetectionConfig
 - cua_mcp_server/src/index.js
-- .save_state
+- SAAKIPhenotypingConfig
 - Analog_Active/main.py
 - native_replay_family.py
-- ObermeyerBiasConfig
+- obermeyer_bias_reproduction/main.py
 - TaskConfig
 - CelegansNeuronTrackingConfig
 - Part
 - claude_code/telemetry.py
 - NativeStageModel
 - healthcare_sap_group_sequential_nsclc/main.py
-- NHANESConfounderSensitivityConfig
+- test_docker_layer_review.py
 - ProstateIMRTConfig
 - AtlasOutpostConfig
 - test_equity_formula_semantics.py
 - glm_lake_calibration/scripts/verify_outputs.py
-- ranking_node_feature_parity_recovery_instance_1/main.py
-- LocalCoderBridge
+- DualChannelLogger
+- test_host_preflight.py
 - test_hangzhou_public_contract.py
 - taxform_4_1/main.py
-- ECGRhythmConductionConfig
-- digital_marketing_ab_test_analysis_1/main.py
+- VerificationReport
+- build_replay_messages
 - CellTranslocationConfig
 - score_svg.py
 - object_generation/main.py
 - test_k8s_ci_cluster_prerequisites.py
-- ensure_cua_mcp_server
+- test_main_harness_regressions.py
 - BaseProjector
-- DataPipelineEtlConfig
+- digital_marketing_ab_test_analysis_1/main.py
 - pcap_enterprise_triage_01/main.py
 - verify_safe_recover.py
 - TaskConfig
@@ -721,11 +722,11 @@
 - test_project_migration_deterministic.py
 - uv_reproduction/scripts/remote_hard_eval.py
 - test_gcode_native_safety.py
-- ForgecodeDeployer
+- test_ltmle_evaluator_integrity.py
 - verifier
 - .load_param
 - score_workbook_bytes
-- llm_multimodal_binary_questions_sync
+- ObermeyerBiasConfig
 - public_health_mask_mandate_ratio/main.py
 - test_idp_scientific_contract.py
 - exact_diag_heisenberg_j1j2/scripts/verify_outputs.py
@@ -736,17 +737,17 @@
 - TranscriptPolicy
 - test_uv_evaluation_isolation.py
 - Terminus2Deployer
-- MarcRemediationFolioOverlayConfig
-- ToolLoggingCallback
-- run_actor_vs_hermes_bench.py
+- ConsolidatorBridge
+- .save_state
+- bootstrap_agent_harness
 - run_cognitive_battery.py
 - test_inner_support_parallel.py
-- KetcherSmilesTaskConfig
+- Any
 - sanitize_raw_image_bytes
-- AnalyzeImageTool
-- tasks/driver.py
-- SandboxExecutor
-- butterfly_flap_animation/main.py
+- ._normalize_inputs
+- HostBackend
+- TestTier3CrossFeatureInteractions
+- TaskConfig
 - 2d_drawings_to_3d_building_model/main.py
 - FormulaEvaluationError
 - wsi_tumor_localization_1/main.py
@@ -754,22 +755,22 @@
 - hst_acs_wfc_visit_reduction/main.py
 - run
 - test_inner_support_oss.py
-- kicad_navswitch_library_integration_release_002/main.py
+- sanitize_image_block
 - GrokCliDeployer
 - score_root_cause_analysis.py
 - LtmleTargetedBootstrapConfig
 - GLMLakeCalibrationConfig
-- .compressEpisodes
+- HarnessKnobProfile
 - blender_render_submission.py
 - release_gate.py
-- build_replay_messages
-- tools.py
+- TaskLoader
+- EditFileTool
 - agora_governance_classify_instance_1/scripts/score_outputs.py
 - human_mesh_animation_reproduction/main.py
 - _build_compacted_items_standalone
 - test_equity_research_workbook_robustness.py
-- ClaudeCodeOtelCollector
-- Any
+- NHANESConfounderSensitivityConfig
+- optimize_harness_knobs.py
 - ghidra_malware_config_extraction_01/main.py
 - score_particle_filter_outputs.py
 - pcb_layout_kicad_1/main.py
@@ -779,38 +780,38 @@
 - PromptBuilder
 - subagent_gui_protocol.py
 - TestHelpers
-- LinuxTaskConfig
-- test_image_retention_modes.py
+- DummyDeployer
+- native_model_contract.py
 - kicad_navswitch_library_integration_release_002/scripts/score_outputs.py
-- PowerFeederReliabilityConfig
-- TaskConfig
+- common_setup.py
+- _ENode
 - test_building_model_oss.py
-- common_config.py
-- datetime
+- test_baked_in_sandbox.py
+- BilbyPurpleRuntime
 - chroma_key_from_reference/scripts/remote_hard_eval.py
 - compare_project
 - test_openroad_budget.py
-- test_nsclc_evaluator_exit_status.py
+- test_analogy_engine.py
 - test_simglucose_evaluator_transport.py
 - pathscan.py
-- .history
-- BpmnCategoryGovernanceConfig
-- equity_research_summary/main.py
-- cost_optimization_1/scripts/score_outputs.py
+- HumanoidVelocityTrackingConfig
+- mose2_bse_absorption_soc/main.py
+- internal_employee_agent_instance_1/main.py
+- sanitize_history
 - K8sMigrationTaskConfig
-- LenacapavirTaskConfig
-- VerificationReport
+- test_octavus_cli_recording.py
+- Provider
 - native_pipeline.py
-- test_windows_evaluator_processes.py
-- HumanoidWbcPolicyEvaluationConfig
-- newyear_keygen2/main.py
-- amber_three_stage_mmgbsa_workflow_instance_1/main.py
-- JudgeInfrastructureError
 - aerobics_wc2026_portugal_trio_difficulty_scoring/main.py
-- _compute_embedding
-- CostOptimizationConfig
-- _ENode
-- reverse_proxy.py
+- 2d_drawings_to_3d_bridge_model/scripts/score_outputs.py
+- bpmn_category_governance_restructuring_l3/main.py
+- amber_three_stage_mmgbsa_workflow_instance_1/main.py
+- runtime_validation.py
+- score_file_payloads
+- wake_sleep.py
+- TaskConfig
+- GeneralTaskConfig
+- TaskDriver
 - test_idp_ensemble_contract.py
 - test_aerospace_science.py
 - dit_pipeline_cfg_alignment_fid_256_001/scripts/score_outputs.py
@@ -818,194 +819,193 @@
 - FDSDetectorReconstructionConfig
 - validate_report_md
 - test_bpmn_l3_contract.py
-- test_octavus_cli_recording.py
-- wake_sleep.py
+- JudgeInfrastructureError
+- PDFDocumentTwin
 - SseNorthboundProgrammaticTradingConfig
-- DualChannelLogger
+- score_mapping_csv
 - 2d_drawings_to_3d_bridge_model/scripts/render_human_views.py
 - 2d_drawings_to_3d_building_model/scripts/render_human_views.py
-- TestOpcodeSetExtensions
+- .load_data
 - LegalDrFeesConfig
 - MerfishTaskConfig
 - score_submission
-- bpmn_category_governance_restructuring_l3/scripts/score_output_bundle.py
-- test_inner_support_contract.py
+- newyear_keygen2/main.py
+- get_harness_knob
 - object_generation/scripts/remote_hard_eval.py
 - test_project_migration_linux.py
-- GenomeBrowserSvgConfig
+- VMReflectionBridge
 - vm_mcp_server/src/index.js
-- runtime_validation.py
-- reference_tremolo_timing
+- TestThreadsTwinActorCode
+- Agent
 - .get_gpu
-- TaskConfig
-- TaskConfig
+- FamilyRunner
+- run_memory_dreaming_eval.py
 - phonon_dispersion_thermodynamics/main.py
 - verify.py
 - _common.py
-- limit_history_turns
+- TestTracker
 - music_transcription/verification.py
 - test_chisel_alignment_contract.py
 - test_dit_scheduler_state_contract.py
 - test_hst_evaluator_errors.py
 - test_fetch_task_data.py
-- TestMilestone1Remediation
+- butterfly_flap_animation/scripts/score_outputs.py
 - TrajectoryBuilder
-- CFRGameTheoryConfig
-- .build
+- compress_3dgs_scene_ply/scripts/score_outputs.py
+- prompt.py
 - kimi_code/telemetry.py
 - OctavusCliDeployer
-- test_analyze_image_tool.py
+- .findAnalogies
 - OpenClaw CLI Runner — Integration Notes
 - terminus_2 (harbor) — Implementation Notes
 - evaluate_segmentation.py
 - paper_reproduction_instance_1/main.py
-- BilbyPurpleRuntime
-- teamwork_preview_explorer_m5_2/proposed_test_workspace_integration.py
+- HumanoidWbcPolicyEvaluationConfig
+- test_image_sanitization.py
 - leaptorch.py
-- HumanMeshAnimationReproductionConfig
+- build_system_prompt_report
 - compare_playback
 - test_project_migration_batch.py
 - test_inner_support_adapter.py
-- TokenUsage
+- ._run_mlebench_actor_worker
 - video_storyboard_001/main.py
 - Cursor CLI Integration Notes
 - Hermes Agent — Implementation Notes
-- run_standard_benchmarks.py
+- forbidden
 - LocalVerifierSession
-- HumanoidVelocityTrackingConfig
-- butterfly_flap_animation/scripts/score_outputs.py
-- ActorMemoryGraph
+- test_windows_evaluator_processes.py
+- butterfly_flap_animation/main.py
+- HumanMeshAnimationReproductionConfig
 - test_gcode_task.py
 - test_openroad_evaluator_contract.py
 - ContextFile
 - Codex -- Implementation Notes
 - RedditAIPostCodebookConfig
-- run_engram_ab_bench.py
+- nhanes_confounder_sensitivity_analysis/main.py
 - TaskConfig
 - humanoid_velocity_tracking_policy/main.py
-- SAAKIPhenotypingConfig
-- neuro_common.py
-- llm_ecosystem_privacy_audit_realdata_1/scripts/score_outputs.py
+- TokenUsage
+- EvaluationError
+- ScoreResult
 - test_uv_guide_contract.py
 - test_humanoid_wbc_policy_evaluation.py
 - test_obermeyer_contract.py
 - run_psych_profile.py
-- base_interface/__init__.py
-- GeminiCliDeployer
-- native_family_runner.py
+- BaseExecutor
+- .refreshFromTwin
+- LenacapavirTaskConfig
 - agents-last-exam/README.md
-- _FakeHTTPResponse
-- run_self_evolution_spec
-- exact_diag_heisenberg_j1j2/main.py
+- Image
+- AnalogyEngineBridge
+- causal_ihdp_ite_estimation_6a_v1/scripts/score_outputs.py
 - jetson_edge_agent.py
 - hst_acs_wfc_visit_reduction/scripts/score_outputs.py
 - runtime_executor.py
-- OctavusCliConfig
-- compare_pcm
-- test_docker_layer_review.py
+- test_merfish_hst_artifact_replay.py
+- run_engram_ab_bench.py
+- test_active_planner.py
 - PromptConfig
 - cua_mcp_server/package.json
-- .hasElements
-- GillespieGeneRegulatoryNetworkConfig
-- sniff_mime_from_bytes
-- metabase_bi_dashboard_01/main.py
-- parser/__init__.py
-- tool_smoke/main.py
-- image_sanitization.py
-- native_adapter.py
 - TaskConfig
-- openroad_sky130_ibex_pnr_signoff/main.py
-- score_research_answers.py
-- TestLogAssistantText
+- nsclc_radiomics_cox_signature_v1/main.py
+- limit_history_turns
+- metabase_bi_dashboard_01/main.py
+- OctavusCliConfig
+- filterSequence
+- causal_ihdp_ite_estimation_6a_v1/main.py
+- metrics.py
+- test_physical_public_output_contracts.py
+- agentbeats_purple_agent.py
+- ActivePlannerBridge
+- test_agentbeats_purple_agent.py
 - ZDockHivDimerConfig
 - blender_render_object_views.py
-- _AtomTable
+- check_delivery
 - score_audio_remote.py
 - blender_render_material_views.py
 - blender_render_multipart_material_views.py
-- SubagentRegistry
+- test_tail_reconcile.py
 - environment
-- gcode/main.py
+- EGT710TaskConfig
 - Development Rules
-- test_baked_in_sandbox.py
+- archive_agentbeats_tapes.py
 - Antigravity CLI Integration Notes
-- metrics.py
+- native_adapter.py
 - vm_mcp_server/package.json
-- .load_data
+- EvolutionSpec
 - aliyun/import_images.sh
 - run_tests.py
-- TestIntervalAdversarialStress
-- native_model_contract.py
+- reference_tremolo_timing
+- test_octavus_cli_launch.py
 - SeparatedBandedLU
-- build_system_prompt_report
-- _eval_block
+- test_saas_region_resolution.py
+- test_session_integration_regressions.py
 - gillespie_gene_regulatory_network/scripts/score_outputs.py
 - blender_eval_submission.py
-- .post_event
+- MinimaxTicTacToeBot
 - TrackInfo
-- ParserChallenger
+- computational_materials_science/main.py
 - test_business_clinical_audit_repairs.py
 - test_gcode_native_geometry.py
 - LocalSession
 - test_inner_support_resource_budget.py
 - test_tabletop_lighting_fairness.py
 - Antigravity CLI Agent (`agy`)
-- .print_parameters
+- .BlurFilter2D
 - aws/import_images.sh
-- EvaluationError
+- detect_external_json_tool_protocol
 - prepare_workspace.py
 - test_sparring_gym.py
-- _user_image_msg
+- test_range_cmd.py
 - atwood_2022_measles_vaccine_reproduction/scripts/score_outputs.py
 - test_aerospace_contract.py
 - LocalSession
 - test_music_transcription_oss.py
 - Low-Thrust Orbit Transfer: LEO to GEO - Problem Specification
-- Any
+- test_sse_read.py
 - Droid (Factory AI CLI) Integration Notes
 - basel_operational_risk_bia_cn/scripts/score_outputs.py
-- test_octavus_cli_launch.py
-- TestArrayAndIndexedStress
-- test_octavus_cli_prereqs.py
+- _resolve_timeout
+- Shell
 - mee_dynamics.py
 - native_geometry.py
 - iter_motions
-- test_memory_graph_cypher_guards_and_helpers
-- convert_markdown_tables_for_mobile
-- limited_angle_ct_dps_reconstruction/main.py
-- DisplaySurface
-- cell_translocation_analysis/scripts/score_outputs.py
-- serialize_messages_for_summary
-- ball_phantom_calibration
+- calibrate_model_knobs.py
+- Bilby Independent Memory & DreamingCycle v16 Evaluation (2026-12-03)
+- bootstrap_ssh.py
+- test_project_migration_judge_resume.py
+- Any
+- ParserChallenger
+- MoSe2BSEAbsorptionSOCConfig
 - remote_score.py
 - test_bpmn_l3_artifact_formats.py
 - test_equity_header_fairness.py
 - NativeComponentTests
 - test_k8s_secret_bindings.py
 - test_ltmle_computed_references.py
-- TestDictionaryAdversarialStress
-- resolve_llm_judge_model
+- LpNorm
+- high_to_low_modeling/main.py
 - Cursor CLI Agent (`cursor-agent`)
 - Grok CLI External Agent
 - OpenHands CLI -- Implementation Notes
 - app.js
-- LegalMAConsistencyAuditConfig
+- Bilby Independent Memory & DreamingCycle v16 Evaluation (2026-12-03)
 - publish_qemu_images.py
 - generate_alt_references.py
-- FakeSession
+- BlockNode
 - aerobics_wc2026_portugal_trio_difficulty_scoring/scripts/verify_outputs.py
 - verify_climate.py
-- .apply_volume_mask
-- TestBuildCompactedItemsCanonical
-- make_archive
+- histogramSparsity
+- BooleanLiteral
+- CallNode
 - test_prompt_builder.py
 - FakeProcess
-- AnalogyEngineBridge
-- describe_mesh
+- AnalyzeImageTool
+- 2d_drawings_to_3d_building_model/scripts/score_outputs.py
 - run_github_release_sweep.sh
 - Containerized Official Multi-Harness Benchmark Report
 - Containerized Official Multi-Harness Benchmark Report
-- test_active_planner.py
+- test_octavus_cli_prereqs.py
 - vm_mcp_server
 - Codex
 - Google Cloud VMs: command-first quickstart
@@ -1013,23 +1013,23 @@
 - full_dem_matrices
 - paper_reproduction_instance_1/scripts/score_outputs.py
 - Containerized Official Multi-Harness Benchmark Report
-- forbidden
-- DitPipelineCfgAlignmentConfig
+- _sme_align
+- dit_pipeline_cfg_alignment_fid_256_001/main.py
 - ordered_controls_preserved
 - build_camera_sequences.py
 - TestSearch
-- Report
-- test_shim_treats_input_image_blocks_as_images_too
-- OpenClawComputerAgent
+- IndexGetNode
+- ball_phantom_calibration
+- TestBuildCompactedItemsCanonical
 - test_aerospace_evaluator_boundary.py
 - test_bpmn_l3_senior_escalation.py
 - test_chroma_runtime.py
-- causal_ihdp_ite_estimation_6a_v1/scripts/score_outputs.py
+- .simulateBranches
 - test_inner_support_hex.py
 - _Session
-- .listLearnedProducts
-- .findAnalogies
-- test_network_topology_tailnet_ownership_and_relay_ssrf_guards
+- BilbyA2AExecutor
+- test_healthcare_postvalidation.py
+- _FakeHTTPResponse
 - cua_mcp_server
 - Droid (Factory AI CLI) Agent
 - forgecode -- Agent Implementation Notes
@@ -1040,19 +1040,19 @@
 - test_openclaw_memory_store.py
 - TestDelegationSection
 - test_bootstrap.py
-- .forward
-- tool_smoke_win/main.py
-- qm9_mmff94_forcefield_survey_1/main.py
+- is_authentic_1993_actor_robust
+- TV
+- .apply_volume_mask
 - Memory
 - forgecode (tailcallhq/forge)
 - Grok CLI Integration Notes
 - ale_ubuntu22_docker/entrypoint.sh
-- analogy_engine.py
-- mota_exploration/main.py
+- _AtomTable
+- amber_three_stage_mmgbsa_workflow_instance_1/scripts/verify_submission.py
 - .rampFilterVolume
-- HighToLowTaskConfig
+- Project Stabilize Bilby — Master Kanban
 - score_cicd
-- check
+- Program Charter: Project Stabilize Bilby (`ActorII` Compound Policy & Knob Optimization)
 - build_reference_v2.py
 - extract_scene_metrics.py
 - nsclc_radiomics_cox_signature_v1/scripts/verify_outputs.py
@@ -1061,30 +1061,30 @@
 - test_cua_x11_paste.py
 - 2. Terminal-Bench (`tbench.ai` / Harbor)
 - test_k8s_terraform_validation.py
-- _sme_align
+- openroad_sky130_ibex_pnr_signoff/main.py
 - ale-claw harness — readability/refactor audit
-- .size
+- IndexSetNode
 - ALE Claw
 - Grok Build Agent
 - OpenClaw CLI Agent
 - Qwen Code
 - ale-ubuntu22-docker image build
 - Local QEMU/KVM provider
-- bpmn_category_governance_restructuring_l3/main.py
-- go_game_reconstruction_1/main.py
+- sniff_mime_from_bytes
+- check
 - .extraColumnsForOffsetScan
 - run_hidden_suite.py
 - verify_sgf.py
 - generate_ref_stls.py
 - controller_template.py
 - sumo_urban_am_peak_calibration/scripts/verify_submission.py
-- TestMemoryGetTool
+- main
 - egt710_table1_smiles_extraction/scripts/verify_submission.py
-- TestMemoryWriteTool
+- definitional_chunks
 - ActorIIGameAgent
 - test_sumo_geh_duration.py
-- OpenClawTrajectorySaverCallback
-- ._normalize_inputs
+- _norm_sym
+- RealLiteral
 - Gemini CLI Integration Notes
 - Gemini CLI External Agent
 - Octavus Agent CLI
@@ -1093,21 +1093,21 @@
 - fetch_task_data.sh
 - mp_checkpoint_consolidation_v2/scripts/score_outputs.py
 - validate_native.py
-- 2d_drawings_to_3d_building_model/scripts/score_outputs.py
+- .download_history
 - Scientific model: normal-affine-v2.1.0
 - TestInitSession
 - TestReadFile
 - test_inner_support_junction.py
 - test_project_migration_monitor_outputs.py
 - Context
-- test_saas_region_resolution.py
+- _DiffusionPipeline
 - Muse Code
 - custom_startup.sh
 - ALE QEMU runner image
 - Run or upgrade to ALE v1.1
 - .convert_to_modularbeam
 - .set_gpus
-- .displayVolume
+- MethodRef
 - Autodesk Civil 3D 2024
 - Autodesk PowerMill 2025
 - Moldex3D 2025
@@ -1116,7 +1116,7 @@
 - Steinberg Cubase 15
 - Steinberg Dorico 6
 - Host and task environments
-- TestEmpiricalDeepRecursion
+- FakeSession
 - evaluate_submission.py
 - check_collision
 - native_stock_driver.cpp
@@ -1127,7 +1127,7 @@
 - Hangzhou Simulation Contract v2
 - Butterfly Flap Animation Task
 - public/audio_delivery.py
-- MinimaxTicTacToeBot
+- test_inner_support_contract.py
 - Segmentation Brief
 - Kubernetes Payment API Root-Cause Analysis
 - Memory
@@ -1150,11 +1150,11 @@
 - test_sumo_urban_am_peak_calibration.py
 - ConnectFourTacticalBot
 - serve.py
-- .set_default_volume
-- .LowSignalCorrection2D
-- .set_angles
-- .save_param
-- TestEmpiricalSieveScaling
+- .draw
+- test_nsclc_evaluator_exit_status.py
+- .post_event
+- .set_FORBILD
+- _decode_data_uri
 - matrad-rtplan/install.sh
 - Cataloging Remediation Policy
 - Betonwerk Katzenberger architectural reconstruction
@@ -1214,8 +1214,7 @@
 - install_interpreter.py
 - open_cam.py
 - preview_stock.py
-- sanitize_thinking_signatures
-- _wrap_with_cwd
+- supports_authentic_grammar
 - ALE_SLICE_REPORT.md
 - ale_qemu/entrypoint.sh
 - healthcheck.sh
@@ -1283,37 +1282,37 @@
 - audience-segmentation-runtime
 - cfr-game-theory-equilibrium-runtime
 - power-10kv-feeder-reliability-001-input
-- dit_pipeline_cfg_alignment_fid_256_001/main.py
-- _DiffusionPipeline
-- MethodRef
+- test_inner_support_remote.py
+- .displayVolume
+- normalize_provider_model_and_endpoint
 - LocalOpenAIAgent
-- _instantiate_pipeline
-- TestIdentifierPreservation
 - Bilby Psychological & Behavioral Phenotyping Profile
-- prepare_output
-- CuaResponse
-- .insert
-- .atPut
-- BlockDescriptor
-- _DummyScheduler
-- TestRegistration
-- test_openclaw_transcript_format.py
-- .get_bootstrap_context
-- badPixelCorrection
-- .LowSignalCorrection
-- cli_args
-- supports_authentic_grammar
+- Review Scope (Priority Order)
+- test_telegram_context_compact_clearscratch_and_new_hygiene
+- .summary
+- .set_default_volume
+- make_proxy_handler
+- .LowSignalCorrection2D
+- .set_angles
+- .save_param
+- _FakeHTTPResponse
+- ensure_valid_ordering
+- TestCollectionPackagingAndImports
+- .attachTwin
+- normalize_value
+- analogy_engine.py
+- EvolutionTest
 
 ## God Nodes (most connected - your core abstractions)
-1. `ActorVM` - 457 edges
+1. `ActorVM` - 478 edges
 2. `BaseTaskSetup` - 301 edges
 3. `tomographicModels` - 294 edges
 4. `LinuxTaskConfig` - 222 edges
-5. `actor_query()` - 209 edges
-6. `parse_actor()` - 196 edges
+5. `actor_query()` - 210 edges
+6. `parse_actor()` - 201 edges
 7. `TrajectoryBuilder` - 175 edges
 8. `SandboxHandle` - 151 edges
-9. `Dictionary` - 146 edges
+9. `Dictionary` - 148 edges
 10. `AgentRunResult` - 137 edges
 
 ## Surprising Connections (you probably didn't know these)
@@ -1331,87 +1330,87 @@
 ## Import Cycles
 - 4-file cycle: `src/actorii/bridge/__init__.py -> src/actorii/vm.py -> src/actorii/classes/__init__.py -> src/actorii/classes/concurrency.py -> src/actorii/bridge/__init__.py`
 
-## Communities (1387 total, 361 thin omitted)
+## Communities (1385 total, 369 thin omitted)
 
 ### Community 0 - "ActorVM"
 Cohesion: 0.01
-Nodes (233): Verify max_stack_depth triggers StackOverflowError and prevents infinite hang., Verify authentic Smalltalk/Actor non-local return through multiple nested…, Verify dot field access stack neutrality and Python class receiver guard., test_field_access_and_python_class_receiver(), test_vm_non_local_return_unwinding(), test_vm_recursion_limit(), Independent Forensic Verification Script for R1 (Authentic 1993 Benchmarks)., test_fractal() (+225 more)
+Nodes (220): Verify max_stack_depth triggers StackOverflowError and prevents infinite hang., Verify authentic Smalltalk/Actor non-local return through multiple nested…, Verify dot field access stack neutrality and Python class receiver guard., test_field_access_and_python_class_receiver(), test_vm_non_local_return_unwinding(), test_vm_recursion_limit(), Independent Forensic Verification Script for R1 (Authentic 1993 Benchmarks)., test_fractal() (+212 more)
 
-### Community 1 - "test_leaps12_integration.py"
-Cohesion: 0.05
-Nodes (36): harness_env(), fixture, Leaps 1 & 2 Integration Tests (`tests/test_leaps12_integration.py`). Verifies…, Test live recommendMode dispatch via Actor VM., Test live simulateBranches dispatch leaving live VM state 100% untouched., Test live recordDeadEnd and recallDeadEnds via Actor VM., Test live compressEpisodes dispatch via Actor VM., Test live proveEquivalence dispatch for equivalent & non-equivalent expressions. (+28 more)
+### Community 1 - "Interval"
+Cohesion: 0.03
+Nodes (54): Stress-test Interval step directions, bounds, and progression calculation., object_as_string(), object_clone(), object_error(), object_init(), object_is_equal(), object_is_identical(), object_is_not_equal() (+46 more)
 
-### Community 2 - "test_session_integration_regressions.py"
-Cohesion: 0.05
-Nodes (51): _maybe_sanitize_screenshot(), Resize/transcode a base64-encoded screenshot per OpenClaw image limits. Returns…, model_credentials(), Use explicit gateway credentials only for models on the same provider., _accumulate_usage(), _build_gui_agent(), _build_system_prompt(), _describe_action_dict() (+43 more)
+### Community 2 - "ASTNode"
+Cohesion: 0.06
+Nodes (19): ASTNode, EarlyBoundNode, IfNode, LoopNode, MethodDef, NowNode, _parse_actor_1993(), Any (+11 more)
 
 ### Community 3 - "TestTier2BoundaryCases"
 Cohesion: 0.02
-Nodes (59): B2.2: Scoping to metaclass defines class-level methods., B2.4: Active scoping strings with excessive newlines and comments., B2.5: Hierarchy lookup on undeclared class returns None gracefully., B3.1: Method with 0 extra arguments and 0 local variables., B3.4: Method with empty/trivial body., B4.1: Action handler registered for single numeric ID (e.g. 101)., B4.2: Action handler selector range spanning [102..106]., B4.3: Action handler handling inverted or empty range bounds safely. (+51 more)
+Nodes (60): B2.2: Scoping to metaclass defines class-level methods., B2.4: Active scoping strings with excessive newlines and comments., B2.5: Hierarchy lookup on undeclared class returns None gracefully., B3.1: Method with 0 extra arguments and 0 local variables., B3.4: Method with empty/trivial body., B4.1: Action handler registered for single numeric ID (e.g. 101)., B4.2: Action handler selector range spanning [102..106]., B4.3: Action handler handling inverted or empty range bounds safely. (+52 more)
 
-### Community 4 - "VMSandboxBridge"
-Cohesion: 0.03
-Nodes (76): Return the underlying wrapped Python object., _append_collection(), _clean_complete_summary(), extract_actor_action(), _is_harness_method_overridden(), _is_incomplete_thought_prose(), _is_likely_actor_code(), _is_mutating_shell_action() (+68 more)
+### Community 4 - "DisplaySurface"
+Cohesion: 0.05
+Nodes (21): DisplaySurface, Add a child widget to this window., Remove a child widget., Set keyboard focus to a widget., Render the window and all children to HTML5-ready format. Generates an HTML div…, Abstract base class for display surfaces. The 1993 actor language was Windows-…, Serialize pixel data as HTML-ready representation., Clear the surface to a background color. (+13 more)
 
-### Community 5 - "parse_actor"
+### Community 5 - "ActorArray"
 Cohesion: 0.01
-Nodes (131): CompilerStressHarness, TestResult, Disassembler, Test 1: Verify completeness and non-collision of Opcode registry., Test 2: Verify disassembly fidelity across synthetic, historical ACT, and…, Test 3: Verify exact instruction sequences for SIEVE.ACT and SIEVE1.ACT., Test 4: Verify backward compatibility with legacy Pythonic AST nodes., Test 5: Measure compiler throughput across historical classes and benchmarks. (+123 more)
+Nodes (245): Verify authentic widget resolution, error handling on missing widgets, and eval…, test_workspace_widget_resolution_and_eval(), test_collections_and_set(), test_gui_widgets(), TestHarness, run_ui_action_tests(), Verify that WaylandDriver.resize cleanly calls surface.resize without crash., Stress tests _eval_source, ui_event, and inspect_object in websocket_server.py. (+237 more)
 
-### Community 6 - "display/__init__.py"
+### Community 6 - "WebSocketSurface"
 Cohesion: 0.03
-Nodes (38): ABC, DisplayDriver, GraphicsContext, Pixel format string (e.g., 'argb32', 'rgb24', 'xrgb8888')., Get pixel color at coordinates (x, y). Returns color as hex string (e.g.,…, Set pixel color at coordinates (x, y)., Present the completed frame to the display. Wayland: commit the buffer…, Mark a region as needing redisplay. Wayland: wl_surface.damage(x, y, w, h)… (+30 more)
+Nodes (48): ABC, DisplayDriver, GraphicsContext, Pixel format string (e.g., 'argb32', 'rgb24', 'xrgb8888')., Get pixel color at coordinates (x, y). Returns color as hex string (e.g.,…, Set pixel color at coordinates (x, y)., Present the completed frame to the display. Wayland: commit the buffer…, Mark a region as needing redisplay. Wayland: wl_surface.damage(x, y, w, h)… (+40 more)
 
 ### Community 7 - "tomographicModels"
 Cohesion: 0.01
-Nodes (95): r"""Calculates a cost metric for the given CT geometry perturbations Note that…, rebin data from a curved array of detector modules Note that if your data is…, rebin data from fan-beam to parallel-beam or cone-beam to cone-parallel The CT…, replaces specified region in projection data with other projection data This…, Sets the order of the dimensions of the volume WARNING: multi-GPU processing…, Set offsetX parameter which defines the central z-slice location (mm) of the…, Set offsetY parameter which defines the central z-slice location (mm) of the…, This should be considered a private class function (+87 more)
+Nodes (91): r"""Calculates a cost metric for the given CT geometry perturbations Note that…, rebin data from a curved array of detector modules Note that if your data is…, rebin data from fan-beam to parallel-beam or cone-beam to cone-parallel The CT…, replaces specified region in projection data with other projection data This…, Sets the order of the dimensions of the volume WARNING: multi-GPU processing…, This should be considered a private class function, Copies the given argument to a numpy array (on the cpu), Sets logging level to logERROR This logging level prints out the fewest… (+83 more)
 
-### Community 8 - "ActorInheritanceHierarchy"
-Cohesion: 0.02
-Nodes (112): main(), Self-Hosting Dogfood Orchestrator: ActorII Implements 3 Novel Pathway Upgrades…, run_spec(), SpecResult, callable, ActorMethodSynthesizer, _default_valkyrie_endpoints(), _engine_mode_file_path() (+104 more)
-
-### Community 9 - "test_qwen_code.py"
+### Community 8 - "HostWorkspaceBridge"
 Cohesion: 0.08
-Nodes (29): redact(), Retain this launch's session evidence without copying application profiles., QwenCodeConfig, Configuration for the official Qwen Code CLI., QwenCodeDeployer, Parse NDJSON messages and authoritative cumulative usage., Separate stream events from the terminal result summary., Qwen Code CLI (official npm package) in-sandbox deployer. (+21 more)
+Nodes (29): _atomic_write_text(), HostWorkspaceBridge, Path, Validate that `cmd_str` contains no forbidden host/service/network/cron…, Atomically write UTF-8 text to `target` using a unique sibling temporary file., Transactional Host Workspace I/O & Shell Bridge exposed as `Actor[#Host]`., Discard all uncommitted Copy-on-Write VFS overlay buffers., Read a bounded slice of `path` (`start_line..end_line`, 1-based inclusive) with… (+21 more)
+
+### Community 9 - "BilbyTelegramGateway"
+Cohesion: 0.09
+Nodes (20): BilbyTelegramGateway, main(), Any, Path, Fetch and process one batch of updates from Telegram `getUpdates`., Start the continuous Telegram long-polling loop., Process any local supervisor tasks/notifications dropped into…, Isolate `chatLog` and `scratchpad` per Telegram `(chat_id, thread_id)` topic so… (+12 more)
 
 ### Community 10 - "CostModel"
 Cohesion: 0.07
 Nodes (29): align(), CostConsts, CostModel, Encapsulates the cost and latency calculations for a given granularity. Use…, Compute the sum of squares of ``a, a+1, ..., a+n-1``. Closed-form helper for…, Compute cost, pad and latency metrics for a single batch. The ``reqs`` iterator…, Given a mapping of request_id to request objects and a list of plan…, Calculate sequential execution time cost. Simulates batches executing… (+21 more)
 
-### Community 11 - "test_conversational_polish.py"
-Cohesion: 0.06
-Nodes (42): main(), _to_plain(), format_last_turn_trace(), Dual-Channel Telemetry, Pytest State Isolation, and Mobile HTML Formatting for…, Format the most recent turn's Actor 4.1 execution trace on demand for `/last`., MonkeyPatch, Path, Comprehensive test suite for ActorII & Bilby Conversational Polish (Phases… (+34 more)
-
-### Community 12 - "OpenClawCliDeployer"
-Cohesion: 0.03
-Nodes (126): OpenClawCliConfig, OpenClawCliConfig: per-episode knobs for the OpenClaw CLI deployer. OpenClaw is…, Tunables for :class:`OpenClawCliDeployer`. Standalone config (no shared base).…, _diagnose_failure(), _is_result_envelope(), OpenClawCliDeployer, _parse_stderr_json(), OpenClawCliDeployer with an episode-local OpenClaw gateway. Official npm… (+118 more)
-
-### Community 13 - "_apply"
-Cohesion: 0.10
-Nodes (16): apply_openclaw_cache_markers(), _apply_system_cache(), OpenClaw prompt-cache policy — sliding cache_control breakpoints. Reproduces…, Mark the system prompt for caching, splitting at the boundary if present. The…, Return True iff Anthropic ``cache_control`` markers are honored for ``model``.…, Apply OpenClaw's sliding-breakpoint cache_control pattern in-place. Mutates…, _strip_block_cache_control(), supports_anthropic_cache() (+8 more)
-
-### Community 14 - "BaseTaskSetup"
+### Community 11 - "ActorWorkspace"
 Cohesion: 0.02
-Nodes (51): BaseTaskSetup, credentials_local_dir(), _inject_required_credentials(), Common task setup base for Agent-LE tasks., Operator-side directory holding agent-credential source files., Unified entry point for per-task setup. The framework's hook point for any per-…, Framework-managed pre-setup hook. Currently injects credentials declared in…, Task-specific setup. Default is no-op. Override only when the work is genuinely… (+43 more)
+Nodes (112): Verify authentic buffer reallocation, pixel preservation, and clamping in…, test_wayland_resize_authenticity(), test_wayland_shm(), test_workspace_and_websocket_live(), main(), test_section_1_eval_persistence(), test_section_2_complex_expressions(), test_section_3_error_recovery() (+104 more)
 
-### Community 15 - "GeneralTaskConfig"
+### Community 12 - "AgentRunResult"
+Cohesion: 0.02
+Nodes (129): OpenClawCliConfig, OpenClawCliConfig: per-episode knobs for the OpenClaw CLI deployer. OpenClaw is…, Tunables for :class:`OpenClawCliDeployer`. Standalone config (no shared base).…, _diagnose_failure(), _is_result_envelope(), OpenClawCliDeployer, _parse_stderr_json(), OpenClawCliDeployer with an episode-local OpenClaw gateway. Official npm… (+121 more)
+
+### Community 13 - "LocalExecutor"
 Cohesion: 0.06
-Nodes (23): build_task(), FinanceFamilyConfig, Shared helpers for canonical finance annual-report task families., Canonical config for one finance task family variant., variant_specs_for_task(), variant_tag(), VariantSpec, GeneralTaskConfig (+15 more)
+Nodes (40): Install Python deps declared in the agent's ``pyproject.toml``. Called by entry…, main(), Supervise Docker deployers and background tools until completion or timeout., LocalExecutor, Host substrate with per-run process containment., _JobAccounting, _JobBasicLimits, _JobLimits (+32 more)
+
+### Community 14 - "actor_query"
+Cohesion: 0.02
+Nodes (62): EnvironmentNodeDriver, Python hardware driver wrapped for ActorII with capability-gated selectors., actor_query(), Decorator marking a Python method or `@property` as a Tier 0 Read-Only Actor…, currentThread(Actor[#Threads])!! — name of the executing OS thread., maxWorkers(Actor[#Threads])!!, activeTasks(Actor[#Threads])!! — tasks currently executing., stats(Actor[#Threads])!! — submitted/completed/failed/cancelled counters. (+54 more)
+
+### Community 15 - "ar_full_300/main.py"
+Cohesion: 0.07
+Nodes (30): evaluate(), load(), Expert Note: `ar_full_1500` is the large-scale full extraction stress test.…, TaskConfig, evaluate(), load(), Expert Note: `ar_full_300` evaluates full-flow extraction on a mid-size corpus.…, TaskConfig (+22 more)
 
 ### Community 16 - "Any"
-Cohesion: 0.06
-Nodes (17): Any, Map receiver to a new collection using a one-argument block. Source:…, Filter collection: return subset where aBlock evaluates to truthy. Smalltalk…, Authentic 1993 Whitewater Actor method name for select. Source:…, Filter collection: return subset where aBlock evaluates to falsy., Return element at 0-based index. Raises IndexError if out of bounds. Source:…, Store val at 0-based index. Raises IndexError if out of bounds., Authentic 1993 Actor indexing write: put(coll, val, index). Source:… (+9 more)
+Cohesion: 0.02
+Nodes (80): Verify authentic set semantics, uniqueness, unhashable handling, and VM…, test_actorset_authenticity(), ActorCollection direct instantiation: document len() error and verified fix., ActorCollection, ActorIndexedCollection, ActorSet, _is_int(), Any (+72 more)
 
-### Community 17 - "HostWorkspaceBridge"
-Cohesion: 0.07
-Nodes (31): _atomic_write_text(), classify_class_ring(), HostWorkspaceBridge, is_host_lockdown(), _norm_sym(), Any, Path, Minimal Transactional Host Workspace Bridge (`Actor[#Host]`) & VM Reflection… (+23 more)
+### Community 17 - "actorii/harness/__init__.py"
+Cohesion: 0.01
+Nodes (326): Independent forensic verification script for Milestone M6. Audits authentic…, Independent Forensic Verification Script for R2 (Core 1993 Class Library Port)., Independent Forensic Verification Script for R3 (Interactive Visual Workspace)., Milestone M5 End-to-End WebSocket Interactive Workspace Integration Test Suite.…, Verify querying classes list from ActorInheritanceHierarchy over WebSocket., Verify inspecting live objects in the Actor global dictionary over WebSocket., Verify querying a non-existent object returns graceful not found response., Verify ui_event routes action messages (#selected) into ActorVM. (+318 more)
 
-### Community 18 - "WebSocketSurface"
-Cohesion: 0.06
-Nodes (38): main(), test_section_1_eval_persistence(), test_section_2_complex_expressions(), test_section_3_error_recovery(), test_section_4_get_classes(), test_section_6_network_roundtrip(), test_websocket_driver_resize(), _build_mobile_thermometer_page() (+30 more)
+### Community 18 - "VMSandboxBridge"
+Cohesion: 0.02
+Nodes (120): Return the underlying wrapped Python object., is_host_lockdown(), Return True when running in production host-lockdown mode…, _append_collection(), _clean_complete_summary(), _clean_xml_wrapper_lines(), extract_actor_action(), _is_harness_method_overridden() (+112 more)
 
-### Community 19 - "ActivePlannerBridge"
-Cohesion: 0.06
-Nodes (48): ndarray, ActivePlannerBridge, _actor_to_py_value(), _binary_belief_from_uncertainty(), _build_action_matrices(), _compute_efe_single_numpy(), _compute_efe_single_pymdp(), _dead_end_id() (+40 more)
+### Community 19 - "active_planner.py"
+Cohesion: 0.24
+Nodes (16): ndarray, _binary_belief_from_uncertainty(), _build_action_matrices(), _compute_efe_single_numpy(), _compute_efe_single_pymdp(), _normalize_columns(), _normalize_prob_vector(), _normalized_entropy() (+8 more)
 
 ### Community 20 - "Milestone M1 Analysis & Specification: Expressions, Closures, Indexing, Early-Bound & Control Flow"
 Cohesion: 0.05
@@ -1419,43 +1418,43 @@ Nodes (43): 10. Summary & Sign-off, 1. Executive Summary, 2.1 Current Expression
 
 ### Community 21 - "_make_messages"
 Cohesion: 0.03
-Nodes (73): chunk_messages_by_token_share(), compact_messages(), compute_adaptive_chunk_ratio(), Repair orphaned tool_use/tool_result pairs in a message list. Algorithm…, Split out the last N turns (+ their tool responses). A "turn" is counted per…, Split messages into ``parts`` chunks targeting equal token budgets. Adapted…, Dynamically adjust chunk ratio based on average message size. Adapted from…, Summarize a chunk of messages via the shared helper runtime adapter. Args:… (+65 more)
+Nodes (73): chunk_messages_by_max_tokens(), chunk_messages_by_token_share(), compact_messages(), compute_adaptive_chunk_ratio(), _compute_kept_budget(), _is_oversized_for_summary(), Context compaction & summarization pipeline. Split out of context.py: budget-…, # NOTE: This synthetic string is intentionally distinct from canonical.py's (+65 more)
 
-### Community 22 - "SandboxHandle"
+### Community 22 - "TaskDataSpec"
+Cohesion: 0.04
+Nodes (92): Task-side data shapes. Currently just :class:`TaskDataSpec` — the contract…, Where a task's data lives and what to stage where. Populated by ``TaskLoader``…, TaskDataSpec, _count_output_files(), _docker_container(), _output_dir(), _promote_qemu_output(), pull_to_host() (+84 more)
+
+### Community 23 - "RunUnit"
 Cohesion: 0.05
-Nodes (89): A live cua-server target + the API to act on it. Returned by…, Read ``path`` as bytes. Raises :class:`FileNotFoundError` if the path does not…, UTF-8 decode of :meth:`read_file`. Raises the same exceptions., SandboxHandle, Where a task's data lives and what to stage where. Populated by ``TaskLoader``…, TaskDataSpec, _count_output_files(), _docker_container() (+81 more)
+Nodes (55): EnvironmentSpec, ExperimentSpec, OutputSpec, ProviderSpec, ExperimentSpec dataclasses — pure data, no IO. Built by…, Where the on-disk run dirs go., One concrete (agent, task, variant) tuple to execute., Per-unit outcome. No aggregation; the Runner returns ``list[UnitResult]``. (+47 more)
 
-### Community 23 - "bootstrap_agent_harness"
-Cohesion: 0.02
-Nodes (114): main(), Any, run_audit(), bootstrap_agent_harness(), load_harness_system_prompt(), Load `agent_harness.act` into `vm` and instantiate `Actor[#Harness]` /…, Build the active harness system prompt, appending an optional local host…, Tests the 1993 Actor 4.1 `AgentHarness` class (`agent_harness.act`) inside… (+106 more)
+### Community 24 - "CompiledMethod"
+Cohesion: 0.05
+Nodes (48): IntEnum, Guardrails Subsystem for ActorII (`actorii.guardrails`). Provides: -…, ActorCodeJudge, JudgeVerdict, _parse_judge_json_object(), Any, Semantic & Invariant Judge for ActorII Mutations (`actorii.guardrails.judge`).…, Evaluates compiled Actor methods against deterministic invariants and optional… (+40 more)
 
-### Community 24 - "test_analogy_engine.py"
-Cohesion: 0.14
-Nodes (18): _actor_to_py_value(), Convert Actor `Dictionary`, `ActorArray`, or `Symbol` objects into Python…, Unit tests for the MAC/FAC Structural Analogy Engine (`AnalogyEngineBridge`)., Unmapped base relations with mapped endpoints project concrete target…, Gentner's Systematicity Principle: a 3-edge connected causal chain outranks 3…, When Neo4j is unreachable, registration falls back cleanly to the local…, Verify Cypher write statements and Neo4j-backed `findAnalogies` retrieval via…, Verify `describe()` self-documentation and capability tiers via… (+10 more)
-
-### Community 25 - "OpenClawComputerHandler"
-Cohesion: 0.09
-Nodes (22): _coerce_int(), _coerce_xy(), coordinate_space_for_model(), OpenClawComputerHandler, _PointerCoords, OpenClaw-specific cuaComputerHandler subclass. Single source of truth for…, Best-effort pointer coordinate space for a LiteLLM model id. Returns…, Coordinate coercion + optional normalized→pixel scaling for pointers. Mixed… (+14 more)
+### Community 25 - "parse_transcripts_into"
+Cohesion: 0.10
+Nodes (33): _aggregate_api_result_usage(), _aggregate_message_usage(), _aggregate_state_json_tokens(), _aggregate_usage(), _normalize_tool_result_content(), _parse_one_transcript(), parse_transcripts_into(), Parse OpenClaw on-disk transcripts into ALE-v1.0 Trajectory steps. OpenClaw… (+25 more)
 
 ### Community 26 - "bilby_dashboard.py"
-Cohesion: 0.16
-Nodes (23): compact_trace_event(), DashboardHandler, _downsample(), get_arena_status(), get_dev_plans(), get_engine_mode(), get_gateway_state(), get_gpu_sparkline() (+15 more)
+Cohesion: 0.10
+Nodes (41): compact_trace_event(), compute_trace_failure_pareto(), DashboardHandler, _downsample(), _extract_error_category(), _format_knob_number(), get_arena_status(), get_dev_plans() (+33 more)
 
 ### Community 27 - "test_reasoning_and_generation.py"
-Cohesion: 0.03
-Nodes (82): Stateless helpers for the OpenClaw agent loop. Screenshot sanitization, image-…, Rewrite ``{type: input_image, image_url: <str>}`` content blocks into ``{type:…, _rewrite_input_image_to_image_url(), _image_url_block(), Tiny builders for message fragments inlined repeatedly across the loops.…, A Chat Completions image content block. ``url`` is a raw URL or a…, merge_helper_generation_kwargs(), model_generation_kwargs() (+74 more)
+Cohesion: 0.02
+Nodes (102): _computer_call_block(), _computer_call_output_result(), _extract_reasoning_signature(), _extract_reasoning_text(), _find_latest_screenshot(), _function_call_block(), _function_call_output_result(), group_step_output() (+94 more)
 
-### Community 28 - "AgentRunResult"
+### Community 28 - "GrokBuildDeployer"
 Cohesion: 0.07
-Nodes (36): GrokBuildConfig, Configuration for the official xAI Grok Build CLI deployer., Per-episode Grok Build settings., _grok_cwd(), GrokBuildDeployer, Recover later API calls only when telemetry exceeds a terminal snapshot., Sandbox deployer for ``@xai-official/grok``., _toml_string() (+28 more)
+Nodes (38): GrokBuildConfig, Configuration for the official xAI Grok Build CLI deployer., Per-episode Grok Build settings., _expected_version(), _grok_cwd(), GrokBuildDeployer, _installed_binary_version(), _installed_package_version() (+30 more)
 
 ### Community 29 - "evaluation.py"
-Cohesion: 0.06
-Nodes (53): check_claims(), judge_report(), check_precision_discussion(), check_report(), coverage_facts(), Check the required Monte Carlo precision discussion against the study design., _adapt_judge_parameters(), _binary_score_from_response() (+45 more)
+Cohesion: 0.04
+Nodes (95): check_claims(), judge_report(), check_precision_discussion(), check_report(), coverage_facts(), Check the required Monte Carlo precision discussion against the study design., _adapt_judge_parameters(), _binary_score_from_response() (+87 more)
 
-### Community 30 - "BilbyTelegramGateway"
+### Community 30 - "ToolLoggingCallback"
 Cohesion: 0.08
-Nodes (26): get_thinking_mode(), Resolve active thinking mode (`off`, `auto`, `medium`, or `high`) from…, Return `[(html_chunk, plain_fallback_chunk), ...]` with balanced HTML tags <=…, render_telegram_chunks(), BilbyTelegramGateway, main(), Any, Path (+18 more)
+Nodes (16): _extract_result_summary(), _get_action_type_label(), Extract a human-readable action type label from a computer_call item. Handles…, Logs tool (function) calls with timing via CUA's callback system. Adapted from…, Extract a truncated string summary from a function call result list., ToolLoggingCallback, Run an async coroutine synchronously., End without start should show ?ms. (+8 more)
 
 ### Community 31 - "2. Full Language Grammar & Syntax Specification"
 Cohesion: 0.06
@@ -1465,13 +1464,13 @@ Nodes (33): 1. Executive Summary, 2.10 Operators and Expressions, 2.11 Control F
 Cohesion: 0.07
 Nodes (34): ASPSolverBridge, _clamp_max_models(), _clamp_timeout(), _instrument_constraints(), _parse_atom_symbol(), Any, Declarative Constraint & Answer Set Programming Solver Bridge…, Return concise self-documentation of `Actor[#Solver]` (`ASPSolverBridge`). (+26 more)
 
-### Community 33 - "base_interface/sandbox.py"
+### Community 33 - "SandboxHandle"
 Cohesion: 0.05
-Nodes (38): _build_range_cmd_linux(), _build_range_cmd_windows(), _check_reachable_sync(), _download_range_sync(), _download_to_local_sync(), _exists_sync(), _mkdir_sync(), _parse_range_stdout() (+30 more)
+Nodes (54): DummyConfig, Tunables for :class:`DummyDeployer`., Read ``[start, start+max_bytes)`` of ``src`` on the substrate. Returns a…, _build_range_cmd_linux(), _build_range_cmd_windows(), _check_reachable_sync(), _download_range_sync(), _download_to_local_sync() (+46 more)
 
-### Community 34 - "resolve_model"
+### Community 34 - "ModelConfig"
 Cohesion: 0.03
-Nodes (78): _extract_messages_for_compaction(), Extract message entries from the transcript as dicts for compaction. Converts…, _compute_kept_budget(), Context compaction & summarization pipeline. Split out of context.py: budget-…, # NOTE: This synthetic string is intentionally distinct from canonical.py's, Iteratively summarize chunks, feeding each summary as context to the next.…, Token budget for the kept pruneable messages, with a 2000-token floor. Budget =…, summarize_chunks_iterative() (+70 more)
+Nodes (72): Convert message dicts to readable text for the summarization prompt. Strips…, serialize_messages_for_summary(), Run a pre-compaction memory flush turn via litellm. Gives the model a single…, run_memory_flush(), get_model_config(), HelperTransportDefaults, _infer_provider(), ModelConfig (+64 more)
 
 ### Community 35 - "ActorII Exploration & Baseline Gap Analysis Report"
 Cohesion: 0.06
@@ -1489,9 +1488,13 @@ Nodes (31): 1. Executive Summary, 2.1 Inspection of `compile_to_bytecode` (`src/
 Cohesion: 0.06
 Nodes (7): test_assignment_matches_full_raw_population_not_delivered_only(), test_assignment_rejects_false_quantities_and_flags(), test_assignment_rejects_malformed_structure(), test_assignment_rejects_nonfinite_or_malformed_numeric_cells(), test_correctly_reported_srm_failure_is_valid_analysis(), test_report_judge_failure_is_not_a_score(), write_assignment()
 
-### Community 39 - "simglucose_safe_basal_control_instance_1/main.py"
-Cohesion: 0.14
-Nodes (14): _as_text(), evaluate(), _FallbackTask, _identity_decorator(), AgentHLE task: health_medicine/simglucose_safe_basal_control_instance_1., _run_command(), _run_hidden_eval(), _score_reason() (+6 more)
+### Community 39 - "sanitize_items"
+Cohesion: 0.09
+Nodes (18): Convert canonical messages to provider-specific format. Modeled on OpenClaw's…, sanitize_items(), CompactionSummaryBlock, Summary of compacted (older) conversation history. Distinct from TextBlock so…, Tests for the sanitize_items() pipeline. Covers: - normalize_to_canonical()…, Test sanitize_items with openai-responses target., Compacted computer calls become text (no screenshot available)., sanitize_items should repair orphaned calls before conversion. (+10 more)
+
+### Community 40 - "test_docker_image_build.py"
+Cohesion: 0.02
+Nodes (22): cli_args(), make_archive(), phased_build(), test_active_plugin_contract_does_not_require_obsolete_mirror(), test_archive_cannot_change_allowlisted_missing_target(), test_archive_rejects_broken_required_symlink(), test_audited_baseline_stale_link_exclusion_preserves_system_tool(), test_audited_data_runtime_allowlist_preserves_links_but_not_task_data() (+14 more)
 
 ### Community 41 - "M2 Technical Analysis: Block Closures, Control Flow Jumps & Early-Binding Compilation"
 Cohesion: 0.06
@@ -1501,9 +1504,9 @@ Nodes (30): 1. Executive Summary, 2. Opcode & Instruction Encoding Context, 3.1 
 Cohesion: 0.06
 Nodes (72): _all_predecessors_bfs(), BPMNGraph, check_anti_gaming(), check_compliance(), check_data_flow(), check_role_data_coupling(), check_structural(), check_test_results() (+64 more)
 
-### Community 43 - "ActorTUISession"
+### Community 43 - "OpenClawComputerHandler"
 Cohesion: 0.09
-Nodes (20): _actor_str_lit(), ActorTUISession, _configure_readline(), _looks_like_actor_code(), main(), Any, Path, Encode an arbitrary Python string (including newlines, quotes, backslashes) as… (+12 more)
+Nodes (23): _coerce_int(), _coerce_xy(), coordinate_space_for_model(), OpenClawComputerHandler, _PointerCoords, Best-effort pointer coordinate space for a LiteLLM model id. Returns…, Coordinate coercion + optional normalized→pixel scaling for pointers. Mixed…, Map (x, y) to pixel space when the model emits normalized coords. (+15 more)
 
 ### Community 44 - "aliyun.py"
 Cohesion: 0.06
@@ -1513,25 +1516,25 @@ Nodes (45): AliyunProvider, AliyunProviderConfig, _build_provider_config(), _bui
 Cohesion: 0.07
 Nodes (29): 1. Executive Summary, 2.1 File Location & Structure, 2.2 Observed Deficiencies vs 1993 Whitewater Actor Requirements, 2. Investigation of Current Parser Baseline, 3.1 Top-Level Script / Chunk Grammar, 3.2 Dynamic Class Definition (`inherit`), 3.3 Active Compilation Scoping (`now`), 3.4 Method Definitions (`Def`) (+21 more)
 
-### Community 46 - "BytecodeCompiler"
-Cohesion: 0.14
-Nodes (12): BytecodeCompiler, EarlyBoundDescriptor, IndexSetNode, setter, Descriptor for compile-time early-bound dispatch., Lexical scope tracking local variables, parameters, and closures., Define a local variable or parameter slot., Look up variable slot index in immediate local scope. (+4 more)
+### Community 46 - "test_solver_termination.py"
+Cohesion: 0.06
+Nodes (42): DockerExecutor, In-container substrate. work_dir is host-bind-mounted at ``/work``., Executor — substrate adapter that hosts the deployer code and exposes uniform…, _host_ale_root(), In-sandbox substrate. Code is shipped + run inside the cua VM via a detached…, scp every ``ale_run/**/*.py`` into the sandbox at ``ale_src_root``. Idempotent:…, Poll for the launcher's pid file. Returns None on timeout., Wait for the guest supervisor to confirm its process tree is empty. (+34 more)
 
-### Community 47 - "RunUnit"
-Cohesion: 0.03
-Nodes (96): AgentSpec, EnvironmentSpec, ExperimentSpec, OutputSpec, ProviderSpec, ExperimentSpec dataclasses — pure data, no IO. Built by…, Where the on-disk run dirs go., One concrete (agent, task, variant) tuple to execute. (+88 more)
+### Community 47 - "TestTier1FeatureCoverage"
+Cohesion: 0.02
+Nodes (68): Tier 1: Comprehensive feature coverage verifying core features F1-F16., F1.1: Verify baseline dual-mode class definition produces AST ClassDef node., F1.3: Parse authentic 1993 inherit directive into ClassDef / ClassDefNode., F1.4: Parse authentic inherit with instance variables #(x y)., F2.1: Parse now(Sieve)!! active compilation scoping directive., F2.2: Parse now(class(FractalWindow))!! active metaclass scoping., F2.3: Verify Def parsed under now(ClassName)!! is associated with ClassName., F2.4: Verify sequential now(A)!! ... now(B)!! switches active class target. (+60 more)
 
-### Community 48 - "TestEmpiricalNonLocalReturns"
-Cohesion: 0.13
-Nodes (9): Stress tests non-local caret (^) returns unwinding through nested contexts., Caret return inside 3-level nested loop unwinds all intermediate loops., Caret return inside 4-level nested loop unwinds cleanly., Non-local return unwinds across intermediate method activation records., Non-local return in escaped block raises CannotReturn RuntimeError., Stress tests FRACTAL.ACT 3D-to-2D coordinates and projection., FRACTAL.ACT point3D projection across multiple coordinates., TestEmpiricalFractalScaling (+1 more)
+### Community 48 - "parse_actor"
+Cohesion: 0.01
+Nodes (242): CompilerStressHarness, TestResult, Disassembler, Test 1: Verify completeness and non-collision of Opcode registry., Test 2: Verify disassembly fidelity across synthetic, historical ACT, and…, Test 3: Verify exact instruction sequences for SIEVE.ACT and SIEVE1.ACT., Test 4: Verify backward compatibility with legacy Pythonic AST nodes., Test 5: Measure compiler throughput across historical classes and benchmarks. (+234 more)
 
 ### Community 49 - "CostModel"
 Cohesion: 0.13
 Nodes (12): build_plan(), load_requests(), main(), _plan_for_requests(), Baseline: fixed GRAN/MAX_SHAPES, writes both bucket plans., Load a list of request objects from a JSON Lines file., Return a plan list of records using prompt-only shapes with a shape cap., _write_plan() (+4 more)
 
-### Community 50 - "Dictionary"
-Cohesion: 0.01
-Nodes (339): Independent forensic verification script for Milestone M6. Audits authentic…, Verify authentic widget resolution, error handling on missing widgets, and eval…, Verify authentic set semantics, uniqueness, unhashable handling, and VM…, test_actorset_authenticity(), test_workspace_widget_resolution_and_eval(), Independent Forensic Verification Script for R2 (Core 1993 Class Library Port)., test_collections_and_set(), test_gui_widgets() (+331 more)
+### Community 50 - "WaylandSurface"
+Cohesion: 0.06
+Nodes (22): main(), Render a button widget on the Wayland surface. Draws a blue border with light…, Render a checkbox widget on the Wayland surface. Draws a 30x30 square frame; a…, Render a text field label on the Wayland surface., render_button(), render_checkbox(), render_textfield(), setter (+14 more)
 
 ### Community 51 - "feal.c"
 Cohesion: 0.21
@@ -1545,9 +1548,9 @@ Nodes (22): _any_value(), _attributes(), CodexOtelCollector, _decode_chunked_pay
 Cohesion: 0.20
 Nodes (27): add_benchmark(), build_parser(), cmd_list(), _compute_multitrial_submetrics(), extract_metrics_from_result_json(), _fmt_delta_badge(), _fmt_int(), _fmt_score() (+19 more)
 
-### Community 54 - "ar_full_300/main.py"
-Cohesion: 0.10
-Nodes (23): evaluate(), load(), Expert Note: `ar_full_1500` is the large-scale full extraction stress test.…, TaskConfig, evaluate(), load(), Expert Note: `ar_full_300` evaluates full-flow extraction on a mid-size corpus.…, TaskConfig (+15 more)
+### Community 54 - "test_cli_install_identity.py"
+Cohesion: 0.04
+Nodes (37): CursorCliConfig, Tunables for :class:`CursorCliDeployer`. Standalone config (no shared base).…, DroidConfig, DroidConfig: per-episode knobs for the Factory.ai ``droid`` CLI deployer.…, Tunables for :class:`DroidDeployer`. Standalone config (no shared base). The…, _diagnose_failure(), DroidDeployer, Stdlib-only deployer for the Factory.ai ``droid`` CLI. (+29 more)
 
 ### Community 55 - "ActorII Display Surfaces, Visual Workspace & Repository Survey Report (Explorer 2)"
 Cohesion: 0.07
@@ -1557,33 +1560,33 @@ Nodes (26): 1. Executive Summary, 2.1 HTML5 & WebSocket Architecture, 2.2 Waylan
 Cohesion: 0.07
 Nodes (26): 1.1 Why Conventional LLM Agent Harnesses Hit a Wall, 1.2 The Core Insight of `ActorII`, 1. Executive Thesis & Problem Statement, 2.1 The Smalltalk + LLM Paradox, 2.2 Why Actor Is the Sweet Spot, 2. Why the Actor Language? (Solving the Smalltalk + LLM Paradox), 3.1 The Three Capability Rings, 3. System Architecture & Protection Rings (+18 more)
 
-### Community 57 - "OpenClawImageRetentionCallback"
-Cohesion: 0.14
-Nodes (10): _is_image_block(), _make_placeholder_block(), OpenClawImageRetentionCallback, ImageRetentionCallback extensions for the openclaw harness. Three extensions on…, ImageRetentionCallback that prunes both native and function-call shim…, Keep images from the last N completed turns; placeholder-replace older ones.…, Return indices where a new assistant-emitting turn begins. A new turn begins on…, SDK back-port subclasses for older CUA pins. These three classes re-implement,… (+2 more)
+### Community 57 - "Any"
+Cohesion: 0.12
+Nodes (15): _draw_line(), _fill_rect(), Any, Button, Render this ThermoProTwin's thermometer, hygrometer, and history graph onto an…, Fill a rectangle on any surface supporting `set_pixel(x, y, color)`., Bresenham line drawing onto an Actor surface., Render the ThermoProTwin thermometer tube, humidity gauge, and history plot… (+7 more)
 
-### Community 58 - "parse_transcripts_into"
-Cohesion: 0.10
-Nodes (29): Parse on-disk transcripts → ATIF Steps via the in-tree translator., _aggregate_api_result_usage(), _aggregate_message_usage(), _aggregate_state_json_tokens(), _aggregate_usage(), parse_transcripts_into(), Feed the authoritative aggregate into ``final_metrics`` via the builder.…, Sum total tokens (state.json) + cache breakdown (per-turn api_result.json).… (+21 more)
+### Community 58 - "knob_replay_bench.py"
+Cohesion: 0.11
+Nodes (38): apply_replay_knobs(), _build_memory_scenarios(), build_parser(), _clamp01(), _compute_signal_offsets(), ContextItem, evaluate_prepared_split(), label_reply_ground_truth() (+30 more)
 
-### Community 59 - "group_step_output"
-Cohesion: 0.06
-Nodes (38): _computer_call_block(), _computer_call_output_result(), _extract_reasoning_signature(), _extract_reasoning_text(), _find_latest_screenshot(), _function_call_block(), _function_call_output_result(), group_step_output() (+30 more)
+### Community 59 - "OpenClawComputerAgent"
+Cohesion: 0.03
+Nodes (61): _extract_messages_for_compaction(), has_done_signal(), _maybe_sanitize_screenshot(), Stateless helpers for the OpenClaw agent loop. Screenshot sanitization, image-…, Replace image content blocks with text placeholders. After compaction, images…, Extract message entries from the transcript as dicts for compaction. Converts…, Resize/transcode a base64-encoded screenshot per OpenClaw image limits. Returns…, Rewrite ``{type: input_image, image_url: <str>}`` content blocks into ``{type:… (+53 more)
 
-### Community 60 - "TestTier1FeatureCoverage"
-Cohesion: 0.02
-Nodes (66): Tier 1: Comprehensive feature coverage verifying core features F1-F16., F1.1: Verify baseline dual-mode class definition produces AST ClassDef node., F1.3: Parse authentic 1993 inherit directive into ClassDef / ClassDefNode., F1.4: Parse authentic inherit with instance variables #(x y)., F2.1: Parse now(Sieve)!! active compilation scoping directive., F2.2: Parse now(class(FractalWindow))!! active metaclass scoping., F2.3: Verify Def parsed under now(ClassName)!! is associated with ClassName., F2.4: Verify sequential now(A)!! ... now(B)!! switches active class target. (+58 more)
+### Community 60 - "ActorTUISession"
+Cohesion: 0.07
+Nodes (27): _actor_str_lit(), ActorTUISession, _configure_readline(), _looks_like_actor_code(), main(), Any, Path, Encode an arbitrary Python string (including newlines, quotes, backslashes) as… (+19 more)
 
 ### Community 61 - "ZCodeDeployer"
 Cohesion: 0.06
-Nodes (16): Configuration for source-built ZCode and a custom OpenAI-compatible provider., Tunables for :class:`ZCodeDeployer`. Standalone config (no shared base, no…, ZCodeConfig, _download_windows_node(), Reap the CLI; Windows descendants remain in the sandbox supervisor's Job Object., Preserve CLI-owned defaults and scope explicit overrides to this model., Register a custom provider and its default model selection., Stdlib-only deployer that builds ``zcode`` from source and drives it. (+8 more)
+Nodes (20): Configuration for source-built ZCode and a custom OpenAI-compatible provider., Tunables for :class:`ZCodeDeployer`. Standalone config (no shared base, no…, ZCodeConfig, _diagnose_failure(), _download_windows_node(), Reap the CLI; Windows descendants remain in the sandbox supervisor's Job Object., Preserve CLI-owned defaults and scope explicit overrides to this model., Register a custom provider and its default model selection. (+12 more)
 
 ### Community 62 - "db-wal-recovery/tests/test_outputs.py"
 Cohesion: 0.13
 Nodes (14): Test that the recovered.json file is valid JSON., Test that the recovered data has the correct structure., Test that the recovered data is sorted by id., Test that all expected data is recovered including WAL changes., Test that the recovered.json file exists., Test that there are no duplicate IDs in the recovered data., Test that the agent successfully decrypted the WAL file., test_no_duplicate_ids() (+6 more)
 
-### Community 63 - "Any"
-Cohesion: 0.07
-Nodes (14): dict, ActorDictionary, Any, Check if key exists in dictionary., Return list of values., Remove entry with given key. Returns the removed value or None. Source:…, Evaluate aBlock over the VALUES of the dictionary. Authentic 1993 Whitewater…, Authentic 1993 Actor global dictionary. Contains all top-level symbols,… (+6 more)
+### Community 63 - "Dictionary"
+Cohesion: 0.03
+Nodes (57): Stress-test Dictionary symbol normalization, missing keys, and iteration., dict, _eval_block(), Evaluate either an Actor BlockClosure or a Python callable with item., ActorDictionary, Dictionary, Any, Authentic 1993 Actor order: put(self, anElement, aKey). Source:… (+49 more)
 
 ### Community 64 - "Handoff Report — Milestone M2 Remediation Verification (Reviewer 2)"
 Cohesion: 0.08
@@ -1593,9 +1596,9 @@ Nodes (23): 1.1 Test Suite & Empirical Harness Execution, 1.2 Verification of Sp
 Cohesion: 0.06
 Nodes (55): AntigravityCliConfig, Per-episode knobs for Google's Antigravity CLI (``agy``). The default ALE path…, Tunables for :class:`AntigravityCliDeployer`. Standalone (no shared base)., AntigravityCliDeployer, _duration_ms(), _find_agy(), _install_release(), _install_target() (+47 more)
 
-### Community 67 - "ActorBridgeObject"
-Cohesion: 0.08
-Nodes (26): ActorBridgeObject, ActorBridgeSecurityError, BridgeAuditEntry, BridgeMemberSpec, expose_python_object(), _infer_callable_arity(), introspect_bridge_specs(), Any (+18 more)
+### Community 67 - "reference_sieve"
+Cohesion: 0.07
+Nodes (16): Authoritative reference implementation of Eratosthenes sieve from SIEVE.ACT., B9.1: Sieve benchmark with limit 0 produces 0 primes., B9.2: Sieve benchmark with limit 1 produces 0 primes., B9.3: Sieve benchmark with limit 2 produces exactly 1 prime (2)., B9.4: Sieve benchmark with limit 3 produces exactly 2 primes (2, 3)., B9.5: Sieve benchmark with limit 1000 produces exactly 168 primes., B10.1: Early-bound sieve with limit 0 produces 0 primes., B10.2: Early-bound sieve with limit 2 produces 1 prime. (+8 more)
 
 ### Community 68 - "Milestone M1: Lexer & Tokenizer Extensions Analysis"
 Cohesion: 0.09
@@ -1609,9 +1612,9 @@ Nodes (21): 1. Executive Summary, 2. Audit of Current Baseline Opcodes in `src/a
 Cohesion: 0.09
 Nodes (21): 1.1 Baseline Test Suite & Environment, 1.2 Current State of `ActorVM._handle_call_method` in `src/actorii/vm.py`, 1.3 Current State of Return Opcodes in `src/actorii/vm.py`, 1.4 Compiler Method Slot Allocation Invariant in `src/actorii/parser/__init__.py`, 1.5 Message Send Operand Stack Layout in `src/actorii/parser/__init__.py`, 1.6 Existing Test Invariant Usages of `ActorVM` State, 1. Observation, 2. Logic Chain (+13 more)
 
-### Community 71 - "test_main_harness_regressions.py"
-Cohesion: 0.06
-Nodes (43): ensure_cli_node(), _node_version(), Process and artifact safety for sandbox-resident CLI adapters., Run an installer or probe, owning its descendants and captured output., Upgrade only these CLI adapters to a pinned, user-writable Node runtime., Reap the CLI; preserve successful background work unless explicitly owned., run_command(), _stop_process() (+35 more)
+### Community 71 - "providers/docker.py"
+Cohesion: 0.08
+Nodes (39): _build_provider_config(), DockerProvider, DockerProviderConfig, _generate_container_name(), _get_host_port(), _get_image_provenance(), _get_resource_limits(), DockerProvider — ephemeral Docker containers via ``docker run``. Each… (+31 more)
 
 ### Community 72 - "Technical Analysis: Return Assignment Parsing Precedence (`^var := expr;`)"
 Cohesion: 0.10
@@ -1637,17 +1640,17 @@ Nodes (19): 1.1 Direct Defect Observations in Source Code, 1.2 Reproduction in B
 Cohesion: 0.07
 Nodes (28): 1. Executive Synthesis & Architectural Thesis, 2.1 Cognitive Science & LLM Theory Foundation, 2.2 Why It Explodes with ActorII, 2.3 Concrete Software & Engine Architecture, 2.4 Phased Implementation Plan, 2.5 Falsifiable Benchmarks & Success Criteria, 2.6 Risks, Failure Modes & Guardrails, 2. Leap 1: Wake-Sleep Neocortical Library Compression & Production Compilation (`stitch-core` + `egglog`) (+20 more)
 
-### Community 78 - "SessionState"
-Cohesion: 0.08
-Nodes (21): has_already_flushed_for_current_compaction(), Memory-flush policy: constants + the "should we flush now?" guards. Split out…, Determine whether a pre-compaction memory flush should run. Two independent…, Check whether a memory flush has already occurred in the current compaction…, should_run_memory_flush(), Cross-run metadata persisted in state.json. Run numbers are derived from…, Load state from state.json. Returns None if missing or corrupt., Return compaction summaries from state. (+13 more)
+### Community 78 - "GeminiCliDeployer"
+Cohesion: 0.05
+Nodes (40): _bridge_installed(), _configure_npm_prefix(), _configure_npm_prefix_windows(), _ensure_bridge_at(), ensure_cua_mcp_server_at(), ensure_node_npm(), _ensure_node_npm_windows(), ensure_npm() (+32 more)
 
 ### Community 79 - "constraints-scheduling/tests/test_outputs.py"
 Cohesion: 0.31
 Nodes (11): _dt(), _hard_ok(), _overlap(), _r(), Hard constraints + business hours + no conflicts vs repo calendars., Earliest (minute), avoid Monday when tied, prefer morning, Carol late buffer., ICS structure/headers, VEVENT, title/ATTENDEE, 1h, Jan 15–19 weekdays., _repo() (+3 more)
 
-### Community 80 - "providers/docker.py"
-Cohesion: 0.08
-Nodes (37): _build_provider_config(), DockerProvider, DockerProviderConfig, _generate_container_name(), _get_host_port(), _get_image_provenance(), _get_resource_limits(), DockerProvider — ephemeral Docker containers via ``docker run``. Each… (+29 more)
+### Community 80 - "ECGRhythmConductionConfig"
+Cohesion: 0.10
+Nodes (12): _cfg_for_variant(), ECGRhythmConductionConfig, evaluate(), load(), _log_score(), ecg_rhythm_conduction_ptbxl — PTB-XL rhythm/conduction multilabel…, _f1(), _is_binary() (+4 more)
 
 ### Community 81 - "feal.py"
 Cohesion: 0.22
@@ -1693,17 +1696,17 @@ Nodes (8): Constraints, Constraints Scheduling Task, Environment, Hard Constrain
 Cohesion: 0.11
 Nodes (17): 1. Executive Summary & Audited Milestone State, 1. Run the Test Suite, 1B. GitHub Publication & Clean-Room Policy (Standing Directive), 2. Execute Wayland Display Surface Demo, 2. Technical Subsystems & Architecture, 3. Ground-Truth Test & Verification Results, 3. Launch the Interactive Visual Workspace, 4. Execution & Usage Instructions (+9 more)
 
-### Community 92 - ".FBP_slice"
+### Community 92 - ".get_numAngles"
 Cohesion: 0.05
-Nodes (42): Set centerRow parameter, Rotates modular-beam detector by updating the modular-beam CT geometry…, Rotates the coordinate system This main purpose of this algorithm is to enable…, Shifts the detector by r mm in the row direction and c mm in the column…, r""" rebin a single sinogram to parallel-beam or cone-parallel coordinates The…, simulates first order scatter through an object composed of a single material…, Set the number of voxels in the z-dimension, Set offsetZ parameter which defines the central z-slice location (mm) of the… (+34 more)
+Nodes (40): Set centerRow parameter, Rotates modular-beam detector by updating the modular-beam CT geometry…, Rotates the coordinate system This main purpose of this algorithm is to enable…, Shifts the detector by r mm in the row direction and c mm in the column…, r""" rebin a single sinogram to parallel-beam or cone-parallel coordinates The…, simulates first order scatter through an object composed of a single material…, Allocates projection data It is not necessary to use this function. It is…, Allocates projection data It is not necessary to use this function. It is… (+32 more)
 
 ### Community 93 - "test_release_gate.py"
 Cohesion: 0.52
 Nodes (6): _load_release_gate(), Path, Unit tests for the ActorII 3-Tier DevOps Release & Benchmark Gate…, test_canary_hard_block_and_frontier_auto_ratchet(), test_src_tree_hash_deterministic_and_sensitive(), test_verify_stamp_tier_and_hash_enforcement()
 
-### Community 94 - "ThermoProTwin"
-Cohesion: 0.13
-Nodes (7): Update all child controls and fields from the bound `ThermoProTwin`., Observer callback invoked automatically whenever `twin` updates., Render interactive HTML5 + SVG Thermometer & Hygrometer UI window for the Actor…, Digital Twin of the ThermoPro TP358W / TP358S Bluetooth Thermometer in ActorII., Auto-sync via BlueZ BLE if no live reading has been synced yet or if…, Format current cached fields without triggering a blocking BlueZ hardware scan., ThermoProTwin
+### Community 94 - "lifecycle.py"
+Cohesion: 0.09
+Nodes (32): ArtifactsSpec, Artifact path config — yaml ``artifacts_path:`` block. ``task_data_source``…, build_config(), _config_class_for(), Resolve an AgentSpec to ``(deployer_cls, config_cls)``. Raises if…, Instantiate a deployer's config dataclass from a yaml kwargs dict. Filters…, The deployer's matching Config dataclass. Convention: a deployer in…, resolve_agent() (+24 more)
 
 ### Community 95 - "gcloud.py"
 Cohesion: 0.05
@@ -1715,15 +1718,11 @@ Nodes (16): 1.1 Baseline Test Suite & Display Demo Execution, 1.2 Standalone Adv
 
 ### Community 97 - "ContextOverflowCallback"
 Cohesion: 0.03
-Nodes (57): chunk_messages_by_max_tokens(), _is_oversized_for_summary(), Report from tool pairing repair., Split messages so each chunk stays under ``max_tokens``. Adapted from…, Check if a single message exceeds 50% of the context window., ToolPairingRepairReport, _calculate_max_tool_result_chars(), ContextOverflowCallback (+49 more)
+Nodes (39): _calculate_max_tool_result_chars(), ContextOverflowCallback, has_important_tail(), is_context_overflow_error(), Resolve context window tokens for a model via litellm's model registry. Falls…, Detect error/summary patterns in the last 2000 chars of text., Truncate a single text string to fit within max_chars. Uses head+tail strategy…, Max allowed chars for a single tool result given the context window. (+31 more)
 
 ### Community 98 - "TestVMClassLibraryAdversarialIntegration"
 Cohesion: 0.17
 Nodes (9): Empirically challenge class library operations compiled and run on ActorVM., ActorVM bytecode execution for Array instantiation, indexing, and fill., ActorVM bytecode execution for Dictionary symbol keys, string keys, and lookup., ActorVM executes Interval do block closures with positive and negative steps., ActorVM executes collect, select, and reject blocks., ActorVM authentic iteration semantics: do (values), keysDo (keys), assocsDo…, ActorVM OrderedCollection add, pop, first, last., ActorVM Interval reverse and asArray. (+1 more)
-
-### Community 99 - "ASTNode"
-Cohesion: 0.05
-Nodes (32): Assignment, AssignNode, _ASTListWithSource, ASTNode, ClassDef, _clone_ast_nodes(), _compute_ast_top_signature(), _fast_clone_top_node() (+24 more)
 
 ### Community 100 - "Technical Analysis: Dual-Mode Discriminator Leak Remediation in `is_authentic_1993_actor`"
 Cohesion: 0.12
@@ -1739,11 +1738,11 @@ Nodes (15): 1.1 Existing Display Surface Architecture (`src/actorii/display/`), 
 
 ### Community 103 - "test_music_verification.py"
 Cohesion: 0.08
-Nodes (4): delivery(), MemorySession, test_document_judge_requires_complete_high_effort_response(), test_native_score_replaces_xml_without_changing_music_credit()
+Nodes (3): delivery(), MemorySession, test_native_score_replaces_xml_without_changing_music_credit()
 
 ### Community 104 - "test_muse_code.py"
-Cohesion: 0.06
-Nodes (49): MuseCodeConfig, Settings for the official Muse Code CLI in an ALE sandbox., MuseCodeDeployer, Run the official Muse Code binary inside Linux and Windows sandboxes., Official Muse Code sandbox harness., install_release(), installed_version(), Install a verified, immutable Muse release without the self-updating launcher. (+41 more)
+Cohesion: 0.04
+Nodes (71): MuseCodeConfig, Settings for the official Muse Code CLI in an ALE sandbox., MuseCodeDeployer, Run the official Muse Code binary inside Linux and Windows sandboxes., Official Muse Code sandbox harness., install_release(), installed_version(), Install a verified, immutable Muse release without the self-updating launcher. (+63 more)
 
 ### Community 105 - "Requirements"
 Cohesion: 0.13
@@ -1759,7 +1758,7 @@ Nodes (14): 1.1 Git Working Tree & Repository Cleanliness, 1.2 Git Commit Histor
 
 ### Community 108 - "3. Sub-Track & Per-Task Breakdowns (Latest Verified Runs)"
 Cohesion: 0.05
-Nodes (36): 1. Release-Over-Release Comparison: `v4.2.0 Tagged Baseline (2026-11-10)` vs. `v4.3.0 Clean-Room Sweep (2026-11-14)`, 2. Headline Active Scoreboard (Grouped by Capability Pillar), 3. Sub-Track & Per-Task Breakdowns (Latest Verified Runs), 4. Historical Run & Model Progression Ledger, 5. Queued / Discovered Benchmarks Watchlist, 6. Updating Scores & Adding New Benchmarks, Bilby (ActorII) — Benchmark Scoreboard & Watchlist, Bilby Cognitive Integrity & Metacognition Battery (`v4.2.0` · `inkling-2-mini-sq-15` · `2026-11-27`) (+28 more)
+Nodes (36): 1. Release-Over-Release Comparison: `v4.2.0 Tagged Baseline (2026-11-10)` vs. `v4.3.0 Clean-Room Sweep (2026-11-14)`, 2. Headline Active Scoreboard (Grouped by Capability Pillar), 3. Sub-Track & Per-Task Breakdowns (Latest Verified Runs), 4. Historical Run & Model Progression Ledger, 5. Queued / Discovered Benchmarks Watchlist, 6. Updating Scores & Adding New Benchmarks, Bilby (ActorII) — Benchmark Scoreboard & Watchlist, Bilby Cognitive Integrity & Metacognition Battery (`v4.2.0` · `qwen3.8:latest` · `2026-12-13`) (+28 more)
 
 ### Community 109 - "1. Observation"
 Cohesion: 0.14
@@ -1777,9 +1776,9 @@ Nodes (13): 1.1 Empirical Verification Test Suite & Execution Results, 1.2 Full 
 Cohesion: 0.14
 Nodes (13): 1. Baseline Test Suite Verification, 1. Observation, 2. Logic Chain, 2. Standalone Adversarial Challenge Harness (`challenge_surfaces_actions.py`), 3. Caveats, 3. Integrated Pytest Suite Execution (`tests/test_m5_surfaces_actions_adversarial.py`), 4. Conclusion, 4. Full Repository Regression Test Suite (+5 more)
 
-### Community 113 - "Actor1993Parser"
-Cohesion: 0.14
-Nodes (23): Actor1993Parser, _get_lbp(), _parse_actor_1993(), Return left-binding power (precedence) for token in Pratt expression parsing., Authentic 1993 Whitewater Actor 4.1 recursive-descent and Pratt expression…, Parse all top-level statements, definitions, and evaluation chunks., Parse: inherit(SuperClass, #ClassName, #(ivars...), classType, nil)!!, Parse: now(ClassName)!! or now(class(ClassName))!! (+15 more)
+### Community 113 - "aws.py"
+Cohesion: 0.07
+Nodes (37): AwsProvider, AwsProviderConfig, _build_provider_config(), _build_run_args(), _build_snapshot_config(), _cpu_family_fallback(), generate_instance_name(), _instance_chain() (+29 more)
 
 ### Community 114 - "Handoff Report: Milestone M1 Remediation — CARET Return Assignment Precedence Fix"
 Cohesion: 0.14
@@ -1815,7 +1814,7 @@ Nodes (10): Conflict Resolution, Environment, Field Mappings, Input Data, Key De
 
 ### Community 122 - "CodexDeployer"
 Cohesion: 0.04
-Nodes (40): ClaudeCodeConfig, ClaudeCodeConfig: per-episode knobs for the Claude Code CLI deployer. **API…, Tunables for :class:`ClaudeCodeDeployer`. Standalone config (no shared base).…, ClaudeCodeDeployer, _expected_version(), _find_claude_shim(), _installed_version(), Stdlib-only deployer for the @anthropic-ai/claude-code CLI. (+32 more)
+Nodes (42): ClaudeCodeConfig, ClaudeCodeConfig: per-episode knobs for the Claude Code CLI deployer. **API…, Tunables for :class:`ClaudeCodeDeployer`. Standalone config (no shared base).…, ClaudeCodeDeployer, _expected_version(), _find_claude_shim(), _installed_version(), Stdlib-only deployer for the @anthropic-ai/claude-code CLI. (+34 more)
 
 ### Community 123 - "Forensic Audit Report — Milestone M2 Remediation Gate"
 Cohesion: 0.15
@@ -1973,13 +1972,13 @@ Nodes (11): 1.1 Repository Hygiene & `.gitignore`, 1.2 Documentation Ground-Trut
 Cohesion: 0.29
 Nodes (6): Environment Details, FEAL Differential Cryptanalysis, Key Details, Overview, Skills Tested, Verification
 
-### Community 163 - "Agent"
-Cohesion: 0.04
-Nodes (34): Agent, _norm_key(), Any, setter, Store a semantic fact or object reference in the Agent's persistent Dictionary., Retrieve a value from the Agent's semantic memory by key or Symbol., Remove a key from the Agent's semantic memory., Clear episodic conversation history. (+26 more)
+### Community 163 - "AgentSpec"
+Cohesion: 0.12
+Nodes (23): AgentSpec, One agent entry. Multiple AgentSpecs in an experiment ⇒ matrix. Attributes: id:…, _build_run_meta(), Construct the LOG_SPEC §4 run.json payload., Hash file paths, bytes, executable bits and links; exclude runtime caches., task_revision(), test_run_metadata_records_cli_version(), Config (+15 more)
 
-### Community 164 - "test_solver_termination.py"
-Cohesion: 0.04
-Nodes (68): main(), Supervise Docker deployers and background tools until completion or timeout., LocalExecutor, Host substrate with per-run process containment., _JobAccounting, _JobBasicLimits, _JobLimits, launch() (+60 more)
+### Community 164 - "ActorGrammarGraph"
+Cohesion: 0.10
+Nodes (16): ActorGrammarGraph, Any, Neo4j-backed 1993 Actor syntax, primitive & error-remediation knowledge graph…, Idempotently seed `:ActorSyntaxConstruct`, `:ActorPrimitive`, and…, Return live counts of 1993 Actor grammar nodes & learned fixes in Neo4j., Query Neo4j for a specific 1993 Actor syntax construct or keyword., Return extended grammar/primitive reference ONLY when `task_text` requires…, Query Neo4j for all 1993 Actor grammar rules and primitives relevant to a task. (+8 more)
 
 ### Community 165 - "Forensic Audit Report — Milestone M4: Authentic 1993 Standard Class Library Port"
 Cohesion: 0.18
@@ -2141,9 +2140,9 @@ Nodes (10): Artifact Index, BRIEFING — 2026-10-21T07:44:00Z, Change Tracker, C
 Cohesion: 0.18
 Nodes (10): Current Verification Results, Environment Requirements, Feature & Requirement Coverage Checklist, How to Run the Tests, Option A: Standard Pytest Execution (Full Suite), Option B: Pytest Execution (Entire Repository), Option C: Standalone Python Test Execution, Overview (+2 more)
 
-### Community 205 - "WebSocketSurface"
-Cohesion: 0.04
-Nodes (42): End-to-end and protocol integration test suite for Milestone M5 Interactive…, Verify dynamic class definition (inherit) and method definition via eval., Verify eval handles syntax errors gracefully without crashing the workspace., Verify get_classes returns all registered classes, supers, methods, and ivars., Verify inspect_object returns class and field attributes of registered objects., Verify inspect_object returns found=False for non-existent keys., Verify ui_event dispatches to button callback and records execution., Verify ui_event triggers window Action method registered in action_handlers. (+34 more)
+### Community 205 - "export_pack"
+Cohesion: 0.14
+Nodes (17): export_pack(), _infer_episode_tags(), main(), Any, Path, _scrub_text(), PortableMemoryPack, Any (+9 more)
 
 ### Community 206 - "DB WAL Recovery Task"
 Cohesion: 0.33
@@ -2180,10 +2179,6 @@ Nodes (7): check_file_hash(), compare_file_hashes(), hash_file(), Test that the 
 ### Community 215 - "Fix Code Vulnerability"
 Cohesion: 0.33
 Nodes (5): Environment, Fix Code Vulnerability, Overview, Skills Tested, Verification
-
-### Community 217 - "WaylandDisplay"
-Cohesion: 0.02
-Nodes (92): Verify authentic buffer reallocation, pixel preservation, and clamping in…, test_wayland_resize_authenticity(), test_wayland_shm(), main(), Render a button widget on the Wayland surface. Draws a blue border with light…, Render a checkbox widget on the Wayland surface. Draws a 30x30 square frame; a…, Render a text field label on the Wayland surface., render_button() (+84 more)
 
 ### Community 218 - "BRIEFING — 2026-10-21T03:46:35Z"
 Cohesion: 0.22
@@ -2313,21 +2308,21 @@ Nodes (8): 1.1 Baseline Defect Status Prior to Remediation, 1.2 Implemented Chan
 Cohesion: 0.22
 Nodes (8): 1.1 Class Definitions (`inherit`), 1.2 Method Declarations (`Def`), 1.3 Event / Message Handlers (`Action`), 1.4 Literal Syntax, 1. Core Language Grammar & Syntax, 2. Directory Layout of Extracted Source (`historical_actor_41_source/`), 3. How to Bridge Historical Actor to Modern ActorII, Historical 1993 Actor Professional 4.1 Specification & Ground Truth
 
-### Community 251 - "score_mapping_csv"
-Cohesion: 0.06
-Nodes (38): _as_text(), _config_from_variant(), CrfSdtmMappingConfig, evaluate(), load(), _log_score(), AgentHLE task: CRF to SDTM mapping specification., cm_source_fields() (+30 more)
+### Community 251 - "run_actor_vs_hermes_bench.py"
+Cohesion: 0.22
+Nodes (19): _actor_to_py_val(), evaluate_gsm8k_head_to_head(), evaluate_humaneval_head_to_head(), evaluate_memory_graph_head_to_head(), _extract_actor_numeric_prediction(), _extract_gsm8k_gold(), _extract_last_int(), _extract_python_code() (+11 more)
 
-### Community 252 - "Any"
-Cohesion: 0.11
-Nodes (22): _actor_to_py_value(), _compute_engram_source_sha256(), _extract_class_hierarchy_info(), _extract_engram_graph_links(), _extract_engram_metadata(), _norm_sym(), Any, Hydrate a saved `:ActorEngram` (and any transitive `:SUBCLASS_OF` /… (+14 more)
+### Community 252 - "ActorMemoryGraph"
+Cohesion: 0.03
+Nodes (72): PermissionError, _actor_to_py_value(), ActorMemoryGraph, _build_cypher_params(), _compute_embedding(), _compute_embeddings_batch(), _compute_engram_source_sha256(), _cosine_similarity() (+64 more)
 
 ### Community 253 - "test_tokenizer_prototype.py"
 Cohesion: 0.32
 Nodes (7): _decode_string_literal(), _match_operator_symbol(), Prototype tokenizer verification script for ActorII Milestone M1. Demonstrates…, Tokenize actor language source code with authentic 1993 Whitewater Actor…, Match operator symbol following #, such as #+, #-, #*, #/, #<=, etc., Parse and decode a string literal with C-style escape sequences. Returns…, tokenize()
 
-### Community 254 - "test_cli_install_identity.py"
+### Community 254 - "test_gsbucket_symlinks.py"
 Cohesion: 0.06
-Nodes (26): CursorCliConfig, CursorCliConfig: per-episode knobs for the Cursor agent CLI deployer. Auth:…, Tunables for :class:`CursorCliDeployer`. Standalone config (no shared base).…, CursorCliDeployer, Install an exact cursor-agent version from downloads.cursor.com. Mirrors the…, Install an exact cursor-agent version on Windows. Downloads the published…, Write ``~/.config/cursor/auth.json`` from env vars. Resolution order: 1.…, Stdlib-only deployer for the ``cursor-agent`` CLI. (+18 more)
+Nodes (61): _gcs_exists(), _gsutil(), _has_baked_files(), Restore marked, hash-checked placeholders without reading link targets., ``gsutil`` invocation, with ``-u <project>`` for requester-pays buckets and…, True if path exists and contains at least one regular file., Return False only for a confirmed missing GCS object or prefix., _restore_symlinks() (+53 more)
 
 ### Community 255 - "Handoff Report: Milestone M1 Remediation — Lexer, Parser & Discriminator Remediation"
 Cohesion: 0.25
@@ -2342,12 +2337,16 @@ Cohesion: 0.25
 Nodes (7): Files Modified, Key Features Implemented, Notes, Usage, Verification, Wayland Display Backend Implementation — COMPLETE, What Was Done
 
 ### Community 258 - "Identifier"
-Cohesion: 0.05
-Nodes (19): Identifier, Represents an identifier (variable or method name)., Represents an interned symbolic literal (#symbol)., SymbolLiteralNode, Comprehensive unit tests for authentic 1993 Whitewater Actor 4.1 syntax and…, Test Def method definitions, receivers, arguments, locals, and returns., Test UI Action message handlers: Action name(self, msg) #[selectors] { ... }!!, Test Prim primitive declarations: Prim name(self, args):ReturnType!! (+11 more)
+Cohesion: 0.18
+Nodes (6): Identifier, Represents an identifier (variable or method name)., Test Def method definitions, receivers, arguments, locals, and returns., Test array/dictionary indexing coll[i] and early-bound target:Class[i]., TestIndexingAndEarlyBound, TestMethodDefinitions
+
+### Community 259 - "MemoryStore"
+Cohesion: 0.02
+Nodes (45): MemoryGetTool, MemorySearchTool, MemoryStore, MemoryWriteTool, Append a timestamped entry to the current session file. Returns: Relative path…, Overwrite ``TASK_MEMORY.md`` for the current task. Creates dir if absent., Read ``TASK_MEMORY.md`` content. Returns empty string if missing., Read content from a file with optional line range. Args: relative_path: Path… (+37 more)
 
 ### Community 260 - "skeletal_animation_reproduction/_shared_eval.py"
 Cohesion: 0.07
-Nodes (40): _assert_visible_required_bone_contract(), _build_config(), _download_reference_package(), evaluate(), _launch_remote_job(), load(), _ps_quote(), _read_session_text() (+32 more)
+Nodes (36): _assert_visible_required_bone_contract(), _build_config(), _download_reference_package(), evaluate(), _launch_remote_job(), load(), _ps_quote(), _read_session_text() (+28 more)
 
 ### Community 261 - "SessionManager"
 Cohesion: 0.05
@@ -2478,12 +2477,12 @@ Cohesion: 0.07
 Nodes (51): BPMNGraph, check_anti_gaming(), check_compliance(), check_fingerprint(), _check_logistics_notified_only(), _check_logistics_outgoing_safe(), _check_rationale_on_overrides(), _check_rationale_writable() (+43 more)
 
 ### Community 293 - "test_self_evolution_benchmark.py"
-Cohesion: 0.11
-Nodes (27): EvolutionTest, One deterministic check: an Actor 4.1 expression (one or more `!!` chunks). The…, _dbl(), _load_cli(), mini_spec(), fixture, Path, Tests for the Bilby Self-Evolution Loop Benchmark… (+19 more)
+Cohesion: 0.08
+Nodes (36): Run one spec (by id or object) in an isolated sandbox and return the result…, run_self_evolution_spec(), _dbl(), _load_cli(), mini_spec(), fixture, parametrize, Path (+28 more)
 
-### Community 294 - "reference_sieve"
-Cohesion: 0.07
-Nodes (16): Authoritative reference implementation of Eratosthenes sieve from SIEVE.ACT., B9.1: Sieve benchmark with limit 0 produces 0 primes., B9.2: Sieve benchmark with limit 1 produces 0 primes., B9.3: Sieve benchmark with limit 2 produces exactly 1 prime (2)., B9.4: Sieve benchmark with limit 3 produces exactly 2 primes (2, 3)., B9.5: Sieve benchmark with limit 1000 produces exactly 168 primes., B10.1: Early-bound sieve with limit 0 produces 0 primes., B10.2: Early-bound sieve with limit 2 produces 1 prime. (+8 more)
+### Community 294 - "convert_to_responses_api_items"
+Cohesion: 0.05
+Nodes (35): convert_to_responses_api_items(), _ensure_tool_adjacency(), _flush_pending_text(), _get_openai_reasoning_signature(), Transcript Replay — cross-run continuity. Split out of ``session.py`` (one of…, Parse a persisted OpenAI thinkingSignature back into id/type metadata., A Responses API message item from a plain string — assistant emits…, Convert replay messages from Chat Completions format to Responses API items.… (+27 more)
 
 ### Community 295 - "Tournament Summary"
 Cohesion: 0.33
@@ -2506,8 +2505,8 @@ Cohesion: 0.40
 Nodes (4): Completed Steps, Current Step, Progress - Forensic Auditor M5-1, Upcoming Steps
 
 ### Community 300 - "EvaluationContext"
-Cohesion: 0.03
-Nodes (44): _call_vlm_judge(), _vlm_render_score(), collect_matching_files(), evaluate_deliverable_mode(), evaluate_milestone_mode(), EvaluationContext, llm_vision_binary_checklist_judge(), llm_vision_yes_no_judge() (+36 more)
+Cohesion: 0.04
+Nodes (47): evaluate(), load(), query_milestone(), Mota exploration task., TaskConfig, collect_matching_files(), compare_screenshots_game(), evaluate_deliverable_mode() (+39 more)
 
 ### Community 301 - "E2E Test Infra: ActorII 1993 Whitewater Actor 4.1"
 Cohesion: 0.40
@@ -2550,16 +2549,12 @@ Cohesion: 0.50
 Nodes (3): Checklist, Current Status, Progress: Worker M4 Remediation
 
 ### Community 311 - "CausalIHDPITEConfig"
-Cohesion: 0.08
-Nodes (13): _as_text(), CausalIHDPITEConfig, evaluate(), _FallbackTask, _final_score_from_raw(), _identity_decorator(), _is_fixture_or_admin_output(), load() (+5 more)
+Cohesion: 0.11
+Nodes (3): CausalIHDPITEConfig, load(), _remote_join()
 
 ### Community 312 - "FilesystemRegistry"
-Cohesion: 0.06
-Nodes (26): detect_host_workspace_root(), FilesystemRegistry, HostBackend, Plain Python file I/O scoped to a host root directory. Path policy: realpath-…, Run a sync callable in a thread to keep the event loop responsive., Maps target names (today: enum values; tomorrow: URI schemes) to backends. Tool…, One-line summary suitable for tool descriptions., Walk up from ``start`` (or cwd) looking for a ``.git`` directory. Submodules… (+18 more)
-
-### Community 313 - "_RestrictedComputerHandler"
-Cohesion: 0.14
-Nodes (4): _build_computer_tool_schema(), Build a function-calling computer tool schema from the computer handler.…, Computer handler that only allows ``screenshot`` and ``wait`` actions. Used…, _RestrictedComputerHandler
+Cohesion: 0.08
+Nodes (24): detect_host_workspace_root(), FilesystemRegistry, Maps target names (today: enum values; tomorrow: URI schemes) to backends. Tool…, One-line summary suitable for tool descriptions., Walk up from ``start`` (or cwd) looking for a ``.git`` directory. Submodules…, Routes I/O through ``BaseComputerInterface`` RPCs. Path policy: the existing…, VMBackend, _default_append_for() (+16 more)
 
 ### Community 314 - "ActorII AgentHarness — Official OpenAI HumanEval & GSM8K Benchmark Report"
 Cohesion: 0.40
@@ -2597,25 +2592,25 @@ Nodes (4): 1. Executive Summary: 3-Harness Head-to-Head Comparison, 2. Category 
 Cohesion: 0.40
 Nodes (4): 1. Executive Summary: 3-Harness Head-to-Head Comparison, 2. Category Breakdown Across All 3 Harnesses, 3. Task-by-Task Head-to-Head Verification Ledger (`17` Completed Tasks), Benchmark #3 Report: 3-Harness Head-to-Head on `LongMemEval` (ICLR 2025) + `LOCOMO` (Snap Research)
 
-### Community 514 - "lifecycle.py"
-Cohesion: 0.04
-Nodes (53): Provider, ABC for sandbox lifecycle. The framework consumes Provider; nothing else., Return a cua-bench DesktopSession talking to ``sandbox``., ALEEnv, _force_close_session(), ALEEnv — OpenEnv-shaped wrapper around a Provider + SandboxHandle +…, Best-effort hard shutdown of a CUA session. Mirrors simprun…, One env per (task × variant × agent). SandboxHandle is owned for the env's… (+45 more)
+### Community 514 - "SubagentRegistry"
+Cohesion: 0.02
+Nodes (90): OpenClaw agent modules — modular components for the OpenClaw agent harness.…, General subagent — thin wrapper around the persistent session engine.…, Run a general subagent as a persistent session. Drives…, run_general_subagent(), _new_run_id(), _now_iso(), SubagentRegistry — Lifecycle tracking for spawned subagent runs with optional…, A single subagent run record. Based on OpenClaw's SubagentRunRecord (subagent-… (+82 more)
 
 ### Community 522 - "Results Comparison: No-Think Clade vs Thinking Clade (`ACTORII_ENABLE_THINKING=1`)"
 Cohesion: 0.40
 Nodes (4): 1. `TB2.1-Hard/llm-inference-batching-scheduler` (ML Systems / Non-Linear Cost Optimization, 45m Expert Est.), 2. `TB2.1-Hard/feal-differential-cryptanalysis` (4-Round FEAL Chosen-Plaintext Key Recovery, 480m Expert Est.), Bounded System-2 Reasoning (`ACTORII_ENABLE_THINKING=1`) on the 2 Unsolved `Terminal-Bench 2.1` Hard Tasks, Results Comparison: No-Think Clade vs Thinking Clade (`ACTORII_ENABLE_THINKING=1`)
 
-### Community 524 - "Any"
-Cohesion: 0.01
-Nodes (132): BaseException, _active_vm(), ActorChannel, ActorChannelClosedError, ActorFuture, ActorMutex, ActorTaskCancelledError, ActorTaskError (+124 more)
+### Community 524 - "BytecodeCompiler"
+Cohesion: 0.20
+Nodes (8): BytecodeCompiler, setter, Lexical scope tracking local variables, parameters, and closures., Define a local variable or parameter slot., Look up variable slot index in immediate local scope., Resolve identifier across scope chain. Returns: (kind, depth, slot) kind:…, AST to bytecode compiler for authentic 1993 Actor and legacy Pythonic ASTs., Scope
 
 ### Community 525 - "judge_deterministic_only"
 Cohesion: 0.60
 Nodes (4): judge_deterministic_only(), main(), normalize_text(), Purely deterministic offline scorer (0 LLM judge calls).
 
 ### Community 534 - "score_onepager_output.py"
-Cohesion: 0.07
-Nodes (52): _apply_group_transform(), chart_score(), _clip_box_to_slide(), _compose_box_with_groups(), _counts_as_uncovered_visible(), _counts_as_visible(), grayscale_array(), GroupTransform (+44 more)
+Cohesion: 0.08
+Nodes (56): _apply_group_transform(), chart_score(), _clip_box_to_slide(), _compose_box_with_groups(), _counts_as_uncovered_visible(), _counts_as_visible(), grayscale_array(), GroupTransform (+48 more)
 
 ### Community 536 - "Head-to-Head Benchmark Report: `ActorII AgentHarness` vs. `Hermes Agent` (Option C — 30 Tasks)"
 Cohesion: 0.50
@@ -2633,17 +2628,17 @@ Nodes (29): _assert_ip_safe(), _assert_url_safe(), _CacheEntry, _decode_best_eff
 Cohesion: 0.50
 Nodes (3): 1. Executive Summary Comparison Table, 2. Per-Task Breakdown Across All 3 Conditions, Empirical A/B/C Benchmark Report: Active Engrams (Memory+Skill) vs Passive Graph-RAG vs RAM-Only OOP
 
-### Community 553 - ".down_sample_volume"
-Cohesion: 0.06
-Nodes (27): Alias for set_volumeDimensionOrder, Set the number of voxels in the y-dimension, Set the number of voxels in the x-dimension, Sets the voxel height (mm) parameter, Sets the voxel width (mm) parameter, Get dimension sizes of volume data It is not necessary to use this function. It…, r"""Calculates the volume z-slices necessary to forward project the view seen…, down-samples the given volume data This function applies an anti-aliasing… (+19 more)
+### Community 553 - ".FBP_slice"
+Cohesion: 0.05
+Nodes (32): Alias for set_volumeDimensionOrder, Set the number of voxels in the z-dimension, Set the number of voxels in the y-dimension, Set the number of voxels in the x-dimension, Set offsetX parameter which defines the central z-slice location (mm) of the…, Set offsetY parameter which defines the central z-slice location (mm) of the…, Set offsetZ parameter which defines the central z-slice location (mm) of the…, Sets the voxel height (mm) parameter (+24 more)
 
 ### Community 554 - "Containerized Official Multi-Harness Benchmark Report"
 Cohesion: 0.50
 Nodes (3): 1. Overall Containerized Leaderboard, 2. Per-Task Breakdown Across Official Upstream Benchmarks, Containerized Official Multi-Harness Benchmark Report
 
 ### Community 555 - "openroad_sky130_ibex_pnr_signoff/scripts/verify_submission.py"
-Cohesion: 0.12
-Nodes (44): _copy_audit_trail(), _copy_debug_flow_outputs(), _cts_illegal_instruction_detected(), _extract_starter(), finalize(), _finish_section(), FlowBudgetExceeded, gate_g10_pass_budget() (+36 more)
+Cohesion: 0.08
+Nodes (53): _copy_audit_trail(), _copy_debug_flow_outputs(), _cts_illegal_instruction_detected(), _extract_starter(), finalize(), _finish_section(), FlowBudgetExceeded, gate_g10_pass_budget() (+45 more)
 
 ### Community 556 - "Containerized Official Multi-Harness Benchmark Report"
 Cohesion: 0.50
@@ -2693,25 +2688,25 @@ Nodes (3): 1. Overall Containerized Leaderboard, 2. Per-Task Breakdown Across Of
 Cohesion: 0.47
 Nodes (9): _handle_tcp_to_unix(), _handle_unix_to_tcp(), main(), _pipe(), Path, StreamReader, StreamWriter, run_container_side() (+1 more)
 
-### Community 568 - "TestCollectionPackagingAndImports"
-Cohesion: 0.20
-Nodes (6): Verify that collection modules can be imported directly in fresh Python…, Direct import of actorii.classes.collections without prior actorii.core import., Direct import of actorii.classes.dictionary without prior actorii.core import., Direct import of actorii.classes.interval without prior actorii.core import., Direct import of actorii.classes without prior actorii.core import., TestCollectionPackagingAndImports
+### Community 568 - "TaskConfig"
+Cohesion: 0.09
+Nodes (11): evaluate(), load(), _output_dir_name(), Windows manuscript-translation task for a classical Yi inscription., TaskConfig, _bbox_contained(), _contains_any(), evaluate_submission() (+3 more)
 
 ### Community 569 - ".RWLS"
-Cohesion: 0.05
-Nodes (30): Calculate the forward projection of f and stores the result in g The CT…, Calculate the backprojection (adjoint of the forward projection) of g and…, Applies a Laplacian operation to each projection The CT geometry parameters…, Performs a Filtered Backprojection (FBP) reconstruction of the projection data,…, Performs a Filtered Backprojection (FBP) reconstruction of the projection data,…, Performs a calculation of the sensitivity of a CT geometry, i.e., the…, Sets all voxels outside the field of view to zero The CT geometry parameters…, Returns exp(-x), converting attenuation data to transmission data (+22 more)
-
-### Community 570 - "ale_claw/deployer.py"
 Cohesion: 0.06
-Nodes (39): AleClawConfig, AleClawConfig: per-episode knobs for the OpenClaw native agent deployer.…, Tunables for :class:`AleClawDeployer`., AleClawDeployer, AleClawDeployer — OpenClaw harness native deployer. Lives on the host…, Drive the OpenClaw agent end-to-end against the eval VM. Builds memory_store /…, OpenClaw harness deployer. Runs on host or in docker container. Both ``local``…, _anthropic_params() (+31 more)
+Nodes (28): Calculate the forward projection of f and stores the result in g The CT…, Calculate the backprojection (adjoint of the forward projection) of g and…, Applies a Laplacian operation to each projection The CT geometry parameters…, Performs a Filtered Backprojection (FBP) reconstruction of the projection data,…, Performs a Filtered Backprojection (FBP) reconstruction of the projection data,…, Performs a calculation of the sensitivity of a CT geometry, i.e., the…, Sets all voxels outside the field of view to zero The CT geometry parameters…, Returns exp(-x), converting attenuation data to transmission data (+20 more)
+
+### Community 570 - "resolve_model"
+Cohesion: 0.04
+Nodes (65): AleClawDeployer — OpenClaw harness native deployer. Lives on the host…, Drive the OpenClaw agent end-to-end against the eval VM. Builds memory_store /…, call_helper_model(), _extract_responses_text(), _extract_responses_tool_calls(), HelperCallResult, Shared helper-call adapter backed by resolved runtime metadata., Call a helper model using the resolved transport defaults for the purpose. (+57 more)
 
 ### Community 571 - "Benchmark #3 Report: 3-Harness Head-to-Head on `LongMemEval` (ICLR 2025) + `LOCOMO` (Snap Research)"
 Cohesion: 0.40
 Nodes (4): 1. Executive Summary: 3-Harness Head-to-Head Comparison, 2. Category Breakdown Across All 3 Harnesses, 3. Task-by-Task Head-to-Head Verification Ledger (`17` Completed Tasks), Benchmark #3 Report: 3-Harness Head-to-Head on `LongMemEval` (ICLR 2025) + `LOCOMO` (Snap Research)
 
-### Community 572 - "EditFileTool"
-Cohesion: 0.08
-Nodes (16): _get_required_str(), Shared validation/async helpers for the fs/shell/web tools. These were…, Drive an async coroutine from a sync ``BaseTool.call``. Mirrors…, Run a tool's async ``_execute()`` coroutine, surfacing any exception as a…, _run_async(), _run_tool_execute(), _check_capability(), EditFileTool (+8 more)
+### Community 572 - "_wrap_with_cwd"
+Cohesion: 0.15
+Nodes (6): Keep head + tail halves of ``s`` if it exceeds ``cap`` chars. Returns…, Prefix a ``cd`` to bind the command to a working directory. Windows-style…, _truncate_middle(), _wrap_with_cwd(), TestTruncateMiddle, TestWrapWithCwd
 
 ### Community 573 - "Benchmark #3 Report: 3-Harness Head-to-Head on `LongMemEval` (ICLR 2025) + `LOCOMO` (Snap Research)"
 Cohesion: 0.40
@@ -2726,20 +2721,20 @@ Cohesion: 0.40
 Nodes (4): 1. Executive Summary (Head-to-Head Harness Comparison), 2. Per-Task OpenAI HumanEval Results, 3. Per-Task OpenAI GSM8K Results, ActorII AgentHarness — Official OpenAI HumanEval & GSM8K Benchmark Report
 
 ### Community 576 - "KimiCodeDeployer"
-Cohesion: 0.07
-Nodes (30): KimiCodeConfig, Configuration for the native Kimi Code CLI deployer., Per-episode Kimi Code settings., _command_version(), _expected_version(), _find_kimi_shim(), KimiCodeDeployer, _launch_command() (+22 more)
+Cohesion: 0.08
+Nodes (31): KimiCodeConfig, Configuration for the native Kimi Code CLI deployer., Per-episode Kimi Code settings., _command_version(), _expected_version(), _find_kimi_shim(), KimiCodeDeployer, _launch_command() (+23 more)
 
 ### Community 577 - "config_loader.py"
 Cohesion: 0.07
-Nodes (53): _build_agent_from_path(), _build_artifacts(), _build_cleanup_mode(), _build_concurrency(), _build_environment_from_path(), _build_experiment(), _build_output(), _build_per_snapshot_env() (+45 more)
+Nodes (54): _build_agent_from_path(), _build_artifacts(), _build_cleanup_mode(), _build_concurrency(), _build_environment_from_path(), _build_experiment(), _build_output(), _build_per_snapshot_env() (+46 more)
 
 ### Community 578 - "SpatialDomainConfig"
 Cohesion: 0.07
-Nodes (32): _as_text(), _canonical_output_dir_name(), evaluate(), _FallbackTask, _identity_decorator(), load(), AgentHLE task: spatial transcriptomics spatial domain identification., SpatialDomainConfig (+24 more)
+Nodes (30): _as_text(), _canonical_output_dir_name(), evaluate(), _FallbackTask, _identity_decorator(), load(), AgentHLE task: spatial transcriptomics spatial domain identification., SpatialDomainConfig (+22 more)
 
-### Community 579 - "self_evolution_bench.py"
-Cohesion: 0.11
-Nodes (14): build_parser(), main(), ArgumentParser, LiveLLMError, load_spec_file(), Path, RuntimeError, Bilby Self-Evolution Loop Benchmark & Deterministic Evolution Runner… (+6 more)
+### Community 579 - "Any"
+Cohesion: 0.02
+Nodes (94): BaseException, _active_vm(), ActorChannel, ActorChannelClosedError, ActorFuture, ActorMutex, ActorTaskCancelledError, ActorTaskError (+86 more)
 
 ### Community 580 - "test_benchmark_scoreboard.py"
 Cohesion: 0.29
@@ -2749,17 +2744,17 @@ Nodes (6): MonkeyPatch, Path, Tests for the Bilby (ActorII) Benchmark Scoreboard
 Cohesion: 0.50
 Nodes (3): 1. Overall Containerized Leaderboard, 2. Per-Task Breakdown Across Official Upstream Benchmarks, Containerized Official Multi-Harness Benchmark Report
 
-### Community 582 - "ReverseProxyTwin"
-Cohesion: 0.11
-Nodes (23): Digital Twin (`Actor[#Proxy]`) enabling Bilby to inspect and manage the…, One-line operational summary of the Bilby Reverse Proxy., Detailed proxy status, active mode, network URLs, CIDRs, and auth gate., Return ready-to-open WLAN and Tailscale Studio & Benchmark URLs (including…, Set reverse proxy access mode: `lan`, `tailscale_only`, `local_only`, or…, Enable or disable the passcode / 1-tap magic-link cookie gate (`true` /…, Rotate the proxy access token (invalidating prior browser session cookies) and…, Add an IP or CIDR subnet (e.g. `192.168.68.0/22`) to `allowed_cidrs`. (+15 more)
+### Community 582 - "reverse_proxy.py"
+Cohesion: 0.07
+Nodes (43): IPv4Address, IPv6Address, One-line operational summary of the Bilby Reverse Proxy., Detailed proxy status, active mode, network URLs, CIDRs, and auth gate., Return ready-to-open WLAN and Tailscale Studio & Benchmark URLs (including…, Set reverse proxy access mode: `lan`, `tailscale_only`, `local_only`, or…, Enable or disable the passcode / 1-tap magic-link cookie gate (`true` /…, Rotate the proxy access token (invalidating prior browser session cookies) and… (+35 more)
 
-### Community 583 - "convert_to_responses_api_items"
-Cohesion: 0.08
-Nodes (20): convert_to_responses_api_items(), Convert replay messages from Chat Completions format to Responses API items.…, Test unnesting of Chat Completions messages into Responses API items., User message with string content → message wrapper with input_text., User message with text content array → message wrapper with input_text blocks., Assistant message with string → message wrapper with output_text., Assistant text + function_call → message item + function_call item., Replay computer_call blocks are downgraded to assistant text. (+12 more)
+### Community 583 - "ThermoProTwin"
+Cohesion: 0.16
+Nodes (5): Digital Twin of the ThermoPro TP358W / TP358S Bluetooth Thermometer in ActorII., Deterministically decode a `cccc01...6666` GATT history hex stream into…, Connect to the physical TP358W via GATT, download `count` minute records, and…, Auto-sync via BlueZ BLE if no live reading has been synced yet or if…, ThermoProTwin
 
-### Community 584 - "TaskConfig"
-Cohesion: 0.09
-Nodes (15): evaluate(), load(), AgentHLE task: computing_math/synthetic_causal_structure_inference., TaskConfig, evaluate_submission_files(), evaluate_submission_json(), f1_from_sets(), load_json() (+7 more)
+### Community 584 - "Actor1993Parser"
+Cohesion: 0.17
+Nodes (19): Actor1993Parser, _get_lbp(), Return left-binding power (precedence) for token in Pratt expression parsing., Authentic 1993 Whitewater Actor 4.1 recursive-descent and Pratt expression…, Parse all top-level statements, definitions, and evaluation chunks., Parse: inherit(SuperClass, #ClassName, #(ivars...), classType, nil)!!, Parse: now(ClassName)!! or now(class(ClassName))!!, Parse method definition: Def methodName(self, args | locals) { body;… (+11 more)
 
 ### Community 585 - "Active Backlog (Priority Order)"
 Cohesion: 0.25
@@ -2769,9 +2764,9 @@ Nodes (7): Active Backlog (Priority Order), ActorII Post-1993 Technical Moderniz
 Cohesion: 0.50
 Nodes (3): 1. Overall Containerized Leaderboard, 2. Per-Task Breakdown Across Official Upstream Benchmarks, Containerized Official Multi-Harness Benchmark Report
 
-### Community 587 - "TestTier3CrossFeatureInteractions"
-Cohesion: 0.03
-Nodes (50): ThreadingHTTPServer, ReusableThreadingHTTPServer, run_server(), Button, Checkbox, HTML5Surface, setter, HTML5 canvas display surface for ActorII. Adapts the abstract DisplaySurface to… (+42 more)
+### Community 587 - "render_parts_dataset.py"
+Cohesion: 0.15
+Nodes (27): clear_scene(), combined_bbox(), draw_bbox_context(), fit_distance(), get_or_create_camera_rig(), image_metrics(), import_all_objs(), import_obj() (+19 more)
 
 ### Community 588 - "Containerized Official Multi-Harness Benchmark Report"
 Cohesion: 0.50
@@ -2782,8 +2777,8 @@ Cohesion: 0.23
 Nodes (17): compare_to_reference(), floats_close(), main(), metric_stats(), numeric_value_matches(), parse_args(), parse_bool(), read_csv_rows() (+9 more)
 
 ### Community 590 - "SelfEvolutionRunner"
-Cohesion: 0.20
-Nodes (7): EvolutionSpec, _pass_count(), _rate(), Deterministic Phase 0..3 self-evolution state machine., `:ActorEngram` persistence through `Actor[#Memory]` (requires Neo4j; isolated…, SelfEvolutionRunner, TestOutcome
+Cohesion: 0.21
+Nodes (11): _pass_count(), Any, _rate(), Run deterministic tests against `vm` (state is isolated per test via unique…, Deterministic Phase 0..3 self-evolution state machine., `:ActorEngram` persistence through `Actor[#Memory]` (requires Neo4j; isolated…, run_tests(), SelfEvolutionRunner (+3 more)
 
 ### Community 591 - "Containerized Official Multi-Harness Benchmark Report"
 Cohesion: 0.50
@@ -2813,9 +2808,9 @@ Nodes (3): 1. Overall Containerized Leaderboard, 2. Per-Task Breakdown Across Of
 Cohesion: 0.50
 Nodes (3): 1. Overall Containerized Leaderboard, 2. Per-Task Breakdown Across Official Upstream Benchmarks, Containerized Official Multi-Harness Benchmark Report
 
-### Community 598 - "is_authentic_1993_actor_robust"
-Cohesion: 0.39
-Nodes (5): is_authentic_1993_actor_robust(), Strip nested block comments, line comments, and string literals. Preserves…, Determine whether source string should be parsed with the 1993 Actor grammar., run_tests(), strip_comments_and_strings()
+### Community 598 - "read_json"
+Cohesion: 0.18
+Nodes (20): effective_layers(), load_native(), native_linear_settings(), Read a bounded declarative native Kratos family; never execute candidate code., read_family(), read_json(), extract(), main() (+12 more)
 
 ### Community 600 - "ExecTool"
 Cohesion: 0.11
@@ -2825,17 +2820,17 @@ Nodes (11): ExecTool, Run a single non-GUI shell command inside the remote VM. U
 Cohesion: 0.07
 Nodes (43): _any_value(), _append_jsonl(), _attributes(), _clean_number(), _decode_chunked_payload(), _decode_payload(), _event_sort_key(), _events_named() (+35 more)
 
-### Community 602 - "actor_query"
-Cohesion: 0.01
-Nodes (221): DreamProbeTwin, Mock dreaming twin that deterministically raises a namespace guard…, EnvironmentNodeDriver, Showcase: Zero-Boilerplate Python-to-Actor Hardware Twin…, Python hardware driver wrapped for ActorII with capability-gated selectors., ParseResult, PermissionError, Request (+213 more)
+### Community 602 - "Any"
+Cohesion: 0.03
+Nodes (75): ParseResult, Request, _discover_local_host_ips(), JetsonEdgeTwin, load_telegram_credentials(), NetTransportBridge, NetworkTopologyBridge, _parse_jpeg_dimensions() (+67 more)
 
-### Community 603 - "ConsolidatorBridge"
-Cohesion: 0.12
-Nodes (11): ConsolidatorBridge, Wake-Sleep Neocortical Library Compression & Reflex Compilation Bridge., Record an episode trace in local memory (useful for offline…, Concise self-documentation and Actor 4.1 examples for `Actor[#Consolidator]`., MonkeyPatch, parametrize, Recursively unwrap Actor `Dictionary` and `ActorArray` to Python builtins., TestCompressEpisodes (+3 more)
+### Community 603 - "SessionState"
+Cohesion: 0.08
+Nodes (21): has_already_flushed_for_current_compaction(), Memory-flush policy: constants + the "should we flush now?" guards. Split out…, Determine whether a pre-compaction memory flush should run. Two independent…, Check whether a memory flush has already occurred in the current compaction…, should_run_memory_flush(), Cross-run metadata persisted in state.json. Run numbers are derived from…, Load state from state.json. Returns None if missing or corrupt., Return compaction summaries from state. (+13 more)
 
 ### Community 604 - "EvaluationUnavailableError"
-Cohesion: 0.07
-Nodes (53): assess_presentation(), compare_monitors(), normalize_monitor_table(), Original rubric applied to independently replayed physical observations., Apply the disclosed PNG and structured-memo checks after native replay., Allow different sampling densities while checking full physical profiles., reference_answer(), score_delivery() (+45 more)
+Cohesion: 0.10
+Nodes (43): assess_presentation(), compare_monitors(), normalize_monitor_table(), Original rubric applied to independently replayed physical observations., Apply the disclosed PNG and structured-memo checks after native replay., Allow different sampling densities while checking full physical profiles., reference_answer(), score_delivery() (+35 more)
 
 ### Community 605 - "prostate_imrt_matrad_reproduction/scripts/evaluate.py"
 Cohesion: 0.13
@@ -2850,36 +2845,36 @@ Cohesion: 0.07
 Nodes (42): _cfg_for_variant(), ClusteredCyclicCodeCircuitLevelSimulationConfig, evaluate(), load(), _log_result(), Clustered-cyclic code circuit-level simulation task., circuit_signature(), Compare the declared experiment's detector-error distributions. (+34 more)
 
 ### Community 608 - "QemuProvider"
-Cohesion: 0.05
-Nodes (77): Pre-provision: what kind of sandbox the task wants. Built from…, SandboxSpec, Provider implementations for VM lifecycle. ``Provider`` ABC + ``SandboxSpec`` +…, _build_provider_config(), _build_snapshot_config(), _cache_destination(), _detect_host_egress_mtu(), _expand_path() (+69 more)
+Cohesion: 0.06
+Nodes (67): Pre-provision: what kind of sandbox the task wants. Built from…, SandboxSpec, _build_provider_config(), _build_snapshot_config(), _cache_destination(), _detect_host_egress_mtu(), _expand_path(), _generate_container_name() (+59 more)
 
-### Community 609 - "sanitize_items"
-Cohesion: 0.07
-Nodes (23): Build a canonical message list from compaction output. Produces:…, Run compaction on the accumulated message list. Modifies items/new_items to…, Convert canonical messages to provider-specific format. Modeled on OpenClaw's…, ensure_valid_ordering(), sanitize_items(), Ensure messages don't end with role=assistant. Non-prefill models (like Opus…, CompactionSummaryBlock, Summary of compacted (older) conversation history. Distinct from TextBlock so… (+15 more)
+### Community 609 - "test_grader_failure_handling.py"
+Cohesion: 0.11
+Nodes (6): _call_vlm_judge(), _vlm_render_score(), BrokenRenderSession, MilestoneSession, test_milestone_mode_does_not_swallow_judge_failure(), test_robotics_vlm_failure_does_not_receive_half_credit()
 
 ### Community 610 - "AnsibleOpsBridge"
 Cohesion: 0.11
 Nodes (22): AnsibleOpsBridge, _is_protected_service(), _norm_service(), Any, Path, OS-agnostic, Ring-0 guarded host operations & Ansible bridge (`Actor[#Ops]`)., List managed hosts in Bilby's Ansible inventory along with roles and…, Return cached OS/hardware/RAM facts for `host` from… (+14 more)
 
-### Community 611 - "ScoreResult"
-Cohesion: 0.08
-Nodes (22): _as_text(), evaluate(), _FallbackTask, FF5PublicReconstructionConfig, _identity_decorator(), load(), _log_score(), AgentHLE task: reproduce the Fama-French five-factor model from public data. (+14 more)
+### Community 611 - "FF5PublicReconstructionConfig"
+Cohesion: 0.09
+Nodes (9): _as_text(), evaluate(), _FallbackTask, FF5PublicReconstructionConfig, _identity_decorator(), load(), _log_score(), AgentHLE task: reproduce the Fama-French five-factor model from public data. (+1 more)
 
 ### Community 612 - "test_cailian_alignment_contract.py"
 Cohesion: 0.07
 Nodes (19): CailianRoadConfig, evaluate(), _evaluate_native_road(), load(), Cailian Road alignment task using native FreeCAD Road on Linux., Compute the 0-100 score from the verifier JSON result. Returns a dict with…, Run a remote command with retry logic for transient connection failures., Score independently reopened Road geometry with the original weights. (+11 more)
 
-### Community 613 - "TaskLoader"
-Cohesion: 0.14
-Nodes (4): TaskLoader, test_native_task_loads_through_runner_with_linux_routing(), test_published_oss_variant_matches_runner_selection(), test_retired_task_is_not_published_discoverable_or_loadable()
+### Community 613 - "ECGSuperclassConfig"
+Cohesion: 0.10
+Nodes (12): _cfg_for_variant(), ECGSuperclassConfig, evaluate(), load(), _log_score(), ecg_superclass_ptbxl — PTB-XL diagnostic superclass multilabel classification., _f1(), _is_binary() (+4 more)
 
-### Community 614 - "TaskDriver"
-Cohesion: 0.07
-Nodes (7): Task setup + evaluate against a pre-opened DesktopSession. The session is owned…, Force-close current session + ask rebuilder for a new one. Returns True on…, Optional task-declared evaluator wall budget, in seconds., Drop the session reference. The env owns session lifecycle., _sleep_before_retry(), TaskDriver, test_real_openroad_task_declares_outer_evaluation_grace()
+### Community 614 - "actor_command"
+Cohesion: 0.04
+Nodes (30): actor_command(), Decorator marking a Python method as a Tier 2 Side-Effecting Actor command., cancelAll(Actor[#Threads])!! — cancel queued/running tasks without destroying…, close(ch)!! — reject further sends; receivers drain then get nil., unlock(m)!! — release (only by the owning thread)., add(c, delta)!! — atomically add, returning the new value., increment(c)!! — atomically +1, returning the new value., decrement(c)!! — atomically -1, returning the new value. (+22 more)
 
-### Community 615 - "definitional_chunks"
-Cohesion: 0.29
-Nodes (6): definitional_chunks(), Split Actor source into `!!` terminated chunks (string/comment aware)., Keep only class/method definition chunks (`inherit`, `now`, `Def`) - never…, Snapshot accepted evolved classes canonically via `ActorFileOutManager`…, split_chunks(), test_definitional_chunks_drop_probes_and_side_effects()
+### Community 615 - "self_evolution_bench.py"
+Cohesion: 0.09
+Nodes (18): build_parser(), main(), ArgumentParser, Return the catalogue of built-in deterministic self-evolution benchmark specs., Run the scripted self-evolution benchmark suite in an isolated sandbox and…, check_invariants(), list_self_evolution_suites(), LiveLLMError (+10 more)
 
 ### Community 616 - "Containerized Official Multi-Harness Benchmark Report"
 Cohesion: 0.50
@@ -2901,17 +2896,21 @@ Nodes (40): check_claims(), report_for(), test_accepts_complete_grounded_claims_
 Cohesion: 0.04
 Nodes (48): additionalProperties, description, type, type, description, type, description, type (+40 more)
 
+### Community 621 - "_apply"
+Cohesion: 0.10
+Nodes (16): apply_openclaw_cache_markers(), _apply_system_cache(), OpenClaw prompt-cache policy — sliding cache_control breakpoints. Reproduces…, Mark the system prompt for caching, splitting at the boundary if present. The…, Return True iff Anthropic ``cache_control`` markers are honored for ``model``.…, Apply OpenClaw's sliding-breakpoint cache_control pattern in-place. Mutates…, _strip_block_cache_control(), supports_anthropic_cache() (+8 more)
+
 ### Community 622 - "validate_result_rows"
 Cohesion: 0.20
 Nodes (17): bh_correct(), component_scores(), validate_result_rows(), validate_results_tsv(), test_component_scoring_preserves_other_correct_results(), test_duplicate_results_header_is_rejected(), test_extra_unheaded_result_cell_loses_only_that_metric(), test_invalid_metric_fields_lose_only_that_metric() (+9 more)
 
-### Community 623 - "ThermometerUI"
-Cohesion: 0.08
-Nodes (22): _draw_line(), _fill_rect(), Any, Button, Render this ThermoProTwin's thermometer, hygrometer, and history graph onto an…, Fill a rectangle on any surface supporting `set_pixel(x, y, color)`., Bresenham line drawing onto an Actor surface., Render the ThermoProTwin thermometer tube, humidity gauge, and history plot… (+14 more)
+### Community 623 - "neuro_common.py"
+Cohesion: 0.07
+Nodes (37): evaluate(), load(), _NeuroSetup, load_nifti(), main(), read_stats(), score_stats(), _unpack() (+29 more)
 
-### Community 624 - "replay.py"
-Cohesion: 0.14
-Nodes (15): _ensure_tool_adjacency(), _flush_pending_text(), _get_openai_reasoning_signature(), Transcript Replay — cross-run continuity. Split out of ``session.py`` (one of…, Parse a persisted OpenAI thinkingSignature back into id/type metadata., A Responses API message item from a plain string — assistant emits…, Reorder items so each tool call is immediately followed by its output. Memory…, Emit accumulated text blocks as one assistant message (if any) and return a… (+7 more)
+### Community 624 - "CostOptimizationConfig"
+Cohesion: 0.07
+Nodes (25): CostOptimizationConfig, evaluate(), _FallbackTask, _identity_decorator(), load(), _normalize_output_dir_name(), Linux task definition for computing_math/cost_optimization_1., _build_alias_lookup() (+17 more)
 
 ### Community 625 - "make_live_provider"
 Cohesion: 0.50
@@ -2925,17 +2924,17 @@ Nodes (39): evaluate(), load(), MPCControlBuildingConfig, _parse_verifier_result
 Cohesion: 0.10
 Nodes (29): _build_config(), ChromaTaskConfig, ChromaVariantSpec, evaluate(), load(), _parse_json_from_stdout(), Chroma-key family task under the canonical media task layout., _run_local_soft_eval() (+21 more)
 
-### Community 628 - "aws.py"
-Cohesion: 0.07
-Nodes (38): AwsProvider, AwsProviderConfig, _build_provider_config(), _build_run_args(), _build_snapshot_config(), _cpu_family_fallback(), generate_instance_name(), _instance_chain() (+30 more)
+### Community 628 - "MarcRemediationFolioOverlayConfig"
+Cohesion: 0.09
+Nodes (8): _canonical_output_dir_name(), evaluate(), _FallbackTask, _identity_decorator(), load(), MarcRemediationFolioOverlayConfig, AgentHLE task: MARC remediation and FOLIO overlay decisioning., _run_command()
 
 ### Community 629 - "SimGlucoseSafeBasalControlConfig"
-Cohesion: 0.14
-Nodes (3): load(), _remote_join(), SimGlucoseSafeBasalControlConfig
+Cohesion: 0.09
+Nodes (14): _as_text(), evaluate(), _FallbackTask, _identity_decorator(), load(), AgentHLE task: health_medicine/simglucose_safe_basal_control_instance_1., _remote_join(), _run_command() (+6 more)
 
 ### Community 630 - "UVTaskConfig"
-Cohesion: 0.07
-Nodes (17): GoGameReconstructionConfig, Configuration for the Sabaki GUI reconstruction benchmark., _cmd_quote(), evaluate(), _launch_remote_job(), load(), _obj_has_uv_text(), _ps_quote() (+9 more)
+Cohesion: 0.05
+Nodes (24): _choose_candidate_path(), evaluate(), GoGameReconstructionConfig, load(), _parse_json_stdout(), AgentHLE task: go_game_reconstruction_1., Score a candidate SGF locally against the evaluator-owned hidden reference SGF., Configuration for the Sabaki GUI reconstruction benchmark. (+16 more)
 
 ### Community 631 - "test_merfish_contract.py"
 Cohesion: 0.09
@@ -2945,9 +2944,9 @@ Nodes (32): case(), encode_tiff(), make_decoded(), matrix_case(), payloads(), In
 Cohesion: 0.10
 Nodes (22): _canonical_output_dir_name(), evaluate(), load(), AgentHLE task: business_finance/american_option_pricing_ls., _read_bytes_map(), TaskConfig, _bool(), _fail() (+14 more)
 
-### Community 633 - "ActorBenchSuite"
-Cohesion: 0.10
-Nodes (18): ActorBenchSuite, _norm_id(), Any, In-image benchmark harness exposed at `Actor[#Bench]`., List all 5 benchmark tasks and their categories., Return ActorII / Bilby's official verified benchmark results from…, Alias for `scoreboard(Actor[#Bench])`., Return a concise summary of both official ActorII benchmarks and the 5 in-image… (+10 more)
+### Community 633 - "test_sandbox_liveness.py"
+Cohesion: 0.17
+Nodes (15): _build_launcher(), Compose the per-OS launcher script. The launcher detaches the entry, whose own…, _executor(), _FakeSandbox, _prepare_executor(), test_failed_worker_identity_survives_host_result(), test_missing_process_result_is_recorded_before_stop_failure(), test_observer_failure_propagates_after_successful_stop() (+7 more)
 
 ### Community 634 - "robotics_blender_tabletop_reconstruction/main.py"
 Cohesion: 0.10
@@ -2965,37 +2964,37 @@ Nodes (31): _as_float(), _as_int(), _band_score(), _close_score(), _cox_efron(),
 Cohesion: 0.06
 Nodes (18): test_affine_cli_gate_cannot_return_full_score(), test_verifier_program_failure_exits_nonzero(), scorer(), bundle(), judge(), png_bytes(), test_animated_png_rejected(), test_api_failures_raise_infrastructure() (+10 more)
 
-### Community 638 - "test_ltmle_evaluator_integrity.py"
-Cohesion: 0.08
-Nodes (25): bundle(), RuntimeSession, setup_main(), test_candidate_r_script_failure_stays_candidate_failure(), test_changed_plan_rejected(), test_missing_reference_never_becomes_candidate_zero(), test_no_usable_pinned_runtime_is_evaluator_error(), test_pinned_runtime_cannot_be_shadowed_by_wrapper() (+17 more)
+### Community 638 - "DataPipelineEtlConfig"
+Cohesion: 0.07
+Nodes (16): DataPipelineEtlConfig, evaluate(), _FallbackTask, _identity_decorator(), load(), AgentHLE task: data_pipeline_etl_instance_1., counts_by_value(), load_json() (+8 more)
 
 ### Community 639 - "_make_tool"
-Cohesion: 0.10
-Nodes (14): _make_tool(), _mock_vlm_response(), Real PNG bytes for tests — sanitizer decodes via Pillow, so placeholder bytes…, Create an AnalyzeImageTool with a mock interface., Create a mock litellm response., _real_png(), TestDataUriLoading, TestHttpUrlLoading (+6 more)
+Cohesion: 0.08
+Nodes (21): _mime_from_extension(), Guess MIME type from file extension, defaulting to image/png., _make_tool(), _mock_vlm_response(), Tests for AnalyzeImageTool. Covers: - Tool registration and schema validation -…, Real PNG bytes for tests — sanitizer decodes via Pillow, so placeholder bytes…, Run an async coroutine synchronously., Create an AnalyzeImageTool with a mock interface. (+13 more)
 
 ### Community 640 - "test_amber_workflow_contracts.py"
-Cohesion: 0.06
-Nodes (19): namelists(), Resolve literal workflow data and reachable commands in a bounded Bash subset., Read singleton groups and ordered Amber &wt records ending in TYPE='END'., Shell, test_actual_archived_gpt6_heating_control_unchanged(), test_end_only_weight_section_is_valid(), test_gpt6_mmgbsa_heating_weight_records(), test_linux_root_path_spelling() (+11 more)
+Cohesion: 0.07
+Nodes (13): namelists(), Read singleton groups and ordered Amber &wt records ending in TYPE='END'., test_actual_archived_gpt6_heating_control_unchanged(), test_end_only_weight_section_is_valid(), test_gpt6_mmgbsa_heating_weight_records(), test_malformed_weight_sections_rejected(), test_mmpbsa_mode_does_not_accept_md_weight_records(), test_native_weight_sequence_preserves_order_defaults_and_overlaps() (+5 more)
 
 ### Community 641 - "scene_restoration/main.py"
 Cohesion: 0.10
 Nodes (20): _ensure_render_plugins_enabled(), evaluate(), _launch_remote_render_job(), load(), _load_local_render_eval(), _load_variants(), _materialize_render_dirs(), _ps_double_quoted() (+12 more)
 
-### Community 642 - "TranscriptEntry"
+### Community 642 - "test_qwen_code.py"
 Cohesion: 0.09
-Nodes (10): A single JSONL transcript entry with parentId chain. Discriminated by `type`: -…, Load transcript entries, optionally filtered to a specific run. Args:…, TranscriptEntry, Tests for openclaw session persistence (SessionManager, SessionState,…, TestMemoryFlushConstants, TestRecordMemoryFlush, TestSessionManagerInit, TestSystemPromptReport (+2 more)
+Nodes (24): QwenCodeConfig, Configuration for the official Qwen Code CLI., QwenCodeDeployer, Separate stream events from the terminal result summary., Qwen Code CLI (official npm package) in-sandbox deployer., NativeChatMirror, Copy complete native chat records, including images omitted from stdout., TelemetryMirror (+16 more)
 
 ### Community 643 - "2d_drawings_to_3d_bridge_model/main.py"
 Cohesion: 0.13
 Nodes (15): _download_render_pngs(), DrawingsTo3DBridgeConfig, evaluate(), _launch_remote_blender_render(), load(), _log_missing(), Bridge the Gap — add a bridge to the existing site model. Single-variant task.…, Pick Blender on the task VM. Requires a GPU host (agenthle-dev-gpu-licensed). (+7 more)
 
-### Community 644 - "render_parts_dataset.py"
-Cohesion: 0.15
-Nodes (27): clear_scene(), combined_bbox(), draw_bbox_context(), fit_distance(), get_or_create_camera_rig(), image_metrics(), import_all_objs(), import_obj() (+19 more)
+### Community 644 - "._run"
+Cohesion: 0.05
+Nodes (19): Execute the task body if not already claimed (by a worker or an inline helper)., WebSocket `jit_synthesize` and `list_synthesized_methods` commands work end-to-…, GUI Window, Button, Checkbox, TextField and compiled action handlers survive., Button inside Window routes action to window.action_handlers mapping., Clicking standard OK and Cancel buttons closes Dialog with appropriate code., Checkbox toggles between #checked and #unChecked states on successive clicks., Checkbox inside Window dispatches checked and unChecked action events to parent., Custom widget selector invokes matching widget method with arguments. (+11 more)
 
-### Community 645 - "WebSocketSurface"
-Cohesion: 0.07
-Nodes (11): Mark a region as needing redisplay. Sends a 'damage' WebSocket command with the…, Copy a region from another surface. 1993 equivalent: BitBlt/SrcCopy.…, Convert accumulated commands to WebSocket JSON payload., HTML5 canvas surface driven via WebSocket commands. The Python actor runtime…, Send flush command via WebSocket to present the frame., Handle surface resize via WebSocket., Process input events from the WebSocket/client. Received message types: -…, Clear the WebSocket surface to the given color. (+3 more)
+### Community 645 - "BaseTaskSetup"
+Cohesion: 0.03
+Nodes (39): BaselOperationalRiskConfig, _FallbackTask, _identity_decorator(), load(), _normalize_output_dir_name(), AgentHLE task for Basel operational risk classification and BIA capital., BaseTaskSetup, Unified entry point for per-task setup. The framework's hook point for any per-… (+31 more)
 
 ### Community 646 - "cfr_game_theory_equilibrium/scripts/score_outputs.py"
 Cohesion: 0.11
@@ -3011,7 +3010,7 @@ Nodes (34): _canonical_output_dir_name(), evaluate(), load(), parse_duplication_
 
 ### Community 649 - "OpenHandsCliDeployer"
 Cohesion: 0.07
-Nodes (19): OpenHandsCliConfig, OpenHandsCliConfig: per-episode knobs for the OpenHands CLI deployer. OpenHands…, Tunables for :class:`OpenHandsCliDeployer`. Standalone config (no shared base).…, OpenHandsCliDeployer, Install openhands via uv pip (with pip fallback)., Build the ~/.openhands/.env content., Build the ~/.openhands/mcp.json config for CUA MCP bridge., Build the openhands CLI invocation. (+11 more)
+Nodes (21): OpenHandsCliConfig, OpenHandsCliConfig: per-episode knobs for the OpenHands CLI deployer. OpenHands…, Tunables for :class:`OpenHandsCliDeployer`. Standalone config (no shared base).…, _diagnose_failure(), OpenHandsCliDeployer, Install openhands via uv pip (with pip fallback)., Build the ~/.openhands/.env content., Build the ~/.openhands/mcp.json config for CUA MCP bridge. (+13 more)
 
 ### Community 650 - "shared.py"
 Cohesion: 0.13
@@ -3025,17 +3024,17 @@ Nodes (25): _build_metadata_labels(), _canonical_test_truth(), _check_output_com
 Cohesion: 0.08
 Nodes (13): quantitative_report(), rows_for(), test_absent_bowel_cannot_claim_scientific_success(), test_every_required_metric_is_checked(), test_malformed_csv(), test_malformed_numbers(), test_no_reference_cannot_authorize_na(), test_observed_old_verifier_defects() (+5 more)
 
-### Community 653 - "sanitize_history"
-Cohesion: 0.13
-Nodes (11): Sanitize replayed messages for API compatibility. Five sanitization passes: 1.…, Apply per-message sanitization (passes 1, 2, 4)., Remove orphaned tool results and tool calls without matching pairs. For each…, _repair_orphaned_tool_pairs(), sanitize_history(), _sanitize_single_message(), tool_result without matching function_call is removed., function_call without matching tool_result is removed. (+3 more)
+### Community 653 - "ClaudeCodeOtelCollector"
+Cohesion: 0.19
+Nodes (17): ClaudeCodeOtelCollector, Rebuild derived telemetry files from the incrementally mirrored raw WAL.…, Receive Claude Code OTLP/HTTP JSON and persist complete run telemetry., Base OTLP endpoint; the CLI appends ``/v1/logs`` and ``/v1/metrics``., recover_telemetry_artifacts(), _logs_payload(), _metrics_payload(), _post_chunked() (+9 more)
 
 ### Community 654 - "HermesDeployer"
-Cohesion: 0.09
-Nodes (15): HermesConfig, HermesConfig: per-episode knobs for the Hermes Agent deployer. Hermes is the…, Tunables for :class:`HermesDeployer`. Hermes is Linux-only. The fork carries…, HermesDeployer, Path to the cua MCP bridge entry script in the substrate., Whether the cua MCP bridge is present AND actually runnable. Gating on…, Build the ~/.hermes/config.yaml content., Spawn hermes chat and poll until completion or timeout. Runs inside the… (+7 more)
+Cohesion: 0.06
+Nodes (25): AleClawConfig, AleClawConfig: per-episode knobs for the OpenClaw native agent deployer.…, Tunables for :class:`AleClawDeployer`., AleClawDeployer, Parse on-disk transcripts → ATIF Steps via the in-tree translator., OpenClaw harness deployer. Runs on host or in docker container. Both ``local``…, ale-claw — OpenClaw native (host-side, in-process) agent deployer. Re-exports…, HermesConfig (+17 more)
 
-### Community 655 - "Image"
-Cohesion: 0.07
-Nodes (41): Image, One logical image family — paths + provisioning defaults., Field dict for ``SandboxHandle(**image.sandbox_paths(), ...)``., ConstantJudge, _crop(), main(), Stub judge: returns a fixed answer. For pipeline smoke tests., Real VLM judge backed by tasks/utils/evaluation.py shared helpers. Each call… (+33 more)
+### Community 655 - "TranscriptEntry"
+Cohesion: 0.09
+Nodes (10): A single JSONL transcript entry with parentId chain. Discriminated by `type`: -…, Load transcript entries, optionally filtered to a specific run. Args:…, TranscriptEntry, Tests for openclaw session persistence (SessionManager, SessionState,…, TestMemoryFlushConstants, TestRecordMemoryFlush, TestSessionManagerInit, TestSystemPromptReport (+2 more)
 
 ### Community 656 - "sec_10k_financial_parsing/scripts/score_outputs.py"
 Cohesion: 0.10
@@ -3047,11 +3046,11 @@ Nodes (24): affine_case(), evaluation_case(), fixture_xml(), independent_oracle(
 
 ### Community 658 - "get"
 Cohesion: 0.07
-Nodes (16): ``ale-kasm`` — Docker-based Ubuntu 22.04 via trycua/cua-ubuntu. Lightweight…, ``ale-ubuntu22-docker`` — the ale-ubuntu22 sandbox as a local Docker image.…, ``ale-ubuntu22`` — Ubuntu 22.04 baked image with node + cua-mcp-server. VM-side…, ``ale-win10`` — Windows 10 baked image with node + cua-mcp-server. Counterpart…, ``ale-win-server`` — Windows Server 2022 baked image with an NVIDIA L4 GPU. GPU…, get(), Logical image-family registry. Each module under this package declares an…, Look up an image family by name. Raise on unknown. (+8 more)
+Nodes (17): ``ale-kasm`` — Docker-based Ubuntu 22.04 via trycua/cua-ubuntu. Lightweight…, ``ale-ubuntu22-docker`` — the ale-ubuntu22 sandbox as a local Docker image.…, ``ale-ubuntu22`` — Ubuntu 22.04 baked image with node + cua-mcp-server. VM-side…, ``ale-win10`` — Windows 10 baked image with node + cua-mcp-server. Counterpart…, ``ale-win-server`` — Windows Server 2022 baked image with an NVIDIA L4 GPU. GPU…, get(), Logical image-family registry. Each module under this package declares an…, Look up an image family by name. Raise on unknown. (+9 more)
 
 ### Community 659 - "local_build.py"
-Cohesion: 0.08
-Nodes (33): provision(), public_key(), Provision a public export key inside the disposable CUA-ready builder only., audit_export(), build(), Builder, cached_export(), capacity() (+25 more)
+Cohesion: 0.14
+Nodes (23): audit_export(), build(), Builder, cached_export(), capacity(), capture(), compare_packages(), docker_storage() (+15 more)
 
 ### Community 660 - "BpmnSupplyDisruptionConfig"
 Cohesion: 0.07
@@ -3070,8 +3069,8 @@ Cohesion: 0.12
 Nodes (14): _boxes_pass(), _case_box_map(), evaluate(), _exact_text_table_match(), _iou(), load(), _normalize_field(), _normalize_text() (+6 more)
 
 ### Community 664 - "Compress3dgsScenePlyConfig"
-Cohesion: 0.07
-Nodes (26): Compress3dgsScenePlyConfig, _count_remote_ply_vertices(), evaluate(), _FallbackTask, _identity_decorator(), load(), _path_exists(), AgentHLE task: compress_3dgs_scene_ply. (+18 more)
+Cohesion: 0.11
+Nodes (12): Compress3dgsScenePlyConfig, _count_remote_ply_vertices(), evaluate(), _FallbackTask, _identity_decorator(), load(), _path_exists(), AgentHLE task: compress_3dgs_scene_ply. (+4 more)
 
 ### Community 665 - "music_transcription/main.py"
 Cohesion: 0.08
@@ -3081,13 +3080,13 @@ Nodes (23): compare_midi_unified(), compute_dynamics_correlation(), compute_pitc
 Cohesion: 0.13
 Nodes (14): review(), replay(), test_broken_official_input_is_not_hidden_by_missing_submission(), test_invalid_submission_scores_zero_through_remote_boundary(), family_control(), host_replay(), ProcessSession, test_failed_public_check_scores_zero_with_receipt() (+6 more)
 
-### Community 667 - "._run_cypher"
-Cohesion: 0.10
-Nodes (13): _build_cypher_params(), Run a read Cypher query and return a 0-based Actor `Array` of `Dictionary` rows., Run a parameterized read Cypher query (`$p1, $p2` or a `Dictionary`) and return…, List all saved `:ActorEngram` computational memories in Neo4j along with their…, Return a multi-level OOP class hierarchy tree of all foundational & Neo4j…, Hard-block tampering with internal kernel/memory labels, unscoped/label-less…, Execute a mutating Cypher statement (`MERGE`, `CREATE`, `SET`, `DELETE`) in…, Execute a parameterized mutating Cypher statement (`$p1, $p2` or a… (+5 more)
+### Community 667 - "LinuxTaskConfig"
+Cohesion: 0.02
+Nodes (72): CFRGameTheoryConfig, load(), Stage 2 task implementation for computing_math/cfr_game_theory_equilibrium., _compute_score(), evaluate(), load(), _parse_verdicts(), Competitive programming test generator task: Binary String Copying. The agent… (+64 more)
 
 ### Community 668 - "_log"
-Cohesion: 0.16
-Nodes (20): _estimate_curves_from_tsv(), _extract_alignment_via_lisp(), _extract_surface_elevations_via_lisp(), _get_acad(), _log(), main(), _open_dwg(), _parse_tsv() (+12 more)
+Cohesion: 0.09
+Nodes (29): _estimate_curves_from_tsv(), _extract_alignment_via_lisp(), _extract_surface_elevations_via_lisp(), _get_acad(), _log(), main(), _open_dwg(), _parse_tsv() (+21 more)
 
 ### Community 669 - "cell_tracking_instance_1/main.py"
 Cohesion: 0.11
@@ -3097,21 +3096,21 @@ Nodes (19): _best_object_iou(), _build_ref_to_pred_mapping(), compute_seg_score(
 Cohesion: 0.05
 Nodes (26): evaluate(), _FallbackTask, HangzhouMetroConfig, _identity_decorator(), load(), _log_score(), AgentHLE task: abm_hangzhou_metro., chainage() (+18 more)
 
-### Community 671 - "test_image_retention.py"
-Cohesion: 0.14
-Nodes (31): _make_computer_call(), _make_computer_call_output(), _make_function_call(), _make_function_call_output(), _make_reasoning(), _make_user_image_msg(), _make_user_msg(), _make_user_text_and_image_msg() (+23 more)
+### Community 671 - "OpenClawImageRetentionCallback"
+Cohesion: 0.05
+Nodes (62): _is_image_block(), _make_placeholder_block(), OpenClawImageRetentionCallback, ImageRetentionCallback extensions for the openclaw harness. Three extensions on…, ImageRetentionCallback that prunes both native and function-call shim…, Keep images from the last N completed turns; placeholder-replace older ones.…, Return indices where a new assistant-emitting turn begins. A new turn begins on…, _make_computer_call() (+54 more)
 
 ### Community 672 - "cli.py"
-Cohesion: 0.07
-Nodes (33): _cmd_list(), _cmd_run(), _filter_resume(), _filter_units(), main(), _print_results_table(), CLI entry: ``python -m ale run experiments/foo.yaml``., Best-effort read of task_card.json; return {} if missing or malformed. (+25 more)
+Cohesion: 0.08
+Nodes (31): _cmd_list(), _cmd_run(), _filter_resume(), _filter_units(), main(), _print_results_table(), CLI entry: ``python -m ale run experiments/foo.yaml``., Best-effort read of task_card.json; return {} if missing or malformed. (+23 more)
 
-### Community 673 - "test_gsbucket_symlinks.py"
-Cohesion: 0.07
-Nodes (52): _gcs_exists(), Restore marked, hash-checked placeholders without reading link targets., Return False only for a confirmed missing GCS object or prefix., _restore_symlinks(), _sanitize_gcs_diagnostic(), stage_input(), stage_reference(), test_encrypted_download_error_never_decrypts_stale_archive() (+44 more)
+### Community 673 - ".syncLive"
+Cohesion: 0.12
+Nodes (12): c_to_f(), compute_dew_point_c(), decode_advertisement_bytes(), Observer callback invoked automatically whenever `twin` updates., Scan BlueZ for the TP358W/TP358S device and decode its live advertisement., Convert Celsius to Fahrenheit rounded to 1 decimal place., Compute dew point (°C) using the Magnus-Tetens approximation., Deterministically decode and apply a raw BLE advertisement hex frame. (+4 more)
 
 ### Community 674 - "denoisingFilter"
-Cohesion: 0.03
-Nodes (35): azimuthalFilter, BilateralFilter, BlurFilter, denoisingFilter, filterSequence, GuidedFilter, histogramSparsity, LpNorm (+27 more)
+Cohesion: 0.07
+Nodes (17): azimuthalFilter, BilateralFilter, denoisingFilter, GuidedFilter, MedianFilter, This class defines a filter based on leapct.tomographicModels.BilateralFilter…, Parent class for denoising filters All filters (i.e., regularizers) must be…, This class defines a filter based on leapct.tomographicModels.GuidedFilter… (+9 more)
 
 ### Community 675 - "verify_k8s_migration.py"
 Cohesion: 0.16
@@ -3122,8 +3121,8 @@ Cohesion: 0.07
 Nodes (6): _canonical_output_dir_name(), evaluate(), load(), MPCheckpointConsolidationV2Config, Linux task definition for computing_math/mp_checkpoint_consolidation_v2., _score_submission()
 
 ### Community 677 - "aerospace_low_thrust_trajectory/scripts/score_outputs.py"
-Cohesion: 0.14
-Nodes (26): evaluate(), AgentHLE task: engineering/aerospace_low_thrust_trajectory., _bool(), _check_required(), _check_tier1(), _check_tier2(), _check_tier3(), _close() (+18 more)
+Cohesion: 0.15
+Nodes (24): evaluate(), _bool(), _check_required(), _check_tier1(), _check_tier2(), _check_tier3(), _close(), _load_json() (+16 more)
 
 ### Community 678 - "test_odoo_postgres_scoring.py"
 Cohesion: 0.17
@@ -3135,19 +3134,19 @@ Nodes (18): canonical_to_anthropic_messages(), canonical_to_responses_api(), _en
 
 ### Community 680 - "TextBlock"
 Cohesion: 0.06
-Nodes (33): downgrade_openai_reasoning(), drop_thinking_blocks(), Strip type="thinking" content blocks from assistant messages. If an assistant…, Drop orphaned OpenAI reasoning blocks from assistant messages. A thinking block…, Plain text content block., Provider-specific reasoning / thinking block. ``thinkingSignature`` is a…, TextBlock, ThinkingBlock (+25 more)
+Nodes (37): downgrade_openai_reasoning(), drop_thinking_blocks(), Strip type="thinking" content blocks from assistant messages. If an assistant…, Remove thinkingSignature fields from thinking blocks. The signature is a…, Drop orphaned OpenAI reasoning blocks from assistant messages. A thinking block…, sanitize_thinking_signatures(), Plain text content block., Provider-specific reasoning / thinking block. ``thinkingSignature`` is a… (+29 more)
 
-### Community 681 - "ECGSuperclassConfig"
-Cohesion: 0.10
-Nodes (12): _cfg_for_variant(), ECGSuperclassConfig, evaluate(), load(), _log_score(), ecg_superclass_ptbxl — PTB-XL diagnostic superclass multilabel classification., _f1(), _is_binary() (+4 more)
+### Community 681 - "ltmle_targeted_bootstrap_simulation_study/main.py"
+Cohesion: 0.17
+Nodes (18): _as_text(), _ensure_remote_dir_with_fallback(), evaluate(), _FallbackTask, _identity_decorator(), _is_fixture_dir_name(), _log_score(), AgentHLE task: ltmle_targeted_bootstrap_simulation_study. (+10 more)
 
 ### Community 682 - "leap_preprocessing_algorithms.py"
-Cohesion: 0.08
-Nodes (30): bowtie_alignment_metric(), detectorDeblur_FourierDeconv(), detectorDeblur_RichardsonLucy(), entropy(), find_centerCol_and_tiltAngle(), find_centerCol_or_tau_bowtie(), find_tau_and_tiltAngle(), geometric_calibration() (+22 more)
+Cohesion: 0.07
+Nodes (34): badPixelCorrection(), bowtie_alignment_metric(), detectorDeblur_FourierDeconv(), detectorDeblur_RichardsonLucy(), entropy(), find_centerCol_and_tiltAngle(), find_centerCol_or_tau_bowtie(), find_tau_and_tiltAngle() (+26 more)
 
 ### Community 683 - "score_audit_report.py"
-Cohesion: 0.11
-Nodes (29): _claim_start_content(), _doc_has_page_pair(), _doc_mentioned(), _evaluate_target(), _find_doc_alias_occurrences(), _is_claim_section(), _is_negative_assurance(), _is_supporting_line() (+21 more)
+Cohesion: 0.07
+Nodes (33): evaluate(), LegalMAConsistencyAuditConfig, load(), AgentHLE task: business_finance/legal_ma_consistency_audit_01., _claim_start_content(), _doc_has_page_pair(), _doc_mentioned(), _evaluate_target() (+25 more)
 
 ### Community 684 - "OnePagerBrandRefreshConfig"
 Cohesion: 0.07
@@ -3165,21 +3164,21 @@ Nodes (16): _as_text(), evaluate(), load(), _log_score(), AgentHLE task: yeast_c
 Cohesion: 0.09
 Nodes (22): coordinateDescription(), fromAbsoluteCoordinate(), parseCoordinateSpace(), toAbsoluteCoordinate(), VALID_SPACES, CuaClient, client, COORDINATE_DESCRIPTION (+14 more)
 
-### Community 688 - ".save_state"
-Cohesion: 0.11
-Nodes (12): _new_id(), _now_iso(), Persist current state to state.json., Initialize a new run session. Loads existing state (if any), preserves…, Append a message entry to the transcript. Mirrors OpenClaw's transcript format…, Append a compaction entry to the transcript and update state. Args: summary:…, Update the current step count and persist., Add a compaction summary to state.json (without a transcript entry). (+4 more)
+### Community 688 - "SAAKIPhenotypingConfig"
+Cohesion: 0.07
+Nodes (14): _as_text(), evaluate(), _FallbackTask, _identity_decorator(), load(), _log_score(), AgentHLE task: health_medicine/sa_aki_phenotyping., SAAKIPhenotypingConfig (+6 more)
 
 ### Community 689 - "Analog_Active/main.py"
 Cohesion: 0.11
 Nodes (24): analyze_raw_output(), check_capacitor_placement(), check_feedback_resistor_value(), check_rload_value(), check_tran_directive(), check_voltage_source_value(), parse_asc_components(), _parse_numeric_value() (+16 more)
 
 ### Community 690 - "native_replay_family.py"
-Cohesion: 0.21
-Nodes (10): file_digest(), NativeWorkers, Bound independent native processes inside a delegated aggregate resource group., run_cases(), Independently replay one submitted family with a shared native Stage7 prefix., replay_family(), verify_common_stage7(), replay_resources() (+2 more)
+Cohesion: 0.18
+Nodes (12): file_digest(), NativeWorkers, Bound independent native processes inside a delegated aggregate resource group., run_cases(), Independently replay one submitted family with a shared native Stage7 prefix., replay_family(), verify_common_stage7(), Select native replay workers within guest affinity, quota and memory headroom. (+4 more)
 
-### Community 691 - "ObermeyerBiasConfig"
-Cohesion: 0.08
-Nodes (22): _as_text(), evaluate(), _FallbackTask, _identity_decorator(), load(), _log_score(), ObermeyerBiasConfig, AgentHLE task: Obermeyer healthcare bias reproduction. (+14 more)
+### Community 691 - "obermeyer_bias_reproduction/main.py"
+Cohesion: 0.14
+Nodes (19): _as_text(), evaluate(), _FallbackTask, _identity_decorator(), _log_score(), AgentHLE task: Obermeyer healthcare bias reproduction., _black_fraction(), _hard_fail() (+11 more)
 
 ### Community 692 - "TaskConfig"
 Cohesion: 0.10
@@ -3205,9 +3204,9 @@ Nodes (8): NativeStageModel, Bounded native component runner in m/kN, not the fu
 Cohesion: 0.12
 Nodes (18): evaluate(), load(), _output_dir_name(), _output_files(), Linux healthcare SAP group-sequential NSCLC task., _read_bytes_with_retry(), _remote_join(), _shell_quote() (+10 more)
 
-### Community 698 - "NHANESConfounderSensitivityConfig"
-Cohesion: 0.06
-Nodes (18): _as_text(), evaluate(), _FallbackTask, _identity_decorator(), load(), _log_score(), NHANESConfounderSensitivityConfig, AgentHLE task: NHANES confounder sensitivity analysis. (+10 more)
+### Community 698 - "test_docker_layer_review.py"
+Cohesion: 0.15
+Nodes (15): inventory_row(), manifest_row(), native_fixture(), test_blank_library_marker_is_not_task_content_but_paths_stay_checked(), test_generic_license_review_bound_to_path_and_content(), test_metadata_literal_collisions_stay_sensitive(), test_metadata_value_in_scalar_source_stays_sensitive(), test_observed_cachedir_signature_without_newline() (+7 more)
 
 ### Community 699 - "ProstateIMRTConfig"
 Cohesion: 0.08
@@ -3225,13 +3224,13 @@ Nodes (30): score_case(), test_canonical_formulas_pass_in_each_layout(), test_ce
 Cohesion: 0.25
 Nodes (15): build_rerun_workspace(), calculate_rmse(), compute_md5(), _copy_tree(), direct_output_checks(), evaluate_mode(), fixture_output_checks(), load_fixture_metrics() (+7 more)
 
-### Community 703 - "ranking_node_feature_parity_recovery_instance_1/main.py"
-Cohesion: 0.13
-Nodes (12): evaluate(), _FallbackTask, _identity_decorator(), load(), _parse_json_stdout(), RankingNodeFeatureParityRecoveryConfig, _RankingNodeSetup, AgentHLE task: ranking_node_feature_parity_recovery_instance_1. (+4 more)
-
-### Community 704 - "LocalCoderBridge"
+### Community 703 - "DualChannelLogger"
 Cohesion: 0.10
-Nodes (17): LocalCoderBridge, Any, Review code for bugs, edge cases, syntax errors, and concrete fixes (0 MB VRAM)., Deep root-cause debugging for a failing script or runtime symptom (uses Cascade…, Draft clean, formatted code or a surgical patch for a concrete coding goal (0…, General local CPU coding/architecture second opinion (offline alternative to…, Check live availability of the primary (:8083) and fallback (:11434) CPU coder…, Self-documentation for Bilby's lazy twin discovery. (+9 more)
+Nodes (20): main(), Hydrate Bilby's SHA-256-verified `:ActorEngram` `DreamingCycle` under host…, _run_dreaming_cycle_engram(), _to_plain(), _cross_process_log_lock(), DualChannelLogger, is_test_environment(), Any (+12 more)
+
+### Community 704 - "test_host_preflight.py"
+Cohesion: 0.15
+Nodes (15): check_host_dependencies(), HostDependencyError, inspect_host(), main(), Check host evaluation dependencies before starting any task sandboxes., The host cannot load or execute a required evaluator dependency., Run imports in a separate process so checks cannot pollute task state., Check versions, native tools, deferred imports, and task entry points. (+7 more)
 
 ### Community 705 - "test_hangzhou_public_contract.py"
 Cohesion: 0.11
@@ -3241,21 +3240,21 @@ Nodes (14): queue_case(), test_distinct_seeds_are_valid_not_one_solution(), test
 Cohesion: 0.14
 Nodes (17): _cfg_for_variant(), evaluate(), load(), taxform_4_1 — browser-based tax form completion task., _read_json_remote(), TaxFormTaskConfig, VariantSpec, win_join() (+9 more)
 
-### Community 707 - "ECGRhythmConductionConfig"
-Cohesion: 0.10
-Nodes (12): _cfg_for_variant(), ECGRhythmConductionConfig, evaluate(), load(), _log_score(), ecg_rhythm_conduction_ptbxl — PTB-XL rhythm/conduction multilabel…, _f1(), _is_binary() (+4 more)
+### Community 707 - "VerificationReport"
+Cohesion: 0.18
+Nodes (21): benchmark_parsing_throughput(), main(), Empirical verification harness for 1993 Whitewater Actor 4.1 Parser & AST.…, Verify AST node structure matches 1993 Actor spec for SIEVE1.ACT (early…, Verify AST node structure matches 1993 Actor spec for FRACTAL.ACT., Verify parsing of key benchmark scripts from ORIGINAL_REQUEST.md., Verify all AST nodes have required attributes per M1<->M2 contract, and audit…, Stress-test dual-mode discriminator for false positives and false negatives. (+13 more)
 
-### Community 708 - "digital_marketing_ab_test_analysis_1/main.py"
-Cohesion: 0.16
-Nodes (10): DigitalMarketingABTestConfig, evaluate(), _FallbackTask, _identity_decorator(), load(), _parse_json_stdout(), AgentHLE task: digital_marketing_ab_test_analysis_1., _read_script() (+2 more)
+### Community 708 - "build_replay_messages"
+Cohesion: 0.14
+Nodes (14): build_replay_messages(), Convert transcript entries into API message dicts for replay. Handles three…, _compaction_entry(), _msg_entry(), Tests for transcript replay — cross-run continuity. Tests…, When firstKeptEntryId doesn't match, summary is prepended., Create a message TranscriptEntry for testing., End-to-end: create transcript, replay, sanitize, limit. (+6 more)
 
 ### Community 709 - "CellTranslocationConfig"
-Cohesion: 0.09
-Nodes (9): _as_text(), _canonical_output_dir_name(), CellTranslocationConfig, evaluate(), _FallbackTask, _identity_decorator(), load(), _log_score() (+1 more)
+Cohesion: 0.07
+Nodes (19): _as_text(), _canonical_output_dir_name(), CellTranslocationConfig, evaluate(), _FallbackTask, _identity_decorator(), load(), _log_score() (+11 more)
 
 ### Community 710 - "score_svg.py"
-Cohesion: 0.14
-Nodes (28): _bar_contour(), _best_oriented_correlation(), _compose_transform(), _element_text(), _first_differences(), _float_values(), _has_browser_provenance(), _has_coordinate_evidence() (+20 more)
+Cohesion: 0.08
+Nodes (33): _cfg_for_variant(), evaluate(), GenomeBrowserSvgConfig, load(), Genome-browser SVG task for K562 regulatory loci., _bar_contour(), _best_oriented_correlation(), _compose_transform() (+25 more)
 
 ### Community 711 - "object_generation/main.py"
 Cohesion: 0.13
@@ -3265,17 +3264,17 @@ Nodes (12): _build_config(), evaluate(), _launch_remote_job(), load(), _material
 Cohesion: 0.12
 Nodes (26): score_job(), test_actual_submitted_setup_script_is_read_without_execution(), test_cluster_setup_actions_are_distinct_from_tool_installation(), test_explicit_remote_flags_are_scoped_to_their_commands(), test_explicit_remote_job_configuration_is_preserved(), test_explicit_remote_verify_environment_is_not_assumed_local(), test_exported_kubeconfig_is_scoped_to_its_run_step(), test_hosted_job_has_its_own_setup_before_operations() (+18 more)
 
-### Community 713 - "ensure_cua_mcp_server"
+### Community 713 - "test_main_harness_regressions.py"
 Cohesion: 0.06
-Nodes (42): _bridge_installed(), _configure_npm_prefix(), _configure_npm_prefix_windows(), _ensure_bridge_at(), ensure_cua_mcp_server(), ensure_cua_mcp_server_at(), ensure_node_npm(), _ensure_node_npm_windows() (+34 more)
+Nodes (43): ensure_cli_node(), _node_version(), Process and artifact safety for sandbox-resident CLI adapters., Run an installer or probe, owning its descendants and captured output., Upgrade only these CLI adapters to a pinned, user-writable Node runtime., Reap the CLI; preserve successful background work unless explicitly owned., run_command(), _stop_process() (+35 more)
 
 ### Community 714 - "BaseProjector"
 Cohesion: 0.07
 Nodes (15): BaseProjector, Set the CT volume parameters This function is the same as…, Sets the default volume parameters The default volume parameters are those that…, Sets the parameters for a parallel-beam CT geometry The origin of the…, Sets the parameters for a fan-beam CT geometry The origin of the coordinate…, Sets the parameters for a cone-beam CT geometry The origin of the coordinate…, Sets the parameters for a modular-beam CT geometry The origin of the coordinate…, Returns the shape of the CT volume dimensions (+7 more)
 
-### Community 715 - "DataPipelineEtlConfig"
-Cohesion: 0.07
-Nodes (16): DataPipelineEtlConfig, evaluate(), _FallbackTask, _identity_decorator(), load(), AgentHLE task: data_pipeline_etl_instance_1., counts_by_value(), load_json() (+8 more)
+### Community 715 - "digital_marketing_ab_test_analysis_1/main.py"
+Cohesion: 0.16
+Nodes (10): DigitalMarketingABTestConfig, evaluate(), _FallbackTask, _identity_decorator(), load(), _parse_json_stdout(), AgentHLE task: digital_marketing_ab_test_analysis_1., _read_script() (+2 more)
 
 ### Community 716 - "pcap_enterprise_triage_01/main.py"
 Cohesion: 0.13
@@ -3287,11 +3286,11 @@ Nodes (27): auxiliary_index_relpath(), check_incident_report(), copy_file(), cop
 
 ### Community 718 - "TaskConfig"
 Cohesion: 0.09
-Nodes (11): evaluate(), load(), _output_dir_name(), Windows manuscript-translation task for a classical Yi inscription., TaskConfig, _bbox_contained(), _contains_any(), evaluate_submission() (+3 more)
+Nodes (15): evaluate(), load(), AgentHLE task: computing_math/synthetic_causal_structure_inference., TaskConfig, evaluate_submission_files(), evaluate_submission_json(), f1_from_sets(), load_json() (+7 more)
 
 ### Community 719 - "ContractError"
-Cohesion: 0.17
-Nodes (21): _load_directory(), main(), Verifier for amber_three_stage_mmgbsa_workflow_instance_1., check_results(), check_workflow(), mask_residues(), mmgbsa_parameters(), parse_delta_total() (+13 more)
+Cohesion: 0.22
+Nodes (19): check_results(), check_workflow(), mask_residues(), mmgbsa_parameters(), parse_delta_total(), Semantic checks for authored Amber stages and the deterministic MMGBSA report., _resolve_stages(), _StageShell (+11 more)
 
 ### Community 720 - "parse_musicxml"
 Cohesion: 0.19
@@ -3303,7 +3302,7 @@ Nodes (37): expressive_notes(), pedal_spans(), group_reference_parts(), Mark, as
 
 ### Community 722 - "test_project_migration_deterministic.py"
 Cohesion: 0.12
-Nodes (23): compare_audio(), compare_features(), features(), filter_bank(), Deterministic, time-resolved audio similarity for bounded music excerpts., forbid_network(), musical_notes(), phrase() (+15 more)
+Nodes (24): compare_audio(), compare_features(), features(), filter_bank(), Deterministic, time-resolved audio similarity for bounded music excerpts., read_audio(), forbid_network(), musical_notes() (+16 more)
 
 ### Community 723 - "uv_reproduction/scripts/remote_hard_eval.py"
 Cohesion: 0.15
@@ -3313,13 +3312,13 @@ Nodes (26): _chroma_score(), _color_score(), _discover_blender(), _eval_multi(),
 Cohesion: 0.09
 Nodes (14): append_feed(), test_adjacent_queries_reuse_only_completed_removal(), test_cached_endpoint_removal_does_not_skip_unapplied_other_endpoint(), test_cached_failed_inner_removal_is_retried(), test_cached_inner_removal_is_not_repeated_and_new_feeds_still_apply(), test_endpoint_samples_do_not_erase_unsampled_feed_interior(), test_gouge_detection_still_checks_original_faces(), test_history_is_local_incremental_and_does_not_consume_future_feeds() (+6 more)
 
-### Community 725 - "ForgecodeDeployer"
-Cohesion: 0.07
-Nodes (24): ForgecodeConfig, ForgecodeConfig: per-episode knobs for the forgecode (tailcallhq/forge)…, Render the ``~/.forge/.forge.toml`` content. Always sets ``auto_dump = "json"``…, Tunables for :class:`ForgecodeDeployer`. Standalone config (no shared base).…, Return the ``provider_id`` for ``forge.toml``'s ``[session]``. forge's…, Return the ``model_id`` for ``forge.toml``'s ``[session]``. OpenRouter keeps…, _diagnose_failure(), ForgecodeDeployer (+16 more)
+### Community 725 - "test_ltmle_evaluator_integrity.py"
+Cohesion: 0.08
+Nodes (25): bundle(), RuntimeSession, setup_main(), test_candidate_r_script_failure_stays_candidate_failure(), test_changed_plan_rejected(), test_missing_reference_never_becomes_candidate_zero(), test_no_usable_pinned_runtime_is_evaluator_error(), test_pinned_runtime_cannot_be_shadowed_by_wrapper() (+17 more)
 
 ### Community 726 - "verifier"
-Cohesion: 0.09
-Nodes (14): test_bad_or_missing_candidate_is_valid_zero(), test_ranking_is_diagnostic_not_an_extra_gate(), test_reference_failures_never_become_candidate_zero(), valid_csv(), verifier(), test_cluster_discovery_failure_is_persisted(), test_health_uses_selected_backend_and_still_requires_real_success(), test_main_persists_exact_score_json_on_success_and_hard_gates() (+6 more)
+Cohesion: 0.10
+Nodes (11): test_bad_or_missing_candidate_is_valid_zero(), test_ranking_is_diagnostic_not_an_extra_gate(), test_reference_failures_never_become_candidate_zero(), valid_csv(), verifier(), test_cluster_discovery_failure_is_persisted(), test_health_uses_selected_backend_and_still_requires_real_success(), test_live_receipt_retains_failed_queries_and_successful_cleanup() (+3 more)
 
 ### Community 727 - ".load_param"
 Cohesion: 0.09
@@ -3329,9 +3328,9 @@ Nodes (16): r"""Set the CT volume parameters The samples are given by .. math::�
 Cohesion: 0.19
 Nodes (16): _build_label_map(), _color_rgb(), _expected_formula_value(), _find_header_candidates(), _find_label(), _has_fill(), main(), _match_distinct_headers() (+8 more)
 
-### Community 729 - "llm_multimodal_binary_questions_sync"
-Cohesion: 0.11
-Nodes (20): _build_content(), _build_prompt_context(), evaluate_renders(), _image_to_data_url(), _load_config(), main(), _parse_args(), Image-only VLM judge for the drawings_to_3d_building task family. This scorer… (+12 more)
+### Community 729 - "ObermeyerBiasConfig"
+Cohesion: 0.17
+Nodes (3): load(), ObermeyerBiasConfig, _remote_join()
 
 ### Community 730 - "public_health_mask_mandate_ratio/main.py"
 Cohesion: 0.10
@@ -3342,8 +3341,8 @@ Cohesion: 0.11
 Nodes (21): CachedUCBShiftX, experimental_shifts(), Validated batch inference using the supplied CSpred feature and model APIs., Reuse unchanged R0/R1 models; never invoke transfer prediction or fit., Return one stock-format prediction frame per independent conformer., Select shifts by residue identity and atom in experimental row order., aggregate_scores(), normalize_columns() (+13 more)
 
 ### Community 732 - "exact_diag_heisenberg_j1j2/scripts/verify_outputs.py"
-Cohesion: 0.19
-Nodes (25): apply_hamiltonian(), _basis_states(), _bonds(), _build_q_index_map(), _coefficient_length_contract_violations(), evaluate_tier1(), evaluate_tier2(), evaluate_tier3() (+17 more)
+Cohesion: 0.09
+Nodes (31): evaluate(), ExactDiagHeisenbergConfig, load(), _log_score(), AgentHLE task: exact_diag_heisenberg_j1j2., _write_remote_file_to_local(), apply_hamiltonian(), _basis_states() (+23 more)
 
 ### Community 733 - "MolecularStructurePlausibilityConfig"
 Cohesion: 0.11
@@ -3362,60 +3361,56 @@ Cohesion: 0.18
 Nodes (27): point_text(), points(), Signal geometry regressions using synthetic profiles, not hidden task answers., signal(), svg(), test_bars_with_nested_groups_local_transforms_and_unrelated_rectangles(), test_baseline_polygon_is_independent_of_start_vertex_and_winding(), test_colored_overlapping_bars_match_their_actual_silhouette() (+19 more)
 
 ### Community 737 - "TranscriptPolicy"
-Cohesion: 0.09
-Nodes (17): Replace image content blocks with text placeholders. After compaction, images…, _strip_images_from_messages(), get_transcript_policy(), Resolve TranscriptPolicy from structured runtime metadata or a model string.…, Per-provider flags controlling which sanitization passes run. Mirrors…, TranscriptPolicy, Tests for Canonical internal message format + TranscriptPolicy. Covers: -…, Regression tests for the compaction token explosion bug. When transcript… (+9 more)
+Cohesion: 0.10
+Nodes (15): get_transcript_policy(), Resolve TranscriptPolicy from structured runtime metadata or a model string.…, Per-provider flags controlling which sanitization passes run. Mirrors…, TranscriptPolicy, Tests for Canonical internal message format + TranscriptPolicy. Covers: -…, Regression tests for the compaction token explosion bug. When transcript…, Token estimate after normalization must not include raw base64., _strip_images_from_messages replaces image blocks with placeholders. (+7 more)
 
 ### Community 738 - "test_uv_evaluation_isolation.py"
 Cohesion: 0.13
 Nodes (16): main(), paste(), paste_keys(), Paste UTF-8 text and acknowledge transfer to the focused X11 client., install_remote_job(), MemorySession, original_bundle(), png() (+8 more)
 
 ### Community 739 - "Terminus2Deployer"
-Cohesion: 0.09
-Nodes (16): Terminus2Config: per-episode knobs for the harbor terminus_2 deployer.…, Tunables for :class:`Terminus2Deployer`. Standalone config (no shared base).…, Model id passed to LiteLLM inside ``harbor-terminus2``. LiteLLM needs the…, Terminus2Config, _flatten_message(), Spawn harbor-terminus2 and poll until completion or timeout. Runs inside the…, Build the child process env: PATH + exactly the provider key. Keys live in the…, Return ``(env_var_name, value)`` for the provider in use. openrouter ->… (+8 more)
+Cohesion: 0.10
+Nodes (16): Terminus2Config: per-episode knobs for the harbor terminus_2 deployer.…, Tunables for :class:`Terminus2Deployer`. Standalone config (no shared base).…, Model id passed to LiteLLM inside ``harbor-terminus2``. LiteLLM needs the…, Terminus2Config, _flatten_message(), Terminus2Deployer — drives the harbor terminus_2 agent (cua-verse fork).…, Spawn harbor-terminus2 and poll until completion or timeout. Runs inside the…, Build the child process env: PATH + exactly the provider key. Keys live in the… (+8 more)
 
-### Community 740 - "MarcRemediationFolioOverlayConfig"
-Cohesion: 0.09
-Nodes (8): _canonical_output_dir_name(), evaluate(), _FallbackTask, _identity_decorator(), load(), MarcRemediationFolioOverlayConfig, AgentHLE task: MARC remediation and FOLIO overlay decisioning., _run_command()
+### Community 740 - "ConsolidatorBridge"
+Cohesion: 0.13
+Nodes (10): ConsolidatorBridge, Wake-Sleep Neocortical Library Compression & Reflex Compilation Bridge., Concise self-documentation and Actor 4.1 examples for `Actor[#Consolidator]`., MonkeyPatch, parametrize, Recursively unwrap Actor `Dictionary` and `ActorArray` to Python builtins., TestCompressEpisodes, TestProveEquivalence (+2 more)
 
-### Community 741 - "ToolLoggingCallback"
-Cohesion: 0.07
-Nodes (15): _extract_result_summary(), _get_action_type_label(), Extract a human-readable action type label from a computer_call item. Handles…, Logs tool (function) calls with timing via CUA's callback system. Adapted from…, Extract a truncated string summary from a function call result list., ToolLoggingCallback, Run an async coroutine synchronously., End without start should show ?ms. (+7 more)
-
-### Community 742 - "run_actor_vs_hermes_bench.py"
+### Community 741 - ".save_state"
 Cohesion: 0.11
-Nodes (29): frozen_scorers(), Opt-in, read-only replays of the selected post-validation artifacts., record(), test_actual_data_inventory(), test_actual_merfish_codebook_full_bit_error_model(), test_hst_actual_product_controls(), test_hst_fits_displacements_and_image_registration(), test_hst_retained_replayed_products() (+21 more)
+Nodes (12): _new_id(), _now_iso(), Persist current state to state.json., Initialize a new run session. Loads existing state (if any), preserves…, Append a message entry to the transcript. Mirrors OpenClaw's transcript format…, Append a compaction entry to the transcript and update state. Args: summary:…, Update the current step count and persist., Add a compaction summary to state.json (without a transcript entry). (+4 more)
+
+### Community 742 - "bootstrap_agent_harness"
+Cohesion: 0.02
+Nodes (136): main(), Any, run_audit(), main(), Self-Hosting Dogfood Orchestrator: ActorII Implements 3 Novel Pathway Upgrades…, run_spec(), SpecResult, evaluate_gsm8k_problem() (+128 more)
 
 ### Community 743 - "run_cognitive_battery.py"
-Cohesion: 0.09
-Nodes (31): _count_executed_tools(), _eval_cog1(), _eval_cog2(), _eval_cog3(), _eval_cog4(), _eval_cog5(), _eval_cog6(), _eval_cog7() (+23 more)
+Cohesion: 0.08
+Nodes (33): _count_executed_tools(), DreamProbeTwin, _eval_cog1(), _eval_cog2(), _eval_cog3(), _eval_cog4(), _eval_cog5(), _eval_cog6() (+25 more)
 
 ### Community 744 - "test_inner_support_parallel.py"
-Cohesion: 0.13
-Nodes (10): case_control(), FixtureWorkers, test_all_five_branches_start_together_after_prefix(), test_changed_common_state_cannot_yield_a_complete_family(), test_missing_terminal_preserves_worker_time_in_failure_ledger(), test_native_audit_failure_preserves_compute_and_finishes_inflight_worker(), test_native_family_continues_caps_and_branches_only_verified_common_state(), test_retained_prefix_ledger_counts_capped_time_without_replaying_pos0() (+2 more)
+Cohesion: 0.10
+Nodes (16): describe_mesh(), distribution(), Descriptive native mesh measurements for source review, without acceptance…, measured(), test_native_measurements_preserve_units_and_translation_without_awarding_acceptance(), case_control(), FixtureWorkers, test_all_five_branches_start_together_after_prefix() (+8 more)
 
-### Community 745 - "KetcherSmilesTaskConfig"
-Cohesion: 0.14
-Nodes (9): evaluate(), KetcherSmilesTaskConfig, load(), _log_missing_path(), ketcher_smiles_reproduction — AgentHLE chemistry task., _read_script(), _run_command(), test_ketcher_prompt_card_and_metadata_name_url_shortcut() (+1 more)
+### Community 745 - "Any"
+Cohesion: 0.12
+Nodes (19): _extract_actions_from_episode_content(), _extract_episode_traces(), _from_actor_value(), _norm_sym(), Any, Unwrap Actor `Dictionary` / `ActorArray` / `Symbol` into Python builtins., Return an isolated, zero-bridge pure-compute `ActorVM` for Reflex…, Run a best-effort Cypher query over Neo4j HTTP transactional endpoint. (+11 more)
 
 ### Community 746 - "sanitize_raw_image_bytes"
-Cohesion: 0.12
-Nodes (18): ImageLimits, Apply OpenClaw's resize/passthrough policy to raw image bytes. Returns…, Sanitize a single ``{type: "image", data, mime_type}`` block. Returns the…, Walk a tool-result's ``content`` list, sanitize each image block. Mirrors…, Sanitization limits. Defaults match OpenClaw., sanitize_image_block(), sanitize_raw_image_bytes(), sanitize_tool_result_images() (+10 more)
-
-### Community 747 - "AnalyzeImageTool"
-Cohesion: 0.21
-Nodes (5): AnalyzeImageTool, Load a single image and return (base64, mime_type) or error string., Fetch image bytes from an HTTP(S) URL., Async implementation: normalize inputs, load images, call VLM., Analyze image(s) with a vision model and return text analysis. Supports VM…
-
-### Community 748 - "tasks/driver.py"
-Cohesion: 0.14
-Nodes (17): _detached_run_command(), _DetachedSetupError, install_resilient_cua_commands(), _is_transient_cua_error(), _is_transient_cua_result(), TaskDriver — drives a task's setup/evaluate hooks on an open session. Ported…, Wrap the interface's _send_command with extra retries for transient errors, and…, Raised when the detached-run scaffolding (mkdir/write/launch) fails — signals… (+9 more)
-
-### Community 749 - "SandboxExecutor"
-Cohesion: 0.05
-Nodes (49): DummyConfig, DummyConfig — knobs for the smoke-test agent. Standalone dataclass (no shared…, Tunables for :class:`DummyDeployer`., DummyDeployer, DummyDeployer — a no-LLM smoke agent for the whole pipeline. Purpose: exercise…, Installed cua_bench has no combined ``exists`` — OR the two probes., Installed cua_bench has no ``makedirs`` — mkdir via run_command., No-LLM smoke agent. Runs on the host, drives the eval VM. (+41 more)
-
-### Community 750 - "butterfly_flap_animation/main.py"
 Cohesion: 0.13
-Nodes (8): ButterflyFlapConfig, _canonical_output_dir_name(), evaluate(), _FallbackTask, _identity_decorator(), load(), _log_score(), AgentHLE task: visual_media/butterfly_flap_animation.
+Nodes (19): _decode_image(), _dimension_error(), _ensure_rgb(), _format_mb(), _format_mb_short(), ImageLimits, _placeholder(), Image sanitization (resize/transcode). Mirrors OpenClaw's image-sanitization… (+11 more)
+
+### Community 748 - "HostBackend"
+Cohesion: 0.13
+Nodes (7): HostBackend, Plain Python file I/O scoped to a host root directory. Path policy: realpath-…, Run a sync callable in a thread to keep the event loop responsive., _to_thread(), _run(), TestHostBackendIO, TestHostBackendResolve
+
+### Community 749 - "TestTier3CrossFeatureInteractions"
+Cohesion: 0.03
+Nodes (50): ThreadingHTTPServer, ReusableThreadingHTTPServer, run_server(), Button, Checkbox, HTML5Surface, setter, HTML5 canvas display surface for ActorII. Adapts the abstract DisplaySurface to… (+42 more)
+
+### Community 750 - "TaskConfig"
+Cohesion: 0.11
+Nodes (6): _canonical_output_dir_name(), evaluate(), load(), Ubuntu-native TCGA LUAD KRAS survival benchmark., _read_required_output_files(), TaskConfig
 
 ### Community 751 - "2d_drawings_to_3d_building_model/main.py"
 Cohesion: 0.14
@@ -3445,29 +3440,29 @@ Nodes (22): records(), run(), test_compensation_changes_do_not_teleport_the_phys
 Cohesion: 0.10
 Nodes (7): answer(), summary(), test_consistent_reports_are_not_physical_evidence(), test_invalid_best_position_is_rejected(), test_invalid_magnitude_is_rejected(), test_json_and_csv_order_do_not_affect_syntax(), test_malformed_or_contradictory_csv_is_rejected()
 
-### Community 758 - "kicad_navswitch_library_integration_release_002/main.py"
-Cohesion: 0.11
-Nodes (10): _cmd_returncode(), _cmd_stderr(), _cmd_stdout(), evaluate(), _FallbackTask, _identity_decorator(), load(), KiCad navswitch library integration release task. (+2 more)
+### Community 758 - "sanitize_image_block"
+Cohesion: 0.18
+Nodes (8): Sanitize a single ``{type: "image", data, mime_type}`` block. Returns the…, Walk a tool-result's ``content`` list, sanitize each image block. Mirrors…, sanitize_image_block(), sanitize_tool_result_images(), _jpeg(), _png(), TestBlockWrappers, TestResize
 
 ### Community 759 - "GrokCliDeployer"
-Cohesion: 0.13
-Nodes (10): GrokCliConfig, native_to_openrouter_model(), GrokCliConfig: per-episode knobs for the Grok CLI deployer. Grok CLI is a…, Tunables for :class:`GrokCliDeployer`. Standalone config (no shared base). The…, GrokCliDeployer, Install Bun runtime if not on PATH. The grok-cli fork bundle uses…, Download the fork bundle and place it next to the grok binary. The bundle is a…, Stdlib-only deployer for the ``grok`` CLI. (+2 more)
+Cohesion: 0.12
+Nodes (12): GrokCliConfig, native_to_openrouter_model(), GrokCliConfig: per-episode knobs for the Grok CLI deployer. Grok CLI is a…, Tunables for :class:`GrokCliDeployer`. Standalone config (no shared base). The…, _diagnose_failure(), GrokCliDeployer, Install Bun runtime if not on PATH. The grok-cli fork bundle uses…, Download the fork bundle and place it next to the grok binary. The bundle is a… (+4 more)
 
 ### Community 760 - "score_root_cause_analysis.py"
 Cohesion: 0.09
 Nodes (25): _as_text(), evaluate(), K8sRootCauseAnalysisConfig, load(), _normalize_output_dir_name(), Linux task definition for Kubernetes payment-api root-cause analysis., _affected_resources_score(), _evidence_grounding_score() (+17 more)
 
 ### Community 761 - "LtmleTargetedBootstrapConfig"
-Cohesion: 0.06
-Nodes (21): _as_text(), _ensure_remote_dir_with_fallback(), evaluate(), _FallbackTask, _identity_decorator(), _is_fixture_dir_name(), load(), _log_score() (+13 more)
+Cohesion: 0.08
+Nodes (3): load(), LtmleTargetedBootstrapConfig, _output_dir_name()
 
 ### Community 762 - "GLMLakeCalibrationConfig"
 Cohesion: 0.10
 Nodes (9): evaluate(), GLMLakeCalibrationConfig, load(), _parse_json_stdout(), AgentHLE task: GLM Lake Mendota calibration., Score on the VM after post-submit hidden evaluator assets are staged., Task configuration for the GLM lake calibration benchmark., _read_script() (+1 more)
 
-### Community 763 - ".compressEpisodes"
+### Community 763 - "HarnessKnobProfile"
 Cohesion: 0.15
-Nodes (16): _extract_episode_traces(), _from_actor_value(), _norm_sym(), Any, Unwrap Actor `Dictionary` / `ActorArray` / `Symbol` into Python builtins., Run a best-effort Cypher query over Neo4j HTTP transactional endpoint., Extract recurring parameterized Actor 4.1 motifs from episode action traces., Validate `actor_source` + `self_test` in `shadow_only=True` VM and promote as… (+8 more)
+Nodes (19): CaptureFixture, HarnessKnobProfile, Path, Versioned, JSON-serializable hyperparameter profile for a specific base LLM., _clean_knobs_after_test(), fixture, MonkeyPatch, Path (+11 more)
 
 ### Community 764 - "blender_render_submission.py"
 Cohesion: 0.17
@@ -3477,17 +3472,17 @@ Nodes (22): _animation_frame_range(), _assign_override(), _build_emission_materi
 Cohesion: 0.25
 Nodes (19): check_planning_doc_headers(), classify_change_scope(), compute_src_tree_hash(), evaluate_self_evo_against_baseline(), git_head_commit(), load_baseline(), main(), _purge_neo4j_namespace() (+11 more)
 
-### Community 766 - "build_replay_messages"
-Cohesion: 0.14
-Nodes (14): build_replay_messages(), Convert transcript entries into API message dicts for replay. Handles three…, _compaction_entry(), _msg_entry(), Tests for transcript replay — cross-run continuity. Tests…, When firstKeptEntryId doesn't match, summary is prepended., Create a message TranscriptEntry for testing., End-to-end: create transcript, replay, sanitize, limit. (+6 more)
+### Community 766 - "TaskLoader"
+Cohesion: 0.10
+Nodes (10): _sandbox_to_kwargs(), _build_executor(), Dispatch yaml ``executor: <type>`` to the concrete substrate adapter.…, Task discovery + setup/evaluate lifecycle. Decoupled from VM provisioning and…, Task definition loader. Reads ``main.py`` + ``task_card.json`` under each task…, TaskLoader, test_aliased_task_keeps_canonical_identity_out_of_guest_spec(), test_native_task_loads_through_runner_with_linux_routing() (+2 more)
 
-### Community 767 - "tools.py"
+### Community 767 - "EditFileTool"
 Cohesion: 0.08
-Nodes (18): FilesystemBackend, Filesystem backends for the read/write/edit tools. Tools dispatch through a…, Surface-agnostic file I/O port for the read/write/edit tools., Validate and normalize ``path`` against this backend's root. Returns the…, _parent_dir(), Shared path helpers for the filesystem/shell tools. Extracted from ``tools_fs``…, _default_append_for(), _format_bytes() (+10 more)
+Nodes (20): FilesystemBackend, Filesystem backends for the read/write/edit tools. Tools dispatch through a…, Surface-agnostic file I/O port for the read/write/edit tools., Validate and normalize ``path`` against this backend's root. Returns the…, _parent_dir(), Shared path helpers for the filesystem/shell tools. Extracted from ``tools_fs``…, _get_required_str(), Shared validation/async helpers for the fs/shell/web tools. These were… (+12 more)
 
 ### Community 768 - "agora_governance_classify_instance_1/scripts/score_outputs.py"
-Cohesion: 0.21
-Nodes (18): evaluate(), binary_metrics(), evidence_pass_rate(), evidence_supports_label(), evidence_word_count(), extract_bool_and_evidence(), extract_bool_dict(), gap_analysis_valid() (+10 more)
+Cohesion: 0.08
+Nodes (23): AgoraGovernanceClassifyConfig, evaluate(), _FallbackTask, _identity_decorator(), load(), AgentHLE task: AGORA governance classification instance 1., binary_metrics(), evidence_pass_rate() (+15 more)
 
 ### Community 769 - "human_mesh_animation_reproduction/main.py"
 Cohesion: 0.16
@@ -3501,13 +3496,9 @@ Nodes (11): _build_compacted_items_standalone(), Tests for Post-compaction messa
 Cohesion: 0.15
 Nodes (23): assert_perfect(), Workbook scoring contracts from the staged equity research instructions., score_case(), test_any_fully_styled_header_candidate_satisfies_the_section(), test_custom_indexed_color_uses_workbook_palette(), test_dashboard_trailing_pe_cannot_replace_missing_live_trailing_pe(), test_different_candidates_cannot_supply_bold_and_fill_separately(), test_empty_white_or_automatic_fill_is_not_a_colored_background() (+15 more)
 
-### Community 772 - "ClaudeCodeOtelCollector"
-Cohesion: 0.19
-Nodes (17): ClaudeCodeOtelCollector, Rebuild derived telemetry files from the incrementally mirrored raw WAL.…, Receive Claude Code OTLP/HTTP JSON and persist complete run telemetry., Base OTLP endpoint; the CLI appends ``/v1/logs`` and ``/v1/metrics``., recover_telemetry_artifacts(), _logs_payload(), _metrics_payload(), _post_chunked() (+9 more)
-
-### Community 773 - "Any"
-Cohesion: 0.10
-Nodes (23): capacity(ch)!! — max buffered messages (0 = unbounded)., _build_opcode_map(), deserialize_compiled_method(), _deserialize_constant(), _get_opcode(), load_image(), Any, Path (+15 more)
+### Community 773 - "optimize_harness_knobs.py"
+Cohesion: 0.21
+Nodes (19): Random, append_knob_ledger(), _block_knobs(), build_parser(), check_system1_endpoint(), _coerce_knob(), _coordinate_candidates(), _latin_hypercube_samples() (+11 more)
 
 ### Community 774 - "ghidra_malware_config_extraction_01/main.py"
 Cohesion: 0.08
@@ -3527,67 +3518,71 @@ Nodes (21): CandidateRerunError, _compare_summary_maps(), _compute_canonical_tau
 
 ### Community 778 - "canonical.py"
 Cohesion: 0.07
-Nodes (37): _append_or_merge(), _ingest_flat_item(), _normalize_actions(), _normalize_content(), _normalize_responses_content(), Canonical internal message format and sanitize_items() pipeline. Defines typed…, Convert a flat Responses API item to canonical and append/merge into result.…, Normalize Responses API message content to canonical blocks. Handles Responses… (+29 more)
+Nodes (38): _append_or_merge(), _ingest_flat_item(), _normalize_actions(), _normalize_content(), _normalize_responses_content(), Canonical internal message format and sanitize_items() pipeline. Defines typed…, Convert a flat Responses API item to canonical and append/merge into result.…, Normalize Responses API message content to canonical blocks. Handles Responses… (+30 more)
 
 ### Community 779 - "Counterfactual Regret Minimization for Imperfect Information Games -- Problem Specification"
 Cohesion: 0.08
 Nodes (25): Acceptance Criteria, Acceptance Criteria, Acceptance Criteria, Additional Guidance, Combined Output, Constraints, Counterfactual Regret Minimization for Imperfect Information Games -- Problem Specification, Engineering Decisions (~15) (+17 more)
 
 ### Community 780 - "PromptBuilder"
-Cohesion: 0.12
-Nodes (8): PromptBuilder, Assembles structured system instructions from composable sections. Sections (in…, Test that tool names and descriptions appear in the Tools section., Test Project Context injection., Test that build() returns a string with labeled sections., TestProjectContext, TestPromptBuilderSections, TestToolsSection
+Cohesion: 0.14
+Nodes (8): PromptBuilder, Assembles structured system instructions from composable sections. Sections (in…, Test that tool names and descriptions appear in the Tools section., Test the Shell Execution (_build_exec) section., Test that build() returns a string with labeled sections., TestExecSection, TestPromptBuilderSections, TestToolsSection
 
 ### Community 781 - "subagent_gui_protocol.py"
 Cohesion: 0.13
 Nodes (23): _as_dict(), computer_tool_schema(), execute_gui_action(), _extract_text(), _get(), _normalize_action_dict(), _parse_function_args(), parse_gui_response() (+15 more)
 
 ### Community 782 - "TestHelpers"
-Cohesion: 0.12
+Cohesion: 0.11
 Nodes (9): _assert_within_workspace(), _is_windows_path(), _normalize_path(), Detect Windows-style absolute paths., Normalize a path using ntpath for Windows, posixpath otherwise., Raise ``ValueError`` if ``path`` is outside ``workspace_root``. Permissive no-…, Port of ``resolveAdaptiveReadMaxBytes`` (pi-tools.read.ts:69-82)., _resolve_adaptive_read_max_bytes() (+1 more)
 
-### Community 783 - "LinuxTaskConfig"
-Cohesion: 0.02
-Nodes (48): BaselOperationalRiskConfig, _FallbackTask, _identity_decorator(), load(), _normalize_output_dir_name(), AgentHLE task for Basel operational risk classification and BIA capital., evaluate(), _FallbackTask (+40 more)
+### Community 783 - "DummyDeployer"
+Cohesion: 0.16
+Nodes (6): DummyConfig — knobs for the smoke-test agent. Standalone dataclass (no shared…, DummyDeployer, Installed cua_bench has no combined ``exists`` — OR the two probes., Installed cua_bench has no ``makedirs`` — mkdir via run_command., No-LLM smoke agent. Runs on the host, drives the eval VM., Dummy smoke agent — no-LLM pipeline check across all tasks. Scans the task…
 
-### Community 784 - "test_image_retention_modes.py"
-Cohesion: 0.21
-Nodes (13): _assistant(), _function_call(), _function_call_output(), Tests for sticky placeholder + turn-mode. Covers behavior added on top of…, When completed turns ≤ N, no pruning happens regardless of image count., 5 turns, N=3 → images in turns 1 and 2 become placeholders; images in turns 3,…, Multiple assistant-emitting messages within one turn count as one turn…, Native path images in pruned turns still get the triple-removal treatment (no… (+5 more)
+### Community 784 - "native_model_contract.py"
+Cohesion: 0.25
+Nodes (16): compare_native_fields(), Native source-strata initialization and persistent construction staging., contains(), audit_support_sections(), member_sections(), on_perimeter(), Bind declared crown and support sections to members of the submitted graph., section_properties() (+8 more)
 
 ### Community 785 - "kicad_navswitch_library_integration_release_002/scripts/score_outputs.py"
 Cohesion: 0.23
 Nodes (21): _balanced_blocks(), _component_footprints_from_schematic(), _drill_names(), _find_dir(), _find_file(), _footprint_name_from_pcb_block(), _gerber_names(), _json_report_signature() (+13 more)
 
-### Community 786 - "PowerFeederReliabilityConfig"
-Cohesion: 0.12
-Nodes (7): evaluate(), load(), _parse_json_stdout(), PowerFeederReliabilityConfig, AgentHLE task: power_10kv_feeder_reliability_001., _read_script(), _run_command()
+### Community 786 - "common_setup.py"
+Cohesion: 0.04
+Nodes (33): _cfg_for_variant(), EquityResearchSummaryConfig, evaluate(), load(), _log_result(), equity_research_summary — Tesla one-page equity research workbook task., _score_workbook(), win_join() (+25 more)
 
-### Community 787 - "TaskConfig"
-Cohesion: 0.11
-Nodes (6): _canonical_output_dir_name(), evaluate(), load(), Ubuntu-native TCGA LUAD KRAS survival benchmark., _read_required_output_files(), TaskConfig
+### Community 787 - "_ENode"
+Cohesion: 0.18
+Nodes (14): _canonicalize_enode(), _ENode, _enode_to_egglog(), _enode_to_str(), _parse_expr(), _prove_with_egglog(), Minimal pure-Python union-find E-Graph fallback for equational proofs., Prove equivalence of two `_ENode` trees using bounded `egglog` e-graph… (+6 more)
 
 ### Community 788 - "test_building_model_oss.py"
 Cohesion: 0.12
 Nodes (7): install_judge_client(), render_fixture(), test_checkpoint_survives_a_later_api_failure(), test_each_original_criterion_gets_only_relevant_paired_views(), test_full_invalid_reply_is_persisted_without_scoring_zero(), test_missing_render_is_an_evaluator_error(), test_reordered_criteria_keep_their_own_views()
 
-### Community 789 - "common_config.py"
-Cohesion: 0.08
-Nodes (18): Common configuration for AgentHLE tasks., evaluate(), load(), Demo task: ``demo/apply_patch_win`` — proves the patched Windows codex.exe. Why…, Stage the required-content spec; ensure reference is hidden + output clean., Score: byte-exact (LF-normalized) → 1.0; any corruption/partial → 0.0–0.5., start(), TaskConfig (+10 more)
+### Community 789 - "test_baked_in_sandbox.py"
+Cohesion: 0.17
+Nodes (10): _collect_env_passthrough(), Env vars to propagate into the substrate so deployers see API keys. Keep this…, _Sandbox, _task_data(), test_lifecycle_does_not_suppress_missing_host_password(), test_lifecycle_propagates_reference_staging_failure(), test_reference_password_is_not_forwarded_to_agent(), test_stage_reference_reads_password_from_host_env() (+2 more)
 
-### Community 790 - "datetime"
-Cohesion: 0.27
-Nodes (8): datetime, decode_history_stream(), make_datetime_sync_cmd(), make_history_request_cmds(), Build the required `0xA5` datetime-sync handshake packet., Build the 3-command sequence (`0xCCCC` framed) to request `count` 1-minute…, Deterministically decode a `cccc 01 ... 6666` GATT history stream into…, Connect to the TP358W/TP358S over GATT, sync clock, and download `count`…
+### Community 790 - "BilbyPurpleRuntime"
+Cohesion: 0.08
+Nodes (20): BilbyPurpleRuntime, _ContextSession, detect_mlebench_task(), parse_terminal_bench_shell_v1(), Any, Detect an MLE-bench A2A evaluation task carrying `competition.tar.gz` as a…, Isolated per-`context_id` ActorII VM + AgentHarness (or external JSON-tool / TB…, Lazy, thread-safe, context-isolated ActorII execution runtime backing the A2A… (+12 more)
 
 ### Community 791 - "chroma_key_from_reference/scripts/remote_hard_eval.py"
 Cohesion: 0.21
 Nodes (21): clamp(), compute_hard_quality_frame_score(), crop(), default_sample_times(), edge_iou_score(), foreground_mask_from_input_reference(), foreground_mask_non_green(), hist_corr_score() (+13 more)
 
 ### Community 792 - "compare_project"
-Cohesion: 0.22
-Nodes (15): copy_project(), evaluate_local(), native_reopen(), Produce evaluator-owned native and complete-delivery evidence on Linux., compare_project(), initial_midi_setters(), midi_events(), note_events() (+7 more)
+Cohesion: 0.30
+Nodes (12): copy_project(), native_reopen(), compare_project(), initial_midi_setters(), midi_events(), note_events(), Check conserved original music independently of replacement plugin choices., source_path() (+4 more)
 
-### Community 794 - "test_nsclc_evaluator_exit_status.py"
-Cohesion: 0.42
-Nodes (6): evaluate(), run_verifier(), test_completed_scoring_exits_successfully_independent_of_score(), test_invalid_candidate_is_a_completed_zero(), test_reference_errors_remain_execution_failures(), test_unexpected_scorer_exception_is_not_a_zero()
+### Community 793 - "test_openroad_budget.py"
+Cohesion: 0.09
+Nodes (6): test_cts_retry_cannot_reset_budget(), test_exhaustion_in_either_run_is_whole_submission_zero(), test_infrastructure_failure_in_either_run_never_emits_zero(), test_main_enforces_aggregate_budget_in_actual_flow_runner(), test_slow_state_collection_after_completed_flow_does_not_trigger_zero(), test_two_clean_seeded_runs_share_one_deadline_and_keep_gates()
+
+### Community 794 - "test_analogy_engine.py"
+Cohesion: 0.14
+Nodes (18): _actor_to_py_value(), Convert Actor `Dictionary`, `ActorArray`, or `Symbol` objects into Python…, Unit tests for the MAC/FAC Structural Analogy Engine (`AnalogyEngineBridge`)., Unmapped base relations with mapped endpoints project concrete target…, Gentner's Systematicity Principle: a 3-edge connected causal chain outranks 3…, When Neo4j is unreachable, registration falls back cleanly to the local…, Verify Cypher write statements and Neo4j-backed `findAnalogies` retrieval via…, Verify `describe()` self-documentation and capability tiers via… (+10 more)
 
 ### Community 795 - "test_simglucose_evaluator_transport.py"
 Cohesion: 0.16
@@ -3597,73 +3592,73 @@ Nodes (22): evaluate(), test_ambiguous_launch_transport_is_not_retried_or_scored
 Cohesion: 0.11
 Nodes (18): extract_paths(), gcs_pos_candidates(), join_path(), _looks_like_path(), output_dirs(), Prompt path extraction for the dummy smoke agent. Pure-stdlib, no framework…, Parse a task prompt into input/output path findings., All path-like tokens in ``text`` (trailing separators stripped). (+10 more)
 
-### Community 797 - ".history"
-Cohesion: 0.09
-Nodes (15): c_to_f(), compute_comfort_symbol(), compute_dew_point_c(), decode_advertisement_bytes(), Scan BlueZ for the TP358W/TP358S device and decode its live advertisement., Convert Celsius to Fahrenheit rounded to 1 decimal place., Compute dew point (°C) using the Magnus-Tetens approximation., Deterministically decode and apply a raw BLE advertisement hex frame. (+7 more)
+### Community 798 - "mose2_bse_absorption_soc/main.py"
+Cohesion: 0.14
+Nodes (12): evaluate(), Stage 2 implementation for the MoSe2 SOC BSE absorption task., start(), command_result_parts(), evaluate_remote_output_dir(), Fetch remote files, then score locally., Run a command against a DesktopSession, tolerating differing signatures., run_command() (+4 more)
 
-### Community 799 - "equity_research_summary/main.py"
-Cohesion: 0.18
-Nodes (8): _cfg_for_variant(), EquityResearchSummaryConfig, evaluate(), load(), _log_result(), equity_research_summary — Tesla one-page equity research workbook task., _score_workbook(), win_join()
+### Community 799 - "internal_employee_agent_instance_1/main.py"
+Cohesion: 0.12
+Nodes (9): evaluate(), _FallbackTask, _identity_decorator(), load(), _parse_json_stdout(), AgentHLE task: internal_employee_agent_instance_1., _read_script(), _run_command() (+1 more)
 
-### Community 800 - "cost_optimization_1/scripts/score_outputs.py"
-Cohesion: 0.22
-Nodes (18): _build_alias_lookup(), _canonical_resource_id(), _coerce_float(), _extract_agent_recommendations(), _extract_reference_recommendations(), _hard_fail(), _has_required_summary_field(), _load_csv_rows() (+10 more)
+### Community 800 - "sanitize_history"
+Cohesion: 0.13
+Nodes (11): Sanitize replayed messages for API compatibility. Five sanitization passes: 1.…, Apply per-message sanitization (passes 1, 2, 4)., Remove orphaned tool results and tool calls without matching pairs. For each…, _repair_orphaned_tool_pairs(), sanitize_history(), _sanitize_single_message(), tool_result without matching function_call is removed., function_call without matching tool_result is removed. (+3 more)
 
 ### Community 801 - "K8sMigrationTaskConfig"
 Cohesion: 0.12
 Nodes (6): evaluate(), K8sMigrationTaskConfig, load(), computing_math/k8s_migration_1 — AgentHLE Kubernetes-migration task. The agent…, _read_script(), _run_command()
 
-### Community 802 - "LenacapavirTaskConfig"
-Cohesion: 0.14
-Nodes (6): evaluate(), LenacapavirTaskConfig, load(), lenacapavir_sar_table2_extraction — AgentHLE chemistry task., _read_script(), _run_command()
-
-### Community 803 - "VerificationReport"
+### Community 802 - "test_octavus_cli_recording.py"
 Cohesion: 0.15
-Nodes (23): benchmark_parsing_throughput(), main(), Empirical verification harness for 1993 Whitewater Actor 4.1 Parser & AST.…, Verify AST node structure matches 1993 Actor spec for SIEVE1.ACT (early…, Verify AST node structure matches 1993 Actor spec for FRACTAL.ACT., Verify parsing of key benchmark scripts from ORIGINAL_REQUEST.md., Verify all AST nodes have required attributes per M1<->M2 contract, and audit…, Stress-test dual-mode discriminator for false positives and false negatives. (+15 more)
+Nodes (15): Read the observable thread, polling briefly for terminal status/usage. The CLI…, _Clock, OctavusCliDeployer._read_thread waiting for the run's recording. The execution…, Run _read_thread against ``responses`` (the last one repeats). Returns the…, _read(), test_read_errors_preserve_last_thread_and_recording_deadline(), test_read_errors_without_any_valid_thread_are_bounded(), test_read_thread_gives_up_on_a_recording_that_never_settles() (+7 more)
+
+### Community 803 - "Provider"
+Cohesion: 0.06
+Nodes (18): Provider, ABC for sandbox lifecycle. The framework consumes Provider; nothing else., Return a cua-bench DesktopSession talking to ``sandbox``., ALEEnv, _force_close_session(), ALEEnv — OpenEnv-shaped wrapper around a Provider + SandboxHandle +…, Best-effort hard shutdown of a CUA session. Mirrors simprun…, One env per (task × variant × agent). SandboxHandle is owned for the env's… (+10 more)
 
 ### Community 804 - "native_pipeline.py"
 Cohesion: 0.13
 Nodes (20): prepare_program(), Declare the unloaded starting state for native CAM program replay., evaluate_native(), Replay a saved CAM project using original inputs and trusted native components., export_project(), InvalidDelivery, Export a saved native CAM job using the installed LinuxCNC postprocessor., A required saved project or original tool selection is invalid. (+12 more)
 
-### Community 805 - "test_windows_evaluator_processes.py"
-Cohesion: 0.20
-Nodes (12): powershell_command(), quote(), run_simulation(), SimulationError, validate_rollout_results(), simulate(), SimulationSession, test_evaluator_does_not_turn_simulator_failure_into_zero() (+4 more)
+### Community 805 - "aerobics_wc2026_portugal_trio_difficulty_scoring/main.py"
+Cohesion: 0.12
+Nodes (8): AerobicsDifficultyConfig, evaluate(), load(), AgentHLE task: aerobics_wc2026_portugal_trio_difficulty_scoring., Score the agent output locally against the hidden reference workbook., Configuration for the aerobics difficulty scoring task., _reset_runtime_output_dir(), _run_command()
 
-### Community 806 - "HumanoidWbcPolicyEvaluationConfig"
-Cohesion: 0.09
-Nodes (12): evaluate(), HumanoidWbcPolicyEvaluationConfig, load(), humanoid_wbc_policy_evaluation — evaluate Unitree G1 WBC policy rollouts., _load_json(), Local scorer for humanoid_wbc_policy_evaluation outputs., Score report evidence with a text-only judge, not keyword matching., score_report() (+4 more)
+### Community 806 - "2d_drawings_to_3d_bridge_model/scripts/score_outputs.py"
+Cohesion: 0.33
+Nodes (9): _build_content(), _build_prompt_context(), evaluate_renders(), _image_to_data_url(), _load_config(), main(), _parse_args(), Image-only VLM judge for the drawings_to_3d_building task family. This scorer… (+1 more)
 
-### Community 807 - "newyear_keygen2/main.py"
-Cohesion: 0.15
-Nodes (13): block_to_hex(), build_task_description(), current_utc_halfhour_slot(), custom_md5_digest(), derive_magic_value(), encrypt(), evaluate(), generate_password() (+5 more)
+### Community 807 - "bpmn_category_governance_restructuring_l3/main.py"
+Cohesion: 0.16
+Nodes (14): evaluate(), _FallbackTask, _identity_decorator(), AgentHLE task: business_finance/bpmn_category_governance_restructuring_l3., evaluate_remote(), summarize_results(), validate_manifest(), _load_evaluator() (+6 more)
 
 ### Community 808 - "amber_three_stage_mmgbsa_workflow_instance_1/main.py"
 Cohesion: 0.13
 Nodes (8): AmberThreeStageMmgbsaTaskConfig, evaluate(), _list_output_files(), load(), Stage 2 task implementation for amber_three_stage_mmgbsa_workflow_instance_1., Linux task config for the Amber three-stage MMGBSA workflow task., _read_text_if_exists(), _run_command()
 
-### Community 809 - "JudgeInfrastructureError"
-Cohesion: 0.07
-Nodes (38): JudgeInfrastructureError, llm_vision_judge(), llm_vision_judge_single(), Raised when an external judge cannot produce a valid evaluation., General-purpose LLM vision evaluation function supporting both single and dual…, Simplified single-image LLM vision evaluation function., deterministic_score(), judge_window() (+30 more)
+### Community 809 - "runtime_validation.py"
+Cohesion: 0.28
+Nodes (10): Bindings, CandidateFailure, complete_original_fixtures(), crisis_precedes_decisions(), main(), probe_results(), Evaluator-owned Flowable scenario execution and evidence collection., run_case() (+2 more)
 
-### Community 810 - "aerobics_wc2026_portugal_trio_difficulty_scoring/main.py"
-Cohesion: 0.12
-Nodes (8): AerobicsDifficultyConfig, evaluate(), load(), AgentHLE task: aerobics_wc2026_portugal_trio_difficulty_scoring., Score the agent output locally against the hidden reference workbook., Configuration for the aerobics difficulty scoring task., _reset_runtime_output_dir(), _run_command()
-
-### Community 811 - "_compute_embedding"
+### Community 810 - "score_file_payloads"
 Cohesion: 0.13
-Nodes (12): _compute_embedding(), _compute_embeddings_batch(), _cosine_similarity(), _embed_request_headers(), Batch-embed multiple strings in a single HTTP request with LRU caching; falls…, Archive a compacted conversation episode into Neo4j (`:ActorEpisode`) with a…, Retrieve top-K dated `:ActorEpisode` memories from Neo4j via hybrid `:8084`…, Auto-hydrate saved `:ActorEngram` nodes (and transitive `:SUBCLASS_OF` /… (+4 more)
+Nodes (14): main(), Local verifier for computational_materials_science silicon GW fixtures., Local verifier for mose2_bse_absorption_soc fixtures., cli_verify(), _load_dir_payloads(), MaterialsEvalSpec, Required files and physical scorer for a materials-science task., Score complete outputs by physical observables rather than exact tables. (+6 more)
 
-### Community 812 - "CostOptimizationConfig"
-Cohesion: 0.08
-Nodes (7): CostOptimizationConfig, evaluate(), _FallbackTask, _identity_decorator(), load(), _normalize_output_dir_name(), Linux task definition for computing_math/cost_optimization_1.
+### Community 811 - "wake_sleep.py"
+Cohesion: 0.23
+Nodes (17): SExpr, _anti_unify(), _collect_subtrees(), _extract_template_params(), _matches_template(), _parse_sexpr_str(), _python_anti_unify_compress(), Wake-Sleep Neocortical Library Compression & Production Compilation… (+9 more)
 
-### Community 813 - "_ENode"
-Cohesion: 0.18
-Nodes (14): _canonicalize_enode(), _ENode, _enode_to_egglog(), _enode_to_str(), _parse_expr(), _prove_with_egglog(), Minimal pure-Python union-find E-Graph fallback for equational proofs., Prove equivalence of two `_ENode` trees using bounded `egglog` e-graph… (+6 more)
-
-### Community 814 - "reverse_proxy.py"
+### Community 812 - "TaskConfig"
 Cohesion: 0.14
-Nodes (22): IPv4Address, IPv6Address, Return the last `limit` external HTTP/WebSocket access events seen by the…, _amain(), append_proxy_log(), BilbyReverseProxyServer, _build_error_http_response(), evaluate_client_access() (+14 more)
+Nodes (6): _canonical_output_dir_name(), evaluate(), load(), Ubuntu-native TCGA BRCA differential expression benchmark., _read_required_output_files(), TaskConfig
+
+### Community 813 - "GeneralTaskConfig"
+Cohesion: 0.02
+Nodes (77): GeneralTaskConfig, Common configuration for AgentHLE tasks., Base configuration for Windows tasks (default OS). Primary fields follow the…, Task description for the agent., Generate task directory based on domain/task/variant., Agent-visible input directory., Generate software directory., Operator-side path to this task's task_card.json. (+69 more)
+
+### Community 814 - "TaskDriver"
+Cohesion: 0.05
+Nodes (24): _detached_run_command(), _DetachedSetupError, install_resilient_cua_commands(), _is_transient_cua_error(), _is_transient_cua_result(), TaskDriver — drives a task's setup/evaluate hooks on an open session. Ported…, Wrap the interface's _send_command with extra retries for transient errors, and…, Task setup + evaluate against a pre-opened DesktopSession. The session is owned… (+16 more)
 
 ### Community 815 - "test_idp_ensemble_contract.py"
 Cohesion: 0.14
@@ -3674,8 +3669,8 @@ Cohesion: 0.11
 Nodes (6): independent_cartesian_rates(), independent_coast_certificate(), test_global_cartesian_rhs_matches_independent_equations(), test_main_entrypoint_with_independently_computed_three_tier_fixture(), test_mee_rates_match_independent_cartesian_j2(), test_multi_revolution_propagation_agrees_with_cartesian()
 
 ### Community 817 - "dit_pipeline_cfg_alignment_fid_256_001/scripts/score_outputs.py"
-Cohesion: 0.21
-Nodes (14): CaseResult, _diffusers_stubs(), _DiTTransformer2DModel, _ImagePipelineOutput, _KarrasDiffusionSchedulers, _load_module_from_text(), main(), _parse_args() (+6 more)
+Cohesion: 0.11
+Nodes (17): _AutoencoderKL, CaseResult, _diffusers_stubs(), _DiTTransformer2DModel, _DummyScheduler, _DummyTransformer, _ImagePipelineOutput, _instantiate_pipeline() (+9 more)
 
 ### Community 818 - "verify_reliability_indices.py"
 Cohesion: 0.20
@@ -3693,21 +3688,21 @@ Nodes (10): extract_recommendation(), report_has_primary_lift(), validate_report
 Cohesion: 0.14
 Nodes (12): graph_from_edges(), score_copy(), test_a45_nested_fallback_does_not_accept_path_existence_alone(), test_a45_nested_join_closes_inner_split(), test_actual_fresh_candidate_changes_only_a45(), test_authentic_candidate_with_real_contract_violations_is_negative(), test_authentic_complete_bundle_positive(), test_escapable_cycles_are_not_dead_ends_regardless_of_xml_order() (+4 more)
 
-### Community 822 - "test_octavus_cli_recording.py"
-Cohesion: 0.15
-Nodes (15): Read the observable thread, polling briefly for terminal status/usage. The CLI…, _Clock, OctavusCliDeployer._read_thread waiting for the run's recording. The execution…, Run _read_thread against ``responses`` (the last one repeats). Returns the…, _read(), test_read_errors_preserve_last_thread_and_recording_deadline(), test_read_errors_without_any_valid_thread_are_bounded(), test_read_thread_gives_up_on_a_recording_that_never_settles() (+7 more)
+### Community 822 - "JudgeInfrastructureError"
+Cohesion: 0.05
+Nodes (46): Stub judge driven by a {question_key: bool} map, for pos/neg fixtures., ScriptedJudge, JudgeInfrastructureError, Raised when an external judge cannot produce a valid evaluation., deterministic_score(), judge_window(), normalized_payload(), Historical audio-LLM protocol for replay diagnostics; not used by main.evaluate. (+38 more)
 
-### Community 823 - "wake_sleep.py"
-Cohesion: 0.23
-Nodes (16): SExpr, _anti_unify(), _collect_subtrees(), _extract_actions_from_episode_content(), _extract_template_params(), _matches_template(), _parse_sexpr_str(), _python_anti_unify_compress() (+8 more)
+### Community 823 - "PDFDocumentTwin"
+Cohesion: 0.19
+Nodes (8): PDFDocumentTwin, Read-only PDF Document & URL Reader Twin exposed at `Actor[#PDF]`. Safely…, Return status of `Actor[#PDF]` and list cached PDF files in…, Download a remote PDF URL into `/tmp/actorii_pdf_cache/` and return its local…, Return page count, file size, and PDF metadata for a local path or remote URL., Return integer total number of pages in `path_or_url`., Extract clean text from pages `start_page..end_page` (1-based inclusive) of a…, Search all pages of a PDF (`path_or_url`) for `query` (case-insensitive…
 
 ### Community 824 - "SseNorthboundProgrammaticTradingConfig"
-Cohesion: 0.12
-Nodes (4): evaluate(), load(), AgentHLE task: business_finance/sse_northbound_programmatic_trading_01., SseNorthboundProgrammaticTradingConfig
+Cohesion: 0.10
+Nodes (14): evaluate(), load(), AgentHLE task: business_finance/sse_northbound_programmatic_trading_01., SseNorthboundProgrammaticTradingConfig, _build_citation_map(), _load_json(), _looks_like_english_explanation(), main() (+6 more)
 
-### Community 825 - "DualChannelLogger"
-Cohesion: 0.14
-Nodes (13): _cross_process_log_lock(), DualChannelLogger, is_test_environment(), Any, Path, Thread-safe dual writer for `agent_trace.jsonl` (machine/agent) and…, Return True when running inside pytest unless live state was explicitly forced., Return the active `.actorii` state directory, isolating pytest runs… (+5 more)
+### Community 825 - "score_mapping_csv"
+Cohesion: 0.06
+Nodes (38): _as_text(), _config_from_variant(), CrfSdtmMappingConfig, evaluate(), load(), _log_score(), AgentHLE task: CRF to SDTM mapping specification., cm_source_fields() (+30 more)
 
 ### Community 826 - "2d_drawings_to_3d_bridge_model/scripts/render_human_views.py"
 Cohesion: 0.12
@@ -3717,9 +3712,9 @@ Nodes (19): detect_floors(), _detect_floors_impl(), detect_floors_with_weights()
 Cohesion: 0.12
 Nodes (19): detect_floors(), _detect_floors_impl(), detect_floors_with_weights(), parse_obj_mesh(), Detect floor-slab elevations from an OBJ mesh. Returns a sorted list of Z…, Parse vertices and (triangulated) face indices from an OBJ file. Returns:…, Split detected floors into (hall_mezzanines, tower_floors, hall_ceiling_z).…, Pick 4 plan cut heights from detected floors+weights. Convention: -… (+11 more)
 
-### Community 828 - "TestOpcodeSetExtensions"
-Cohesion: 0.11
-Nodes (10): Indexing opcodes GET_INDEX and SET_INDEX., Relational comparisons and stack duplication opcodes., Control flow jump additions., Closure, return, early-binding, and primitive opcodes., Opcode values contain their mnemonic in str() for test assertions., Verifies that all M2 opcodes and aliases are defined correctly., All 25 baseline opcodes retain their exact numeric values., Variable store and load opcodes have expected non-colliding values. (+2 more)
+### Community 828 - ".load_data"
+Cohesion: 0.14
+Nodes (6): Load 3D volume data from file (tif sequence, nrrd, or npy), Load 3D volume data from the given file name provided (tif sequence, nrrd, or…, Load 3D projection data from file (tif sequence, nrrd, or npy), Load 3D projection data from the given file name provided (tif sequence, nrrd,…, Load 3D data from the given file name provided (tif sequence, nrrd, or npy), Load 3D data from file (tif sequence, nrrd, or npy) This function reads 3D data…
 
 ### Community 829 - "LegalDrFeesConfig"
 Cohesion: 0.10
@@ -3733,49 +3728,41 @@ Nodes (18): _canonical_output_dir_name(), evaluate(), load(), MerfishTaskConfig,
 Cohesion: 0.21
 Nodes (16): _column_map(), _decode(), _float(), _gold_sanity(), _norm_col(), _parse_sample_counts(), Scorer for TCGA BRCA differential expression outputs., # NOTE: the run_status gate was removed. It is a self-reported field with no (+8 more)
 
-### Community 832 - "bpmn_category_governance_restructuring_l3/scripts/score_output_bundle.py"
-Cohesion: 0.36
-Nodes (9): summarize_results(), validate_manifest(), _load_evaluator(), _load_module(), _load_scenarios(), _pushd(), Local wrapper for the copied L3 BPMN evaluator chain., score_output_bundle() (+1 more)
+### Community 832 - "newyear_keygen2/main.py"
+Cohesion: 0.15
+Nodes (13): block_to_hex(), build_task_description(), current_utc_halfhour_slot(), custom_md5_digest(), derive_magic_value(), encrypt(), evaluate(), generate_password() (+5 more)
 
-### Community 833 - "test_inner_support_contract.py"
-Cohesion: 0.33
-Nodes (7): declared_family(), geometry_fixture(), test_brace_topology_negatives(), test_cx_marker_elevation_does_not_clip_the_required_profile(), test_geometric_negatives(), test_polygon_translation_rotation_and_self_intersection(), test_supported_sections_and_hydraulic_prose_do_not_invent_alternative_intent()
+### Community 833 - "get_harness_knob"
+Cohesion: 0.16
+Nodes (22): _coerce_and_clamp(), get_all_effective_knobs(), get_harness_knob(), load_active_profile_knobs(), Any, KnobNumber, Unified Harness Hyperparameter & Profile Registry (`actorii.harness.knobs`).…, Load mtime-cached knob values from the active JSON profile if present. (+14 more)
 
 ### Community 834 - "object_generation/scripts/remote_hard_eval.py"
 Cohesion: 0.24
 Nodes (17): _color_score(), _foreground_mask(), _image_metrics(), _load_json(), _load_reference_parts(), _load_rgb(), main(), _obj_bbox() (+9 more)
 
 ### Community 835 - "test_project_migration_linux.py"
-Cohesion: 0.11
-Nodes (21): check_delivery(), extract_passage(), inspect_audio(), Stream full deliveries and select reference-only, fixed audio passages., stem_name(), control_curves(), assert_unsolved_bundle(), audio() (+13 more)
-
-### Community 836 - "GenomeBrowserSvgConfig"
 Cohesion: 0.15
-Nodes (5): _cfg_for_variant(), evaluate(), GenomeBrowserSvgConfig, load(), Genome-browser SVG task for K562 regulatory loci.
+Nodes (13): control_curves(), assert_unsolved_bundle(), audio(), task_hook(), test_actual_task_setup_with_runtime_adapter(), test_only_simple_setter_redundancy_is_removed(), test_prefix_is_not_complete_delivery_and_selection_ignores_candidate(), test_private_source_bundle_integrity_when_provisioned() (+5 more)
+
+### Community 836 - "VMReflectionBridge"
+Cohesion: 0.20
+Nodes (11): classify_class_ring(), _norm_sym(), Any, Return an Actor `Array` of method selector strings defined on `class_symbol`…, Return the stored `.act` source chunk, builtin signature, or bridge docstring…, Return the ordered Actor `Array` of declared instance variable names for…, Return Ring 0 (Protected Kernel), Ring 1 (Harness/Bridge), or Ring 2…, Tier 0 Deep VM Reflection Primitives exposed in Actor bytecode as `Actor[#VM]`. (+3 more)
 
 ### Community 837 - "vm_mcp_server/src/index.js"
 Cohesion: 0.10
 Nodes (8): client, ptyNotify(), ptyPush(), ptys, server, transport, IMPORTANT: call this immediately after ptyCreate — output is only, VmClient
 
-### Community 838 - "runtime_validation.py"
-Cohesion: 0.28
-Nodes (10): Bindings, CandidateFailure, complete_original_fixtures(), crisis_precedes_decisions(), main(), probe_results(), Evaluator-owned Flowable scenario execution and evidence collection., run_case() (+2 more)
-
-### Community 839 - "reference_tremolo_timing"
-Cohesion: 0.32
-Nodes (13): reference_tremolo_timing(), prelude_passage(), test_reference_tremolo_keeps_program_checks(), test_source_and_native_tremolos_keep_complete_attack_patterns(), test_source_tremolo_allowance_rejects_deleted_or_wrong_attacks(), test_source_tremolo_survives_native_midi_tempo_rounding(), test_tremolo_reference_cannot_borrow_next_attack_with_rounded_midi_tempo(), passage() (+5 more)
+### Community 839 - "Agent"
+Cohesion: 0.03
+Nodes (60): _default_valkyrie_endpoints(), extract_and_normalize_actor_method(), _extract_def_chunk_balanced(), format_inspection_for_prompt(), _get_class_lineage(), inspect_actor_object(), _is_local_llamacpp_or_vllm(), Any (+52 more)
 
 ### Community 840 - ".get_gpu"
 Cohesion: 0.10
 Nodes (11): down-samples the given 3D array Prior to down-sampling, an anti-alias filter is…, up-samples the given 3D array Up-sampling is performed using tri-linear…, Allocates reconstruction volume data It is not necessary to use this function.…, Allocates reconstruction volume data It is not necessary to use this function.…, Allocates reconstruction volume data as a pytorch tensor on the gpu It is not…, Copies the given argument to a torch tensor on the primary gpu This function is…, Performs a Filtered Backprojection (FBP) reconstruction of the projection data,…, Performs a Lambda/Local Tomography (LT) reconstruction of the projection data,… (+3 more)
 
-### Community 841 - "TaskConfig"
-Cohesion: 0.07
-Nodes (13): evaluate(), load(), Demo task: ``demo/hello`` (Linux) — a GUI-centric end-to-end demo. This is the…, Prepare output; sanity-check that staged input is present. Task data (input/ +…, Exact-match the confirmation code in output/result.txt vs reference., start(), TaskConfig, _canonical_output_dir_name() (+5 more)
-
-### Community 842 - "TaskConfig"
-Cohesion: 0.12
-Nodes (3): load(), AgentHLE task: business_finance/llm_ecosystem_privacy_audit_realdata_1. Given…, TaskConfig
+### Community 842 - "run_memory_dreaming_eval.py"
+Cohesion: 0.17
+Nodes (20): _check_cold_boot_dreaming_engram(), _clear_bench_namespace(), _cypher_long(), _inject_noisy_clutter(), _judge_answer(), _load_mab_conflict_resolution(), _load_unseen_longmem_and_locomo(), main() (+12 more)
 
 ### Community 843 - "phonon_dispersion_thermodynamics/main.py"
 Cohesion: 0.14
@@ -3786,12 +3773,12 @@ Cohesion: 0.27
 Nodes (19): _canon(), _eq_case_insensitive(), hard_gate(), _load_csv(), _load_json(), main(), _num(), _phase4_data() (+11 more)
 
 ### Community 845 - "_common.py"
-Cohesion: 0.05
-Nodes (51): main(), Local verifier for computational_materials_science silicon GW fixtures., EGT710TaskConfig, evaluate(), load(), _log_missing_path(), egt710_table1_smiles_extraction — AgentHLE chemistry task., _read_script() (+43 more)
+Cohesion: 0.24
+Nodes (19): _decode_text(), _eqp_plausibility(), _first_bright_exciton(), _first_prominent_peak(), _interpolate(), _interval_score(), _local_peaks(), _mose2_band_metrics() (+11 more)
 
-### Community 846 - "limit_history_turns"
-Cohesion: 0.18
-Nodes (6): limit_history_turns(), Keep the last N user turns (and their associated responses). Iterates…, Truncation can orphan tool results at the cut boundary; re-sanitize fixes them., End-to-end: build_replay → sanitize → limit → convert., TestLimitHistoryTurns, TestResanitizeAfterTruncation
+### Community 846 - "TestTracker"
+Cohesion: 0.34
+Nodes (10): main(), test_section_1(), test_section_2(), test_section_3(), test_section_4(), test_section_5(), test_section_6(), test_section_7() (+2 more)
 
 ### Community 847 - "music_transcription/verification.py"
 Cohesion: 0.20
@@ -3813,21 +3800,21 @@ Nodes (13): evaluate(), test_candidate_setup_failure_is_not_an_agent_score(), te
 Cohesion: 0.25
 Nodes (17): calls(), run_fetch(), test_destination_created_during_download_is_not_overwritten(), test_empty_custom_destination_with_spaces_is_supported(), test_explicit_legacy_uses_separate_historical_destination(), test_extraction_failure_does_not_publish_partial_tree(), test_mismatched_revision_receipt_fails_before_extraction(), test_missing_pins_never_select_defaults() (+9 more)
 
-### Community 852 - "TestMilestone1Remediation"
-Cohesion: 0.08
-Nodes (12): AttributeAccess, CharLiteral, is_authentic_1993_actor(), Strip nested block comments, line comments, and string literals. Preserves…, Determine whether source string should be parsed with the 1993 Actor grammar.…, Represents a character literal., Represents self keyword literal., Represents an attribute/dot access (obj.field). (+4 more)
+### Community 852 - "butterfly_flap_animation/scripts/score_outputs.py"
+Cohesion: 0.25
+Nodes (15): _clip01(), _count_turning_points(), _estimate_flap_cycles(), _foreground_mask(), main(), MotionMetrics, _moving_average(), _normalize_mask() (+7 more)
 
 ### Community 853 - "TrajectoryBuilder"
-Cohesion: 0.04
-Nodes (91): _consume_message(), _metrics_from_message_usage(), _normalize_tool_result_content(), _parse_one_transcript(), Parse OpenClaw on-disk transcripts into ALE-v1.0 Trajectory steps. OpenClaw…, Walk one ``transcript.jsonl`` file → append Steps to builder., One transcript ``{"type":"message", ...}`` entry → one Step. Assistant messages…, OpenClaw transcript usage → :class:`StepMetrics`. OpenClaw's per-message usage… (+83 more)
+Cohesion: 0.03
+Nodes (103): _consume_message(), _metrics_from_message_usage(), One transcript ``{"type":"message", ...}`` entry → one Step. Assistant messages…, OpenClaw transcript usage → :class:`StepMetrics`. OpenClaw's per-message usage…, ensure_cua_mcp_server(), Ensure the cua (GUI) MCP bridge is installed at ``sandbox.mcp_server_dir``.…, ClaudeCodeDeployer — drives the @anthropic-ai/claude-code CLI. This deployer is…, redact() (+95 more)
 
-### Community 854 - "CFRGameTheoryConfig"
-Cohesion: 0.13
-Nodes (3): CFRGameTheoryConfig, load(), Stage 2 task implementation for computing_math/cfr_game_theory_equilibrium.
+### Community 854 - "compress_3dgs_scene_ply/scripts/score_outputs.py"
+Cohesion: 0.24
+Nodes (14): compute_metrics(), count_ply_vertices(), decode_rgb(), gaussian_blur(), grayscale(), hard_fail(), load_json_bytes(), main() (+6 more)
 
-### Community 855 - ".build"
+### Community 855 - "prompt.py"
 Cohesion: 0.10
-Nodes (12): _os_display_label(), Assemble all enabled sections into a single prompt string. Args:…, Build the Identity section. When ``target_os`` resolves to a known platform the…, Build the Current Date & Time section. Mirrors OpenClaw's system prompt which…, Build the Tools section listing registered tools. Tool order reflects caller's…, Build the Shell Execution section. Only included if ``exec`` is registered.…, Build the Memory Recall section. Only included if memory tools are present.…, Build the Delegation section. Emitted when any of delegate_general /… (+4 more)
+Nodes (13): _os_display_label(), PromptBuilder — modular system prompt assembly for the OpenClaw agent harness.…, Assemble all enabled sections into a single prompt string. Args:…, Build the Identity section. When ``target_os`` resolves to a known platform the…, Build the Current Date & Time section. Mirrors OpenClaw's system prompt which…, Build the Tools section listing registered tools. Tool order reflects caller's…, Build the Shell Execution section. Only included if ``exec`` is registered.…, Build the Memory Recall section. Only included if memory tools are present.… (+5 more)
 
 ### Community 856 - "kimi_code/telemetry.py"
 Cohesion: 0.12
@@ -3837,9 +3824,9 @@ Nodes (25): _any_value(), _attributes(), _decode_payload(), _flatten_otlp_traces
 Cohesion: 0.15
 Nodes (8): OctavusCliDeployer, Stdlib-only deployer for the ``@octavus/agent`` (``octoagent``) CLI., Best-effort ``apt-get`` of the display + accessibility stack. Skipped only when…, Install Chrome for Testing to ``~/.octavus/browsers`` and return its path. The…, Pull the single ``--json`` object off stdout and persist it., Best-effort absolute variant directory (the parent of ``output/``). ALE task…, _read_text_tolerant(), _variant_dir_from_prompt()
 
-### Community 858 - "test_analyze_image_tool.py"
-Cohesion: 0.12
-Nodes (12): _decode_data_uri(), _mime_from_extension(), Guess MIME type from file extension, defaulting to image/png., Decode a data:image/...;base64,... URI into (bytes, mime_type). Reference:…, _make_data_uri(), Tests for AnalyzeImageTool. Covers: - Tool registration and schema validation -…, Run an async coroutine synchronously., Build a data URI from bytes. (+4 more)
+### Community 858 - ".findAnalogies"
+Cohesion: 0.19
+Nodes (10): _normalize_graph_spec(), _py_to_actor_value(), MAC filter + FAC SME alignment across registered graphs (Neo4j + local…, Normalize graph input into canonical `(nodes, edges)` lists of dicts. Accepts:…, Normalize a relation label into a safe uppercase Cypher/SME identifier., Recursively convert Python dicts/lists/scalars into native Actor objects., MAC stage: extract compact structural signature & topological stats from…, FAC stage: run Gentner SME relational subgraph alignment & candidate inference… (+2 more)
 
 ### Community 859 - "OpenClaw CLI Runner — Integration Notes"
 Cohesion: 0.10
@@ -3857,41 +3844,41 @@ Nodes (18): evaluate(), load(), Digital marketing audience segmentation benchmar
 Cohesion: 0.17
 Nodes (8): evaluate(), load(), PaperReproductionConfig, Stage 2 task implementation for computing_math/paper_reproduction_instance_1., Return True iff a directory clearly holding <token>'s validation split is…, _read_bytes_safe(), _run_command(), _verify_dataset_on_vm()
 
-### Community 863 - "BilbyPurpleRuntime"
-Cohesion: 0.12
-Nodes (18): BilbyPurpleRuntime, build_agent_card(), create_server(), extract_prompt_from_a2a_params(), main(), make_a2a_handler(), _parse_args(), Any (+10 more)
+### Community 863 - "HumanoidWbcPolicyEvaluationConfig"
+Cohesion: 0.09
+Nodes (12): evaluate(), HumanoidWbcPolicyEvaluationConfig, load(), humanoid_wbc_policy_evaluation — evaluate Unitree G1 WBC policy rollouts., _load_json(), Local scorer for humanoid_wbc_policy_evaluation outputs., Score report evidence with a text-only judge, not keyword matching., score_report() (+4 more)
 
-### Community 864 - "teamwork_preview_explorer_m5_2/proposed_test_workspace_integration.py"
-Cohesion: 0.11
-Nodes (23): Milestone M5 End-to-End WebSocket Interactive Workspace Integration Test Suite.…, Verify querying classes list from ActorInheritanceHierarchy over WebSocket., Verify inspecting live objects in the Actor global dictionary over WebSocket., Verify querying a non-existent object returns graceful not found response., Verify ui_event routes action messages (#selected) into ActorVM., Verify drawing commands: clear, set_pixel, get_pixel, damage, resize., Verify render_widget emits HTML for button, checkbox, and textfield., Verify server returns clean error responses on syntax or protocol errors. (+15 more)
+### Community 864 - "test_image_sanitization.py"
+Cohesion: 0.18
+Nodes (9): build_resize_side_grid(), Mirror ``buildImageResizeSideGrid`` (image-ops.ts:17-22). Returns…, _png_with_exif_orientation(), Unit tests for openclaw.image_sanitization. Covers the resize / passthrough /…, Acceptance criterion sanity check: max_dim=1200, side_start=2400., Build a small portrait PNG, write JPEG with EXIF orientation tag. Returns JPEG…, test_oc_buildImageResizeSideGrid_parity(), TestExif (+1 more)
 
 ### Community 865 - "leaptorch.py"
-Cohesion: 0.11
-Nodes (9): BackProjectorFunctionCPU, BackProjectorFunctionGPU, FBP, Projector, ProjectorFunctionCPU, ProjectorFunctionGPU, Python class for PyTorch binding of LEAP Note that leapct is a member variable…, Performs Filtered Backprojection (FBP) reconstruction of any CT geometry on the… (+1 more)
+Cohesion: 0.07
+Nodes (13): BackProjectorFunctionCPU, BackProjectorFunctionGPU, FBP, FBPFunctionCPU, FBPFunctionGPU, FBPReverseFunctionCPU, FBPReverseFunctionGPU, Projector (+5 more)
 
-### Community 866 - "HumanMeshAnimationReproductionConfig"
-Cohesion: 0.21
-Nodes (3): HumanMeshAnimationReproductionConfig, load(), _remote_child()
+### Community 866 - "build_system_prompt_report"
+Cohesion: 0.33
+Nodes (3): build_system_prompt_report(), Build a report describing the system prompt composition. Measures total prompt…, TestBuildSystemPromptReport
 
 ### Community 867 - "compare_playback"
 Cohesion: 0.26
 Nodes (21): paired_tremolos(), compare_playback(), ornament_window(), playback_position(), reference_trill_timing(), tremolo_regions(), decorated_score(), performance() (+13 more)
 
 ### Community 868 - "test_project_migration_batch.py"
-Cohesion: 0.17
-Nodes (13): Re-render submitted native instruments; never trust submitted audio as project…, render_native_stems(), prepare_batch(), Export instrument route outputs through the verified Ardour channel API., render_batch(), UnsupportedBatch, verify_solo_graph(), test_coupled_batch_falls_back_before_mutation() (+5 more)
+Cohesion: 0.21
+Nodes (11): prepare_batch(), Export instrument route outputs through the verified Ardour channel API., render_batch(), UnsupportedBatch, verify_solo_graph(), test_coupled_batch_falls_back_before_mutation(), test_instrument_taps_preserve_all_routes_effects_and_original(), test_master_is_not_a_scored_instrument_tap() (+3 more)
 
 ### Community 869 - "test_inner_support_adapter.py"
 Cohesion: 0.22
 Nodes (17): load_script(), native_family(), test_backend_displacement_budget_is_below_task_response_accuracy(), test_backend_equivalence_rejects_changed_native_fields(), test_brace_crossings_are_native_shared_joints(), test_collinear_brace_traces_share_joints_and_count_each_span_once(), test_deeper_domain_requires_explicit_bottom_rock_continuation_and_preserves_source_layers(), test_duplicate_and_nonfinite_native_json_fail() (+9 more)
 
-### Community 870 - "TokenUsage"
+### Community 870 - "._run_mlebench_actor_worker"
 Cohesion: 0.20
-Nodes (5): Accumulate token usage and persist., Cumulative token usage tracking. Uses input_tokens/output_tokens naming to…, TokenUsage, Old state.json without cache fields loads correctly., TestTokenUsage
+Nodes (15): find_best_mle_submission(), _locate_mle_data_dir(), Path, Safely extract a `.tar.gz`/`.tar` buffer into `dest_dir` with strict tar-slip &…, Mirror extracted competition files into `/home/data` if writable so competition…, Deterministically validate `submission.csv` against `sample_submission*.csv`…, Trigger one structured Wave-2 medal-push pass when Bilby stops early with…, Locate the best validated `submission.csv` produced by Bilby inside `workdir`… (+7 more)
 
 ### Community 871 - "video_storyboard_001/main.py"
-Cohesion: 0.20
-Nodes (5): evaluate(), load(), AgentHLE task implementation for visual_media/video_storyboard_001., VideoStoryboardConfig, win_join()
+Cohesion: 0.22
+Nodes (4): load(), AgentHLE task implementation for visual_media/video_storyboard_001., VideoStoryboardConfig, win_join()
 
 ### Community 872 - "Cursor CLI Integration Notes"
 Cohesion: 0.11
@@ -3901,21 +3888,25 @@ Nodes (18): approvalMode must be "unrestricted", Auth passthrough into sandbox, 
 Cohesion: 0.11
 Nodes (17): Active fork patches (all on the `agenthle` branch), CLI Invocation, Hermes Agent — Implementation Notes, Install, Operating Systems, Pitfalls, Session-export schema, Source And Fork (+9 more)
 
-### Community 874 - "run_standard_benchmarks.py"
-Cohesion: 0.25
-Nodes (13): evaluate_gsm8k_problem(), evaluate_humaneval_problem(), _extract_gsm8k_gold(), _parse_python_signature(), Any, _py_arg_to_actor_literal(), Evaluate one official HumanEval problem across Single-Shot Actor, ActorHarness,…, Evaluate one official GSM8K word problem via Program-Aided 1993 Actor bytecode… (+5 more)
+### Community 874 - "forbidden"
+Cohesion: 0.31
+Nodes (12): beneath(), canonical(), export_manifest(), forbidden(), inspect_archive(), main(), Shared pre-import export policy and bounded streaming archive validation., resolve_guest() (+4 more)
 
 ### Community 875 - "LocalVerifierSession"
 Cohesion: 0.22
 Nodes (4): LocalVerifierSession, test_output_directory_is_a_missing_submission_not_verifier_error(), test_oversized_report_is_not_read_or_graded(), test_verifier_reference_failure_propagates_as_error()
 
-### Community 877 - "butterfly_flap_animation/scripts/score_outputs.py"
-Cohesion: 0.25
-Nodes (15): _clip01(), _count_turning_points(), _estimate_flap_cycles(), _foreground_mask(), main(), MotionMetrics, _moving_average(), _normalize_mask() (+7 more)
+### Community 876 - "test_windows_evaluator_processes.py"
+Cohesion: 0.20
+Nodes (12): powershell_command(), quote(), run_simulation(), SimulationError, validate_rollout_results(), simulate(), SimulationSession, test_evaluator_does_not_turn_simulator_failure_into_zero() (+4 more)
 
-### Community 878 - "ActorMemoryGraph"
-Cohesion: 0.11
-Nodes (12): ActorMemoryGraph, Delete all `:ActorEngram`, `:ActorEngramVersion`, and `:ActorGraphDomain` nodes…, Delete all `:ActorEpisode` nodes in the active namespace., Deterministic manual parser & chunker (guarantees zero-loss extraction even if…, Distill raw web/PDF manual text into structured Product Knowledge JSON via…, Persist dual-mode `:Product` structured graph + `:8084` vector-embedded…, Delete all `:Product` knowledge nodes and attached manual chunks in…, Neo4j-backed graph query & executable `:ActorEngram` persistence bridge… (+4 more)
+### Community 877 - "butterfly_flap_animation/main.py"
+Cohesion: 0.13
+Nodes (8): ButterflyFlapConfig, _canonical_output_dir_name(), evaluate(), _FallbackTask, _identity_decorator(), load(), _log_score(), AgentHLE task: visual_media/butterfly_flap_animation.
+
+### Community 878 - "HumanMeshAnimationReproductionConfig"
+Cohesion: 0.21
+Nodes (3): HumanMeshAnimationReproductionConfig, load(), _remote_child()
 
 ### Community 879 - "test_gcode_task.py"
 Cohesion: 0.17
@@ -3926,8 +3917,8 @@ Cohesion: 0.18
 Nodes (10): evaluate(), test_candidate_scores_unchanged(), test_malformed_verifier_output_is_not_a_score(), test_missing_required_candidate_files_are_legitimate_zero(), test_missing_submission_still_zero(), test_missing_trusted_reference_is_evaluation_error(), test_real_guest_background_transport(), test_real_guest_launch_does_not_wait_for_background_work() (+2 more)
 
 ### Community 881 - "ContextFile"
-Cohesion: 0.21
-Nodes (9): ContextFile, A file to inject into the Project Context section. Follows OpenClaw's…, _make_agent(), Tests for post-compaction context re-injection (Gap A). Mirrors OpenClaw's…, Construct an OpenClawComputerAgent with mocks for everything not under test. We…, Two consecutive calls with identical inputs produce identical output. This is…, Verify __init__ stores context_files defensively (copy, not reference)., TestBuildPostCompactionMessage (+1 more)
+Cohesion: 0.14
+Nodes (11): ContextFile, A file to inject into the Project Context section. Follows OpenClaw's…, _make_agent(), Tests for post-compaction context re-injection (Gap A). Mirrors OpenClaw's…, Construct an OpenClawComputerAgent with mocks for everything not under test. We…, Two consecutive calls with identical inputs produce identical output. This is…, Verify __init__ stores context_files defensively (copy, not reference)., TestBuildPostCompactionMessage (+3 more)
 
 ### Community 882 - "Codex -- Implementation Notes"
 Cohesion: 0.11
@@ -3937,37 +3928,37 @@ Nodes (17): 1. Source & Fork Strategy, 2. Install, 3. CLI Invocation, 4. Output 
 Cohesion: 0.13
 Nodes (10): evaluate(), load(), AgentHLE task: psychology_neuro/reddit_ai_post_codebook_boolean_coding., RedditAIPostCodebookConfig, win_join(), _header_values(), _load_first_sheet(), main() (+2 more)
 
-### Community 884 - "run_engram_ab_bench.py"
-Cohesion: 0.23
-Nodes (13): _clean_bench_graph(), evaluate_condition(), _extract_answer_from_vm(), generate_markdown_report(), main(), Any, QuerySpec, Clean all benchmark domain nodes and `:ActorEngram` nodes in `BENCH_NAMESPACE`. (+5 more)
+### Community 884 - "nhanes_confounder_sensitivity_analysis/main.py"
+Cohesion: 0.14
+Nodes (16): _as_text(), evaluate(), _FallbackTask, _identity_decorator(), _log_score(), AgentHLE task: NHANES confounder sensitivity analysis., _metadata_semantic_match(), _numeric_match() (+8 more)
 
 ### Community 885 - "TaskConfig"
-Cohesion: 0.13
-Nodes (3): _canonical_output_dir_name(), load(), TaskConfig
+Cohesion: 0.12
+Nodes (4): _canonical_output_dir_name(), load(), AgentHLE task: engineering/aerospace_low_thrust_trajectory., TaskConfig
 
 ### Community 886 - "humanoid_velocity_tracking_policy/main.py"
 Cohesion: 0.17
 Nodes (17): evaluate(), _maybe_run_full_sim(), AgentHLE task: humanoid_velocity_tracking_policy., _run_full_sim_once(), _api_gate(), _check_repeat_determinism(), evaluate_submission(), _load_module() (+9 more)
 
-### Community 887 - "SAAKIPhenotypingConfig"
-Cohesion: 0.07
-Nodes (14): _as_text(), evaluate(), _FallbackTask, _identity_decorator(), load(), _log_score(), AgentHLE task: health_medicine/sa_aki_phenotyping., SAAKIPhenotypingConfig (+6 more)
+### Community 887 - "TokenUsage"
+Cohesion: 0.20
+Nodes (5): Accumulate token usage and persist., Cumulative token usage tracking. Uses input_tokens/output_tokens naming to…, TokenUsage, Old state.json without cache fields loads correctly., TestTokenUsage
 
-### Community 888 - "neuro_common.py"
-Cohesion: 0.07
-Nodes (37): evaluate(), load(), _NeuroSetup, load_nifti(), main(), read_stats(), score_stats(), _unpack() (+29 more)
+### Community 888 - "EvaluationError"
+Cohesion: 0.36
+Nodes (4): EvaluationError, Flowable, FlowableResponseError, test_only_recognized_bound_routing_http500_is_candidate_failure()
 
-### Community 889 - "llm_ecosystem_privacy_audit_realdata_1/scripts/score_outputs.py"
-Cohesion: 0.27
-Nodes (12): _decode(), evaluate(), _has_citations(), _normalize_severity(), _parse_amplification(), Local deterministic scorer for llm_ecosystem_privacy_audit_realdata_1. This…, _read_csv_rows(), score_cross_domain() (+4 more)
+### Community 889 - "ScoreResult"
+Cohesion: 0.28
+Nodes (13): _as_text(), _find_non_allowlisted_urls(), _fit_affine(), _host_is_allowed(), _load_contract_text(), main(), _normalize_frame(), _normalize_host() (+5 more)
 
 ### Community 890 - "test_uv_guide_contract.py"
 Cohesion: 0.23
 Nodes (12): main(), Export a UV wireframe from the face-referenced coordinates of an OBJ., read_uv_faces(), render_uv_layout(), edge_coverage(), reference_uv(), test_actual_cached_render_replay_retains_material_criteria(), test_generator_preserves_image_v_orientation_and_negative_indices() (+4 more)
 
 ### Community 891 - "test_humanoid_wbc_policy_evaluation.py"
-Cohesion: 0.16
-Nodes (5): real_report_session(), test_placeholder_video_is_rejected(), test_recorded_short_rollouts_with_gold_labels_score_one(), test_wrong_verdicts_lose_label_credit(), _write_report()
+Cohesion: 0.18
+Nodes (4): test_placeholder_video_is_rejected(), test_recorded_short_rollouts_with_gold_labels_score_one(), test_wrong_verdicts_lose_label_credit(), _write_report()
 
 ### Community 892 - "test_obermeyer_contract.py"
 Cohesion: 0.20
@@ -3977,33 +3968,29 @@ Nodes (8): bundle(), csv_text(), test_invalid_scores_still_rejected(), test_para
 Cohesion: 0.13
 Nodes (10): _ask_direct(), _bar(), main(), Any, Path, Administer HEXACO-24 in 2 clean batches (12 items each) to preserve precision…, Run a single conversational/psychological prompt through Bilby's harness…, _run_hexaco() (+2 more)
 
-### Community 894 - "base_interface/__init__.py"
-Cohesion: 0.03
-Nodes (71): EpisodeResult, BaseAgentDeployer — the minimal contract every ALE agent implements. A deployer…, The framework lifecycle's final assembly., BaseExecutor, GatherReport, BaseExecutor — substrate adapter that places + drives a deployer. The framework…, URL the cua MCP bridge uses to reach the cua-server, from the vantage point…, Install Python deps declared in the agent's ``pyproject.toml``. Called by entry… (+63 more)
+### Community 894 - "BaseExecutor"
+Cohesion: 0.10
+Nodes (21): BaseExecutor, GatherReport, URL the cua MCP bridge uses to reach the cua-server, from the vantage point…, Stop the solver and all descendants, or raise if unconfirmed. The lifecycle…, Place + drive the deployer end-to-end on this substrate. Concrete…, Recursively copy ``src`` (substrate-native path) into ``dst`` (host directory;…, Outcome of :meth:`BaseExecutor.gather_dir`. Always returned (never raised) so…, Per-unit substrate adapter. Constructed once per run by the lifecycle; lives… (+13 more)
 
-### Community 895 - "GeminiCliDeployer"
-Cohesion: 0.16
-Nodes (7): GeminiCliConfig, GeminiCliConfig: per-episode knobs for the Gemini CLI deployer. Routing is…, Tunables for :class:`GeminiCliDeployer`. Standalone config (no shared base).…, GeminiCliDeployer, Stdlib-only deployer for the Google ``gemini`` CLI., _read_text_tolerant(), Gemini CLI in-sandbox deployer.
-
-### Community 896 - "native_family_runner.py"
-Cohesion: 0.23
-Nodes (18): compare_native_fields(), Native source-strata initialization and persistent construction staging., effective_layers(), load_native(), native_linear_settings(), Read a bounded declarative native Kratos family; never execute candidate code., read_family(), read_json() (+10 more)
+### Community 896 - "LenacapavirTaskConfig"
+Cohesion: 0.14
+Nodes (6): evaluate(), LenacapavirTaskConfig, load(), lenacapavir_sar_table2_extraction — AgentHLE chemistry task., _read_script(), _run_command()
 
 ### Community 897 - "agents-last-exam/README.md"
 Cohesion: 0.18
 Nodes (10): ALE v1.1 task review, Retired tasks, A run, end to end, Build on ALE, Citation, How ALE Works, License, Quick Start (+2 more)
 
-### Community 898 - "_FakeHTTPResponse"
-Cohesion: 0.29
-Nodes (3): _FakeHTTPResponse, Any, Minimal context-manager mock for `urllib.request.urlopen`.
+### Community 898 - "Image"
+Cohesion: 0.06
+Nodes (41): Image, One logical image family — paths + provisioning defaults., Field dict for ``SandboxHandle(**image.sandbox_paths(), ...)``., ConstantJudge, Stub judge: returns a fixed answer. For pipeline smoke tests., Real VLM judge backed by tasks/utils/evaluation.py shared helpers. Each call…, SharedVlmJudge, _composite_on_white() (+33 more)
 
-### Community 899 - "run_self_evolution_spec"
-Cohesion: 0.17
-Nodes (13): Run one spec (by id or object) in an isolated sandbox and return the result…, run_self_evolution_spec(), parametrize, skipif, If the harness stops feeding diagnostics, the scripted solver cannot self-…, test_engram_persistence_backend_reloads_capability(), test_live_bilby_self_evolution_records_full_metrics(), test_persistence_reload_uses_fileout_into_fresh_vm() (+5 more)
+### Community 899 - "AnalogyEngineBridge"
+Cohesion: 0.18
+Nodes (7): AnalogyEngineBridge, _norm_sym(), Concise self-documentation of `Actor[#Analogy]` (`AnalogyEngineBridge`)., MAC/FAC Structural Analogy Engine bridge (`Actor[#Analogy]`, 0 MB VRAM)., Return the active namespace for causal graph storage and retrieval., Switch the active causal graph namespace., Store a named `:CausalEntity` graph in Neo4j (namespace-scoped) and local…
 
-### Community 900 - "exact_diag_heisenberg_j1j2/main.py"
-Cohesion: 0.13
-Nodes (6): evaluate(), ExactDiagHeisenbergConfig, load(), _log_score(), AgentHLE task: exact_diag_heisenberg_j1j2., _write_remote_file_to_local()
+### Community 900 - "causal_ihdp_ite_estimation_6a_v1/scripts/score_outputs.py"
+Cohesion: 0.33
+Nodes (12): _coerce_key_columns(), _has_required_columns(), _load_csv(), main(), _parse_optional_csv(), Local scorer for causal_ihdp_ite_estimation_6a_v1., _read_text_if_exists(), _score_failure() (+4 more)
 
 ### Community 901 - "jetson_edge_agent.py"
 Cohesion: 0.31
@@ -4017,73 +4004,73 @@ Nodes (13): _csv_rows(), evaluate_output_directory(), _find_output_visit(), main
 Cohesion: 0.20
 Nodes (7): _apply_conservative_render_settings(), _get_property_if_present(), _optional_param(), _parse_cmd(), _require_param(), SceneRestorationRuntimeExecutor, _set_property_if_present()
 
-### Community 904 - "OctavusCliConfig"
-Cohesion: 0.21
-Nodes (12): OctavusCliConfig, OctavusCliConfig: per-episode knobs for the Octavus Agent CLI deployer. The…, Tunables for :class:`OctavusCliDeployer`. Standalone config (no shared base).…, Octavus Agent CLI in-VM deployer., test_octavus_checks_reinstalls_and_rechecks(), _deployer(), OctavusCliDeployer._build_argv construction. The deployer uses the CLI's built-…, test_build_argv_combines_overrides_without_exposing_credentials() (+4 more)
+### Community 904 - "test_merfish_hst_artifact_replay.py"
+Cohesion: 0.22
+Nodes (10): frozen_scorers(), Opt-in, read-only replays of the selected post-validation artifacts., record(), test_actual_data_inventory(), test_actual_merfish_codebook_full_bit_error_model(), test_hst_actual_product_controls(), test_hst_fits_displacements_and_image_registration(), test_hst_retained_replayed_products() (+2 more)
 
-### Community 905 - "compare_pcm"
-Cohesion: 0.14
-Nodes (13): Score delivered and independently rendered stems without audio model calls., score_delivery(), score_window(), read_audio(), compare_float_quantization(), compare_pcm(), gain_interval(), PCM (+5 more)
+### Community 905 - "run_engram_ab_bench.py"
+Cohesion: 0.23
+Nodes (13): _clean_bench_graph(), evaluate_condition(), _extract_answer_from_vm(), generate_markdown_report(), main(), Any, QuerySpec, Clean all benchmark domain nodes and `:ActorEngram` nodes in `BENCH_NAMESPACE`. (+5 more)
 
-### Community 906 - "test_docker_layer_review.py"
+### Community 906 - "test_active_planner.py"
 Cohesion: 0.15
-Nodes (15): inventory_row(), manifest_row(), native_fixture(), test_blank_library_marker_is_not_task_content_but_paths_stay_checked(), test_generic_license_review_bound_to_path_and_content(), test_metadata_literal_collisions_stay_sensitive(), test_metadata_value_in_scalar_source_stays_sensitive(), test_observed_cachedir_signature_without_newline() (+7 more)
+Nodes (16): _actor_to_py_value(), Recursively convert Actor Dictionary/Array/Symbol values to plain Python…, Unit tests for Leap #2 Active-Inference Counterfactual VM Tree Search…, Shadow simulation must pick verified winner, prune dead ends, and leave live VM…, Optional :11434 System-1 prior boosts score when reachable and degrades cleanly…, `:ActorDeadEnd` record/recall works offline, respects namespaces, and syncs to…, `ActivePlannerBridge` exposes cleanly to `ActorVM` and responds to `describe()`., High belief uncertainty favors epistemic probing; low uncertainty favors… (+8 more)
 
 ### Community 907 - "PromptConfig"
-Cohesion: 0.24
+Cohesion: 0.25
 Nodes (7): PromptConfig, Toggle for an individual prompt section., Configuration for which prompt sections to include., SectionConfig, Each section can be independently enabled/disabled., Test that disabled sections produce no output., TestDisabledSections
 
 ### Community 908 - "cua_mcp_server/package.json"
 Cohesion: 0.12
 Nodes (15): dependencies, @modelcontextprotocol/sdk, zod, description, @modelcontextprotocol/sdk, zod, main, name (+7 more)
 
-### Community 909 - ".hasElements"
-Cohesion: 0.11
-Nodes (11): Return first element without removing it. Raises IndexError if empty., Return last element without removing it. Raises IndexError if empty., Return first element without removing it. Raises IndexError if empty. Source:…, Return last element without removing it. Raises IndexError if empty. Source:…, Remove and return last element. Raises IndexError if empty. Source:…, Remove and return last element (or specified index). Raises IndexError if…, Remove and return first element. Raises IndexError if empty. Source:…, Remove item by value or index. Raises IndexError if empty or not found. Source:… (+3 more)
+### Community 909 - "TaskConfig"
+Cohesion: 0.09
+Nodes (15): _decode(), evaluate(), load(), AgentHLE task: business_finance/llm_ecosystem_privacy_audit_realdata_1. Given…, TaskConfig, _has_citations(), _normalize_severity(), _parse_amplification() (+7 more)
 
-### Community 910 - "GillespieGeneRegulatoryNetworkConfig"
-Cohesion: 0.15
-Nodes (3): GillespieGeneRegulatoryNetworkConfig, load(), physical_sciences/gillespie_gene_regulatory_network -- Linux task.
+### Community 910 - "nsclc_radiomics_cox_signature_v1/main.py"
+Cohesion: 0.21
+Nodes (5): evaluate(), load(), NSCLCRadiomicsConfig, Task definition for health_medicine/nsclc_radiomics_cox_signature_v1., _read_script()
 
-### Community 911 - "sniff_mime_from_bytes"
-Cohesion: 0.27
-Nodes (4): Return a MIME type sniffed from magic bytes, or ``None`` if unknown. Mirrors…, sniff_mime_from_bytes(), _bmp(), TestSniff
+### Community 911 - "limit_history_turns"
+Cohesion: 0.18
+Nodes (6): limit_history_turns(), Keep the last N user turns (and their associated responses). Iterates…, Truncation can orphan tool results at the cut boundary; re-sanitize fixes them., End-to-end: build_replay → sanitize → limit → convert., TestLimitHistoryTurns, TestResanitizeAfterTruncation
 
 ### Community 912 - "metabase_bi_dashboard_01/main.py"
 Cohesion: 0.10
 Nodes (19): evaluate(), load(), MetabaseDashboardConfig, Metabase BI Dashboard task — business_finance/metabase_bi_dashboard_01. The…, _numeric_match(), Scoring logic for metabase_bi_dashboard_01. Compares agent-produced…, Return True if actual is within rtol of expected., Score a single numeric value: 1.0 if within tolerance, else 0.0. (+11 more)
 
-### Community 913 - "parser/__init__.py"
-Cohesion: 0.04
-Nodes (40): ArrayLiteralNode, BinaryOp, BlockNode, BooleanLiteral, CallNode, _decode_string_literal(), _decode_triple_quoted_string(), EarlyBoundNode (+32 more)
+### Community 913 - "OctavusCliConfig"
+Cohesion: 0.21
+Nodes (12): OctavusCliConfig, OctavusCliConfig: per-episode knobs for the Octavus Agent CLI deployer. The…, Tunables for :class:`OctavusCliDeployer`. Standalone config (no shared base).…, Octavus Agent CLI in-VM deployer., test_octavus_checks_reinstalls_and_rechecks(), _deployer(), OctavusCliDeployer._build_argv construction. The deployer uses the CLI's built-…, test_build_argv_combines_overrides_without_exposing_credentials() (+4 more)
 
-### Community 914 - "tool_smoke/main.py"
-Cohesion: 0.19
-Nodes (9): evaluate(), load(), Demo Task: Agent Tool Smoke Test (Linux). Migrated from…, Create the output directory on the VM and remove any stale tool_report.json…, Extract score from the agent's tool report, tolerating minor format variations., Read tool_report.json and score = passed / total., _score_report(), start() (+1 more)
-
-### Community 915 - "image_sanitization.py"
+### Community 914 - "filterSequence"
 Cohesion: 0.13
-Nodes (17): build_resize_side_grid(), _decode_image(), _dimension_error(), _ensure_rgb(), _format_mb(), _format_mb_short(), _placeholder(), Image sanitization (resize/transcode). Mirrors OpenClaw's image-sanitization… (+9 more)
+Nodes (8): filterSequence, This class defines a weighted sum of filters (i.e., regularizers) Args: beta…, Removes all filters from the list, Calculates the accumulated cost of all filters, Calculates the accumulated gradient of all filters, Calculates the accumulated quadratic form of all filters, Applies all the filters in sequence, Filters (denoises) the input If this function is not defined in the child…
 
-### Community 916 - "native_adapter.py"
-Cohesion: 0.20
-Nodes (10): independent_ground(), load_road(), run(), source_mesh(), terrain_integrity(), verify(), world_point(), install() (+2 more)
+### Community 915 - "causal_ihdp_ite_estimation_6a_v1/main.py"
+Cohesion: 0.23
+Nodes (10): _as_text(), evaluate(), _FallbackTask, _final_score_from_raw(), _identity_decorator(), _is_fixture_or_admin_output(), _log_score(), AgentHLE task: causal_ihdp_ite_estimation_6a_v1. (+2 more)
 
-### Community 917 - "TaskConfig"
-Cohesion: 0.14
-Nodes (9): evaluate(), load(), _ps_mkdir(), _ps_rm(), Demo task: ``demo/hello_win`` (Windows) — GUI-centric end-to-end demo. Windows…, Prepare output; sanity-check staged input is present (no data gen here)., Exact-match the confirmation code in output\\result.txt vs reference., start() (+1 more)
+### Community 916 - "metrics.py"
+Cohesion: 0.31
+Nodes (12): _append_tool_execution(), build_metrics_summary(), _duration_ms(), _int_or_none(), _iter_jsonl(), _json_or_value(), _multimodal_detection(), _parse_transport_attempts() (+4 more)
 
-### Community 918 - "openroad_sky130_ibex_pnr_signoff/main.py"
+### Community 917 - "test_physical_public_output_contracts.py"
+Cohesion: 0.21
+Nodes (9): _parse_numeric_table(), _silicon_band_metrics(), SiliconBSEAbsorptionConfig, test_band_rows_still_require_at_least_seven_columns(), test_band_rows_still_require_both_valence_and_conduction(), test_documented_band_columns_extract_gaps_and_topology(), test_documented_numeric_format_accepts_bom_comments_and_whitespace(), test_documented_numeric_rejections_remain_unchanged() (+1 more)
+
+### Community 918 - "agentbeats_purple_agent.py"
 Cohesion: 0.11
-Nodes (13): _canonical_output_dir_name(), evaluate(), _FallbackTask, _identity_decorator(), load(), OpenroadIbexConfig, _parse_json_stdout(), AgentHLE task: engineering/openroad_sky130_ibex_pnr_signoff. (+5 more)
+Nodes (20): create_a2a_asgi_app(), create_server(), _ensure_bundled_memory_pack_env(), extract_files_from_a2a_params(), extract_prompt_from_a2a_params(), main(), make_a2a_handler(), _parse_args() (+12 more)
 
-### Community 919 - "score_research_answers.py"
-Cohesion: 0.35
-Nodes (10): _build_citation_map(), _load_json(), _looks_like_english_explanation(), main(), _normalize_conclusion(), _normalize_text(), parse_args(), Scoring helpers for sse_northbound_programmatic_trading_01. (+2 more)
+### Community 919 - "ActivePlannerBridge"
+Cohesion: 0.18
+Nodes (8): ActivePlannerBridge, _dead_end_id(), _normalize_signature(), Return concise self-documentation and Actor 4.1 usage examples., Active-Inference Counterfactual VM Tree Search bridge (`Actor[#Planner]`, 0 MB…, Check whether a candidate code/action matches a known `:ActorDeadEnd`., Return the active namespace for `:ActorDeadEnd` storage and recall., Persist a counterfactual `:ActorDeadEnd` node in Neo4j (with in-memory…
 
-### Community 920 - "TestLogAssistantText"
-Cohesion: 0.16
-Nodes (9): _lines(), Assistant-text logging in ``OpenClawComputerAgent._log_assistant_text``. Bare…, The exact 'DONE' turn from the 1k benchmark — string content., Responses-API style: content is a list of text blocks., Tool invocations are logged by ToolLoggingCallback, not here., Whitespace-only or empty content must not produce a log line., Turns with BOTH text and a tool call: only the text gets an [Agent] line (the…, strip() applied before logging — trailing/leading whitespace OK. (+1 more)
+### Community 920 - "test_agentbeats_purple_agent.py"
+Cohesion: 0.09
+Nodes (30): _build_a2a_remote_host_bridge(), build_agent_card(), _clean_api_key(), parse_swebench_problem(), Match the provider-specific API key to the resolved endpoint (unless…, Detect incoming SWE-bench Pro Green-Agent problem payloads (`instance_id`,…, Remove binary diff sections from a unified git diff (matches SWE-bench…, Wrap a shell command with a POSIX-portable inner soft timeout and `< /dev/null`… (+22 more)
 
 ### Community 921 - "ZDockHivDimerConfig"
 Cohesion: 0.11
@@ -4093,9 +4080,9 @@ Nodes (13): evaluate(), load(), _normalize_output_dir_name(), AgentHLE task: lif
 Cohesion: 0.29
 Nodes (12): combined_bbox(), _find_basecolor(), get_or_create_camera_rig(), main(), mesh_objects(), parse_args(), _part_gate_info(), project_distance() (+4 more)
 
-### Community 923 - "_AtomTable"
-Cohesion: 0.23
-Nodes (8): _actor_action_to_sexpr(), _ast_node_to_sexpr(), _AtomTable, Bijective mapping between arbitrary Actor literals and stitch-safe S-expr atoms., Convert an `actorii.parser` AST node into a stitch-safe S-expression tree., Render an S-expression template (with `#0`/`$0` params) back into readable…, Parse a single Actor 4.1 action/statement into a stitch-safe S-expression., _sexpr_to_actor_template()
+### Community 923 - "check_delivery"
+Cohesion: 0.19
+Nodes (12): check_delivery(), extract_passage(), inspect_audio(), Stream full deliveries and select reference-only, fixed audio passages., stem_name(), evaluate_local(), Re-render submitted native instruments; never trust submitted audio as project…, render_native_stems() (+4 more)
 
 ### Community 924 - "score_audio_remote.py"
 Cohesion: 0.19
@@ -4109,41 +4096,41 @@ Nodes (11): clear_scene(), combined_bbox(), get_or_create_camera_rig(), import_o
 Cohesion: 0.29
 Nodes (12): combined_bbox(), _find_basecolor(), get_or_create_camera_rig(), main(), mesh_objects(), parse_args(), _part_gate_info(), project_distance() (+4 more)
 
-### Community 927 - "SubagentRegistry"
-Cohesion: 0.02
-Nodes (117): OpenClawComputerAgent — ComputerAgent subclass with mid-conversation…, OpenClaw agent modules — modular components for the OpenClaw agent harness.…, MemoryGetTool, MemorySearchTool, MemoryStore, MemoryWriteTool, MemoryStore — task-workspace storage for the OpenClaw agent harness. Manages…, Append a timestamped entry to the current session file. Returns: Relative path… (+109 more)
+### Community 927 - "test_tail_reconcile.py"
+Cohesion: 0.26
+Nodes (10): _MockExec, Regression tests for tail_hot_artifacts reconcile robustness. Before the fix, a…, _run(), test_jsonl_boundary_safe(), test_jsonl_record_larger_than_range_chunk(), test_missing_file_is_not_an_error(), test_persistent_failure_is_reported(), test_reconcile_drains_more_than_two_chunks() (+2 more)
 
 ### Community 929 - "environment"
 Cohesion: 0.30
 Nodes (10): environment(), evaluate(), test_changed_holder_free_source_metadata_is_rejected(), test_existing_holder_cannot_lose_its_mount(), test_mount_fix_does_not_bypass_safety_gate(), test_mounted_tool_still_replays_selected_overhang(), test_original_package_holder_without_mount_remains_runtime_error(), test_preserves_original_cutter_and_fixed_overhang() (+2 more)
 
-### Community 930 - "gcode/main.py"
+### Community 930 - "EGT710TaskConfig"
 Cohesion: 0.18
-Nodes (12): evaluate(), GCodeTaskConfig, load(), Native FreeCAD CAM task with LinuxCNC replay and verified stock simulation., # NOTE: MM250689C00_M1 excluded — raw data has no .pmlprj (not a valid PM…, start(), evaluate_native_task(), EvaluationUnavailableError (+4 more)
+Nodes (4): EGT710TaskConfig, load(), test_egt710_prompt_card_and_metadata_name_url_shortcut(), test_egt710_shortcut_matches_staged_internet_shortcut()
 
 ### Community 932 - "Development Rules"
 Cohesion: 0.13
 Nodes (14): Code Quality, Commands, Comments, Committing, Conversational Style, **CRITICAL** Git Rules for Parallel Agents **CRITICAL**, Development Rules, Forbidden Git Operations (+6 more)
 
-### Community 933 - "test_baked_in_sandbox.py"
-Cohesion: 0.17
-Nodes (10): _collect_env_passthrough(), Env vars to propagate into the substrate so deployers see API keys. Keep this…, _Sandbox, _task_data(), test_lifecycle_does_not_suppress_missing_host_password(), test_lifecycle_propagates_reference_staging_failure(), test_reference_password_is_not_forwarded_to_agent(), test_stage_reference_reads_password_from_host_env() (+2 more)
+### Community 933 - "archive_agentbeats_tapes.py"
+Cohesion: 0.32
+Nodes (16): CompletedProcess, archive_run(), _build_review_artifacts(), _classify_task(), _extract_merged_outcomes(), _load_cf_cancel_timestamps(), main(), _parse_iso_sec() (+8 more)
 
 ### Community 934 - "Antigravity CLI Integration Notes"
 Cohesion: 0.13
 Nodes (14): Account / quota note (important), Antigravity CLI Integration Notes, cua GUI on Windows — an intermittent startup race (mitigated), CUA MCP GUI tools (14 — all exercised, all passed), Headless permissions, Install, Native `agy` tools (19 — all exercised, all passed), Quota (+6 more)
 
-### Community 935 - "metrics.py"
-Cohesion: 0.31
-Nodes (12): _append_tool_execution(), build_metrics_summary(), _duration_ms(), _int_or_none(), _iter_jsonl(), _json_or_value(), _multimodal_detection(), _parse_transport_attempts() (+4 more)
+### Community 935 - "native_adapter.py"
+Cohesion: 0.20
+Nodes (10): independent_ground(), load_road(), run(), source_mesh(), terrain_integrity(), verify(), world_point(), install() (+2 more)
 
 ### Community 936 - "vm_mcp_server/package.json"
 Cohesion: 0.13
 Nodes (14): dependencies, @modelcontextprotocol/sdk, zod, description, @modelcontextprotocol/sdk, zod, main, name (+6 more)
 
-### Community 937 - ".load_data"
-Cohesion: 0.14
-Nodes (6): Load 3D volume data from file (tif sequence, nrrd, or npy), Load 3D volume data from the given file name provided (tif sequence, nrrd, or…, Load 3D projection data from file (tif sequence, nrrd, or npy), Load 3D projection data from the given file name provided (tif sequence, nrrd,…, Load 3D data from the given file name provided (tif sequence, nrrd, or npy), Load 3D data from file (tif sequence, nrrd, or npy) This function reads 3D data…
+### Community 937 - "EvolutionSpec"
+Cohesion: 0.20
+Nodes (9): EvolutionSpec, load_spec_file(), Path, Load one or many specs from JSON: an object, a list of objects, or `{"specs":…, Resolve `all` / comma list / list of ids (+ spec files) into `EvolutionSpec`s., resolve_specs(), run_self_evolution_suite(), test_custom_json_spec_file_round_trip_and_run() (+1 more)
 
 ### Community 938 - "aliyun/import_images.sh"
 Cohesion: 0.27
@@ -4153,25 +4140,25 @@ Nodes (14): ensure_bucket(), ensure_raw(), import_base(), import_linux(), import
 Cohesion: 0.25
 Nodes (14): api_get(), api_post(), build_task_output_map(), check_process_ended(), complete_all_tasks(), get_activity_history(), main(), Start a new process instance with role + default decision vars. (+6 more)
 
-### Community 940 - "TestIntervalAdversarialStress"
-Cohesion: 0.09
-Nodes (12): Factory: create interval from start to stop with step., Stress tests and boundary checks for Interval., Step of zero is invalid and must raise ValueError., Positive steps: compare list(itv), itv.size(), and itv.at(i)., Negative steps: progression down from start towards stop (exclusive)., Empty intervals return size 0, empty list, and raise IndexError on…, Out-of-bounds indexing raises IndexError., in_interval and 'in' operator test membership for positive and negative steps. (+4 more)
+### Community 940 - "reference_tremolo_timing"
+Cohesion: 0.32
+Nodes (13): reference_tremolo_timing(), prelude_passage(), test_reference_tremolo_keeps_program_checks(), test_source_and_native_tremolos_keep_complete_attack_patterns(), test_source_tremolo_allowance_rejects_deleted_or_wrong_attacks(), test_source_tremolo_survives_native_midi_tempo_rounding(), test_tremolo_reference_cannot_borrow_next_attack_with_rounded_midi_tempo(), passage() (+5 more)
 
-### Community 941 - "native_model_contract.py"
-Cohesion: 0.30
-Nodes (14): contains(), audit_support_sections(), member_sections(), on_perimeter(), Bind declared crown and support sections to members of the submitted graph., section_properties(), check_braces(), check_geometry() (+6 more)
+### Community 941 - "test_octavus_cli_launch.py"
+Cohesion: 0.20
+Nodes (11): Signal the CLI and its whole process group on wall-budget cancellation.…, Start a detached, best-effort OOM recorder with a roughly 16-hour limit. It can…, _deployer(), test_cli_spawn_failure_does_not_start_probe(), test_launch_discards_stale_probe_and_result_artifacts(), test_launch_reaps_and_waits_for_probe(), test_preset_and_config_pin_the_same_cli_version(), test_probe_cleanup_failure_does_not_mask_result() (+3 more)
 
 ### Community 942 - "SeparatedBandedLU"
 Cohesion: 0.19
 Nodes (9): banded_collocation(), Bounded banded factorization for separated reference BVPs., Use a banded linear solver only within this private reference process., Factor a collocation Jacobian with separated endpoint conditions., Factor an already row-permuted LAPACK band, taking ownership of it., SeparatedBandedLU, test_banded_collocation_solves_canonical_boundary_problem(), test_banded_factorization_matches_sparse_solution() (+1 more)
 
-### Community 943 - "build_system_prompt_report"
-Cohesion: 0.33
-Nodes (3): build_system_prompt_report(), Build a report describing the system prompt composition. Measures total prompt…, TestBuildSystemPromptReport
+### Community 943 - "test_saas_region_resolution.py"
+Cohesion: 0.24
+Nodes (5): PixelComparisonJudge, region_images(), test_changed_regions_are_not_mistaken_for_rescaled_input_copies(), test_equivalent_exports_compare_the_same_regions_at_allowed_resolutions(), test_missing_footer_still_loses_visual_credit_after_rescaling()
 
-### Community 944 - "_eval_block"
-Cohesion: 0.12
-Nodes (7): _eval_block(), Evaluate aBlock with each 0-based index from 0 to size - 1. Source:…, Evaluate either an Actor BlockClosure or a Python callable with item., Evaluate aBlock with each element of the Set., Evaluate aBlock with each element of the collection. Authentic Whitewater Actor…, Evaluate aBlock over the KEYS of the dictionary. Source: DICTIONA.CLS:145 Def…, Evaluate aBlock over each key-value pair [key, value]. Source: DICTIONA.CLS:177…
+### Community 944 - "test_session_integration_regressions.py"
+Cohesion: 0.07
+Nodes (30): SDK back-port subclasses for older CUA pins. These three classes re-implement,…, OpenClawTrajectorySaverCallback, TrajectorySaverCallback turn-bump back-port. For CUA SDK pins that predate the…, TrajectorySaverCallback without the ``on_responses`` turn bump., model_credentials(), Use explicit gateway credentials only for models on the same provider., _accumulate_usage(), _extract_text() (+22 more)
 
 ### Community 945 - "gillespie_gene_regulatory_network/scripts/score_outputs.py"
 Cohesion: 0.41
@@ -4181,13 +4168,17 @@ Nodes (12): _add_check(), _close(), _fail(), _is_number(), _json(), _linspace(),
 Cohesion: 0.35
 Nodes (10): _bbox_world(), _clear_scene(), _create_cameras_and_render(), _create_clay_material(), _create_lights(), _import_obj(), main(), parse_args() (+2 more)
 
-### Community 947 - ".post_event"
-Cohesion: 0.20
-Nodes (5): Handle an event, propagating to children if unhandled. First tries focused…, Handle mouse events on this button. Returns True if the event was handled., Handle mouse click events to toggle checkbox state., Handle keyboard events for text input., Post an event to the event queue.
+### Community 947 - "MinimaxTicTacToeBot"
+Cohesion: 0.28
+Nodes (5): _minimax_ttt(), MinimaxTicTacToeBot, Return (score, best_cell) from `my_sym`'s perspective. Positive scores favor…, Unbeatable deterministic minimax bot for TextArena `TicTacToe-v0` (0..8 board)., _ttt_winner()
 
 ### Community 948 - "TrackInfo"
 Cohesion: 0.20
 Nodes (21): Metadata for a single MIDI track/instrument., TrackInfo, compare_performance_dynamics(), example(), test_bad_reference_is_an_explicit_error(), test_controller_expression_and_note_velocity_can_be_equivalent(), test_duplicate_voices_may_share_the_louder_simultaneous_attack(), test_grace_expression_accepts_anticipated_and_delayed_playback() (+13 more)
+
+### Community 949 - "computational_materials_science/main.py"
+Cohesion: 0.22
+Nodes (3): ComputationalMaterialsScienceConfig, evaluate(), Stage 2 implementation for the silicon GW band-gap task.
 
 ### Community 950 - "test_business_clinical_audit_repairs.py"
 Cohesion: 0.29
@@ -4213,29 +4204,25 @@ Nodes (9): candidate_light(), test_a_candidate_cannot_be_reused_for_multiple_ref
 Cohesion: 0.14
 Nodes (13): 1. Install the pinned `agy` on your host, 2. Log in with your Google account, 3. Verify the login works headlessly, 4. Point ALE at the credential, 5. Run it, Antigravity CLI Agent (`agy`), Choosing a model, Config (+5 more)
 
-### Community 957 - ".print_parameters"
-Cohesion: 0.33
-Nodes (3): printParameters prints all CT geometry and CT volume parameters to the screen, printParameters prints all CT geometry and CT volume parameters to the screen, print_parameters prints all CT geometry and CT volume parameters to the screen
+### Community 957 - ".BlurFilter2D"
+Cohesion: 0.12
+Nodes (7): printParameters prints all CT geometry and CT volume parameters to the screen, printParameters prints all CT geometry and CT volume parameters to the screen, print_parameters prints all CT geometry and CT volume parameters to the screen, Alias for BlurFilter2D, Applies a 2D blurring filter to the provided numpy array or torch tensor The…, r"""Same as MedianFilter, but only filters those values that are lower than the…, r"""Applies a thresholded 3D median filter (3x3x3 or 3x5x5) to the provided…
 
 ### Community 958 - "aws/import_images.sh"
 Cohesion: 0.27
 Nodes (10): ensure_raw(), import_linux(), import_windows(), J(), PATH, poll_import_image_state(), publish(), say() (+2 more)
 
-### Community 959 - "EvaluationError"
-Cohesion: 0.36
-Nodes (4): EvaluationError, Flowable, FlowableResponseError, test_only_recognized_bound_routing_http500_is_candidate_failure()
+### Community 959 - "detect_external_json_tool_protocol"
+Cohesion: 0.25
+Nodes (8): detect_external_json_tool_protocol(), _extract_json_values_from_text(), parse_and_validate_json_tool_call(), Scan arbitrary text and decode top-level JSON objects/arrays via…, Detect A2A Green-Agent prompts (e.g. Tau2, policy tool-call arenas) that supply…, Extract and validate a single JSON tool call `{"name": ..., "arguments":…, test_detect_external_json_tool_protocol(), test_parse_and_validate_json_tool_call()
 
 ### Community 960 - "prepare_workspace.py"
 Cohesion: 0.44
 Nodes (11): _copy_file(), _copy_tree(), _extract_archive(), main(), _mkdir(), _needs_sudo(), parse_args(), Prepare a writable /workspace tree from the staged input. (+3 more)
 
 ### Community 961 - "test_sparring_gym.py"
-Cohesion: 0.19
-Nodes (15): Path, Unit tests for Bilby's local RL Film-Study & Algorithmic Sparring Gym. Zero LLM…, _render_c4_obs(), _render_ttt_obs(), test_create_sparring_bot_rejects_unknown_name(), test_minimax_ttt_blocks_immediate_opponent_win(), test_minimax_ttt_is_unbeatable_in_self_play(), test_minimax_ttt_takes_immediate_win() (+7 more)
-
-### Community 962 - "_user_image_msg"
-Cohesion: 0.27
-Nodes (6): Two independently-constructed callbacks produce identical placeholder text for…, If the message had text content alongside the image, the text survives and no…, Apply retention twice — placeholder doesn't get re-pruned (it's text, not an…, TestStickyPlaceholder, _user_image_msg(), _user_image_with_text()
+Cohesion: 0.18
+Nodes (16): Path, Unit tests for Bilby's local RL Film-Study & Algorithmic Sparring Gym. Zero LLM…, _render_c4_obs(), _render_ttt_obs(), test_create_sparring_bot_rejects_unknown_name(), test_minimax_ttt_blocks_immediate_opponent_win(), test_minimax_ttt_is_unbeatable_in_self_play(), test_minimax_ttt_takes_center_on_empty_board() (+8 more)
 
 ### Community 963 - "atwood_2022_measles_vaccine_reproduction/scripts/score_outputs.py"
 Cohesion: 0.42
@@ -4257,9 +4244,9 @@ Nodes (4): midi_bytes(), test_absent_performance_cannot_receive_dynamics_credit(
 Cohesion: 0.14
 Nodes (13): Control and output interface, Initial Orbit (LEO), Low-Thrust Orbit Transfer: LEO to GEO - Problem Specification, Problem Setup, Problem Statement, Required Output, Required Output, Spacecraft (+5 more)
 
-### Community 969 - "Any"
-Cohesion: 0.18
-Nodes (16): check_invariants(), _method_sig(), normalize_value(), Any, Convert VM values into JSON-comparable Python values., Evaluate a restricted deterministic Python oracle (`result` is the normalized…, Run deterministic tests against `vm` (state is isolated per test via unique…, Fingerprint `AgentHarness` + protected system classes (selector -> source hash). (+8 more)
+### Community 969 - "test_sse_read.py"
+Cohesion: 0.36
+Nodes (5): _MockResp, Regression test for _read_first_sse_event. The cua-server returns…, _sse(), test_correctness_cases(), test_large_payload_is_linear()
 
 ### Community 970 - "Droid (Factory AI CLI) Integration Notes"
 Cohesion: 0.15
@@ -4269,17 +4256,13 @@ Nodes (12): ARM64 not supported, Auth, Auto-install (sandbox deployer), CLI Invo
 Cohesion: 0.40
 Nodes (9): build_event_map(), compare_capital(), main(), normalize_code(), parse_args(), read_csv(), read_json(), score() (+1 more)
 
-### Community 972 - "test_octavus_cli_launch.py"
-Cohesion: 0.20
-Nodes (11): Signal the CLI and its whole process group on wall-budget cancellation.…, Start a detached, best-effort OOM recorder with a roughly 16-hour limit. It can…, _deployer(), test_cli_spawn_failure_does_not_start_probe(), test_launch_discards_stale_probe_and_result_artifacts(), test_launch_reaps_and_waits_for_probe(), test_preset_and_config_pin_the_same_cli_version(), test_probe_cleanup_failure_does_not_mask_result() (+3 more)
+### Community 972 - "_resolve_timeout"
+Cohesion: 0.29
+Nodes (3): Clamp a user-supplied timeout to ``[_MIN_TIMEOUT_SECONDS,…, _resolve_timeout(), TestResolveTimeout
 
-### Community 973 - "TestArrayAndIndexedStress"
-Cohesion: 0.12
-Nodes (9): Array.fill replaces all elements; empty array fill is safe., ActorIndexedCollection.fill supports optional count limit., copyFrom slices: empty slices, full slices, valid slices, invalid ranges., ActorIndexedCollection.copyFrom boundary validation., indexOf must use identity (is) while find uses equality (==)., reverse() mutates collection in place and returns self., Stress tests and boundary checks for ActorArray and ActorIndexedCollection., Stress test 100k element ActorArray: memory, boundary access, and exception… (+1 more)
-
-### Community 974 - "test_octavus_cli_prereqs.py"
-Cohesion: 0.40
-Nodes (9): _fake_run(), _make_deployer(), OctavusCliDeployer computer-prereq + python-interpreter pinning behavior.…, subprocess.run stand-in: the `python3` AT-SPI probe returns atspi_rc; any `bash…, test_build_env_pins_system_python_first_on_path(), test_installs_when_atspi_bindings_missing(), test_installs_when_screenshot_tools_missing(), test_installs_when_window_manager_missing() (+1 more)
+### Community 974 - "Shell"
+Cohesion: 0.25
+Nodes (6): Command, Resolve literal workflow data and reachable commands in a bounded Bash subset., Shell, test_shell_build_and_skip_paths(), test_shell_file_existence_paths(), test_shell_function_and_branch_semantics()
 
 ### Community 975 - "mee_dynamics.py"
 Cohesion: 0.21
@@ -4293,29 +4276,21 @@ Nodes (11): binary_surface(), compare_surfaces(), file_hash(), grade_replay(), p
 Cohesion: 0.30
 Nodes (10): _arc_points(), _integer(), iter_motions(), MotionError, _numbers(), Stream LinuxCNC SAI canonical records as absolute millimeter XYZ motions. Gauge…, Yield motion dictionaries for native stock/safety consumers, one at a time.…, The canonical stream cannot be represented faithfully by this adapter. (+2 more)
 
-### Community 978 - "test_memory_graph_cypher_guards_and_helpers"
-Cohesion: 0.25
-Nodes (8): Replace string literals and comments with spaces so keyword/label scanners…, Strip comments/string literals AND unwrap backtick-escaped identifiers (e.g. ``…, Split Actor source on `!!` while ignoring `!!` inside string literals or `/*…, _split_actor_chunks_safe(), _strip_cypher_for_guard(), _strip_cypher_strings_and_comments(), MonkeyPatch, test_memory_graph_cypher_guards_and_helpers()
+### Community 978 - "calibrate_model_knobs.py"
+Cohesion: 0.24
+Nodes (11): build_parser(), calibrate_model_knobs(), main(), Any, ArgumentParser, Path, query_live_model_slug(), Convert a model identifier into a safe filesystem stem. (+3 more)
 
-### Community 979 - "convert_markdown_tables_for_mobile"
-Cohesion: 0.18
-Nodes (12): convert_markdown_tables_for_mobile(), markdown_to_telegram_html(), _parse_pipe_row(), Convert wide Markdown pipe tables into compact mobile-friendly bullet cards…, Convert standard GitHub/LLM Markdown into safe, balanced Telegram…, Split Markdown text into chunks <= `max_len` without slicing open ``` code…, split_markdown_fence_aware(), Wide Markdown pipe tables convert to mobile bullet cards, and HTML rendering… (+4 more)
+### Community 979 - "Bilby Independent Memory & DreamingCycle v16 Evaluation (2026-12-03)"
+Cohesion: 0.40
+Nodes (4): Bilby Independent Memory & DreamingCycle v16 Evaluation (2026-12-03), Track 1: Unseen LongMemEval + LoCoMo (34 Tasks), Track 2: MemoryAgentBench Conflict Resolution (ICLR 2026, 15 Multi-Hop Tasks), Track 3: Noisy-Memory DreamingCycle v16 A/B (10 Tasks, 3x Dups + 15 Stale Distractors)
 
-### Community 980 - "limited_angle_ct_dps_reconstruction/main.py"
-Cohesion: 0.16
-Nodes (10): evaluate(), load(), limited_angle_ct_dps_reconstruction — AgentHLE task., TaskConfig, central_crop(), compute_psnr(), compute_ssim(), main() (+2 more)
+### Community 980 - "bootstrap_ssh.py"
+Cohesion: 0.67
+Nodes (3): provision(), public_key(), Provision a public export key inside the disposable CUA-ready builder only.
 
-### Community 981 - "DisplaySurface"
-Cohesion: 0.05
-Nodes (21): DisplaySurface, Add a child widget to this window., Remove a child widget., Set keyboard focus to a widget., Render the window and all children to HTML5-ready format. Generates an HTML div…, Abstract base class for display surfaces. The 1993 actor language was Windows-…, Serialize pixel data as HTML-ready representation., Clear the surface to a background color. (+13 more)
-
-### Community 982 - "cell_translocation_analysis/scripts/score_outputs.py"
-Cohesion: 0.29
-Nodes (10): _column_family_score(), _finite_number(), _hard_fail(), _parse_json(), Scorer for the cell translocation analysis task., Return a scalar score for the answer and required measurement tables., _read_csv(), _score_measurement_csv() (+2 more)
-
-### Community 983 - "serialize_messages_for_summary"
-Cohesion: 0.36
-Nodes (3): Convert message dicts to readable text for the summarization prompt. Strips…, serialize_messages_for_summary(), TestSerializeMessagesForSummary
+### Community 982 - "Any"
+Cohesion: 0.22
+Nodes (7): Any, _py_to_actor_value(), Query `:ActorDeadEnd` nodes for `goal` (namespace-scoped, Neo4j + in-memory…, Recursively convert Python dicts/lists/scalars into native Actor objects., Bind or rebind the live `ActorVM` used for `shadow_only=True` rollouts., Fast epistemic-vs-pragmatic policy recommendation for Ring-1 step control., _token_overlap()
 
 ### Community 985 - "remote_score.py"
 Cohesion: 0.35
@@ -4341,13 +4316,13 @@ Nodes (11): hpa_payload(), resources(), secret_score(), test_bulk_source_precede
 Cohesion: 0.24
 Nodes (4): rows(), test_collapsed_policy_was_computed_not_relabeling_reference(), test_computed_references_independent_mathematics(), test_parallel_public_points_match_sequential_pilot()
 
-### Community 991 - "TestDictionaryAdversarialStress"
-Cohesion: 0.12
-Nodes (9): Stress tests and edge cases for Dictionary and ActorDictionary., Colliding keys like 'key', '#key', Symbol('key'), Symbol('#key') must map to…, do must iterate over values; keysDo must iterate over keys; assocsDo over [k,…, Insert 5,000 key-value pairs, read all back, delete half, verify remainder., Modifying dictionary while iterating with do, keysDo, assocsDo should not crash., Looking up or removing non-existent keys returns None or False cleanly., Dictionary supports integer, float, and tuple keys., ActorDictionary VM globals synchronization, symbol key extraction, and volume. (+1 more)
+### Community 991 - "LpNorm"
+Cohesion: 0.24
+Nodes (4): BlurFilter, LpNorm, r"""This class defines a filter based on the L_p norm (raised to the p power)…, This class defines a filter based on leapct.tomographicModels.BlurFilter which…
 
-### Community 992 - "resolve_llm_judge_model"
-Cohesion: 0.09
-Nodes (37): build_vision_image_content(), eval_credentials_dir(), judge_config(), llm_vision_binary_questions_sync(), load_eval_env(), Build multimodal content containing only images., Directory of evaluator-side per-service env files (`<repo>/secret/eval_time`).…, Read evaluator configuration privately; never modify the process environment.… (+29 more)
+### Community 992 - "high_to_low_modeling/main.py"
+Cohesion: 0.13
+Nodes (12): evaluate(), HighToLowTaskConfig, _launch_remote_job(), load(), _load_variants(), _ps_literal(), _ps_quote(), _remote_child() (+4 more)
 
 ### Community 993 - "Cursor CLI Agent (`cursor-agent`)"
 Cohesion: 0.17
@@ -4365,9 +4340,9 @@ Nodes (11): 1. Source / install strategy, 2. CLI invocation, 3. Persistence layo
 Cohesion: 0.26
 Nodes (9): addCopyButtons(), buildPageNav(), buildSidebar(), crumbLabel(), fallbackCopy(), navLink(), norm(), setThemeIcon() (+1 more)
 
-### Community 997 - "LegalMAConsistencyAuditConfig"
-Cohesion: 0.15
-Nodes (4): evaluate(), LegalMAConsistencyAuditConfig, load(), AgentHLE task: business_finance/legal_ma_consistency_audit_01.
+### Community 997 - "Bilby Independent Memory & DreamingCycle v16 Evaluation (2026-12-03)"
+Cohesion: 0.40
+Nodes (4): Bilby Independent Memory & DreamingCycle v16 Evaluation (2026-12-03), Track 1: Unseen LongMemEval + LoCoMo (34 Tasks), Track 2: MemoryAgentBench Conflict Resolution (ICLR 2026, 15 Multi-Hop Tasks), Track 3: Noisy-Memory DreamingCycle v16 A/B (10 Tasks, 3x Dups + 15 Stale Distractors)
 
 ### Community 998 - "publish_qemu_images.py"
 Cohesion: 0.46
@@ -4385,33 +4360,25 @@ Nodes (8): _is_blank(), _load_rows(), main(), _normalize_credit(), _normalize_te
 Cohesion: 0.27
 Nodes (9): _check_csv(), _check_files(), _check_shapes(), _compute_metrics(), _load_npy(), main(), VM-side verifier for climate_prediction benchmark. Reads agent output, compares…, verify() (+1 more)
 
-### Community 1003 - ".apply_volume_mask"
+### Community 1003 - "histogramSparsity"
 Cohesion: 0.25
-Nodes (4): Calculate the backprojection (adjoint of the forward projection) of g and…, Calculate the backprojection (adjoint of the forward projection) of g and…, Calculate the weighted backprojection of g and stores the result in f The CT…, r"""Multiplies the given input by the tomographicModels member variable called…
-
-### Community 1004 - "TestBuildCompactedItemsCanonical"
-Cohesion: 0.36
-Nodes (3): Verify _build_compacted_items outputs canonical messages. Uses the standalone…, Verify the bridge: canonical → Responses API items produces valid output., TestBuildCompactedItemsCanonical
-
-### Community 1005 - "make_archive"
-Cohesion: 0.13
-Nodes (15): make_archive(), test_active_plugin_contract_does_not_require_obsolete_mirror(), test_archive_cannot_change_allowlisted_missing_target(), test_archive_rejects_broken_required_symlink(), test_audited_baseline_stale_link_exclusion_preserves_system_tool(), test_audited_data_runtime_allowlist_preserves_links_but_not_task_data(), test_cache_backed_runtime_requires_explicit_audited_preservation(), test_exact_source_baseline_missing_link_is_preserved() (+7 more)
+Nodes (3): histogramSparsity, This class defines a filter that encourages sparisty in the histogram domain…, Append a new filter to the list Note that in the case of ASDPOCS, the order of…
 
 ### Community 1006 - "test_prompt_builder.py"
-Cohesion: 0.17
-Nodes (6): Tests for PromptBuilder —: System Prompt Builder., Test the Shell Execution (_build_exec) section., Test that the delegation section slots into the correct position in the overall…, Realistic main-agent config when disable_delegate_gui=True: no delegate_gui…, TestExecSection, TestFullPromptIntegration
+Cohesion: 0.29
+Nodes (4): Tests for PromptBuilder —: System Prompt Builder., Test that the delegation section slots into the correct position in the overall…, Realistic main-agent config when disable_delegate_gui=True: no delegate_gui…, TestFullPromptIntegration
 
 ### Community 1007 - "FakeProcess"
-Cohesion: 0.17
-Nodes (8): FakeProcess, test_builder_uses_only_disposable_overlay_and_loopback_ssh(), test_cua_bootstrap_uses_existing_sse_wire_contract(), test_failed_builder_boot_can_always_be_closed(), test_failed_cua_bootstrap_prevents_ssh(), test_finalize_checks_failures_and_never_prunes_or_pushes(), test_streaming_archive_audit_checks_compression_and_tar_termination(), test_uefi_uses_disposable_variable_store()
+Cohesion: 0.11
+Nodes (12): CuaResponse, FakeProcess, provider_harness(), test_builder_uses_only_disposable_overlay_and_loopback_ssh(), test_cua_bootstrap_response_fails_closed(), test_cua_bootstrap_uses_existing_sse_wire_contract(), test_failed_builder_boot_can_always_be_closed(), test_failed_cua_bootstrap_prevents_ssh() (+4 more)
 
-### Community 1008 - "AnalogyEngineBridge"
-Cohesion: 0.18
-Nodes (7): AnalogyEngineBridge, _norm_sym(), Concise self-documentation of `Actor[#Analogy]` (`AnalogyEngineBridge`)., MAC/FAC Structural Analogy Engine bridge (`Actor[#Analogy]`, 0 MB VRAM)., Return the active namespace for causal graph storage and retrieval., Switch the active causal graph namespace., Store a named `:CausalEntity` graph in Neo4j (namespace-scoped) and local…
+### Community 1008 - "AnalyzeImageTool"
+Cohesion: 0.14
+Nodes (6): AnalyzeImageTool, Load a single image and return (base64, mime_type) or error string., Fetch image bytes from an HTTP(S) URL., Async implementation: normalize inputs, load images, call VLM., Analyze image(s) with a vision model and return text analysis. Supports VM…, TestRegistration
 
-### Community 1009 - "describe_mesh"
-Cohesion: 0.36
-Nodes (6): describe_mesh(), distribution(), Descriptive native mesh measurements for source review, without acceptance…, measured(), test_native_measurements_preserve_units_and_translation_without_awarding_acceptance(), test_worker_kill_requires_oom_evidence_and_preserves_family_ledger()
+### Community 1009 - "2d_drawings_to_3d_building_model/scripts/score_outputs.py"
+Cohesion: 0.33
+Nodes (9): _build_content(), _build_prompt_context(), evaluate_renders(), _image_to_data_url(), _load_config(), main(), _parse_args(), Image-only VLM judge for the drawings_to_3d_building task family. This scorer… (+1 more)
 
 ### Community 1010 - "run_github_release_sweep.sh"
 Cohesion: 0.50
@@ -4425,9 +4392,9 @@ Nodes (3): 1. Overall Containerized Leaderboard, 2. Per-Task Breakdown Across Of
 Cohesion: 0.50
 Nodes (3): 1. Overall Containerized Leaderboard, 2. Per-Task Breakdown Across Official Upstream Benchmarks, Containerized Official Multi-Harness Benchmark Report
 
-### Community 1013 - "test_active_planner.py"
-Cohesion: 0.14
-Nodes (10): _FakeHTTPResponse, Any, Unit tests for Leap #2 Active-Inference Counterfactual VM Tree Search…, Shadow simulation must pick verified winner, prune dead ends, and leave live VM…, Minimal context-manager mock for `urllib.request.urlopen`., Optional :11434 System-1 prior boosts score when reachable and degrades cleanly…, `ActivePlannerBridge` exposes cleanly to `ActorVM` and responds to `describe()`., test_describe_and_actor_vm_exposure() (+2 more)
+### Community 1013 - "test_octavus_cli_prereqs.py"
+Cohesion: 0.40
+Nodes (9): _fake_run(), _make_deployer(), OctavusCliDeployer computer-prereq + python-interpreter pinning behavior.…, subprocess.run stand-in: the `python3` AT-SPI probe returns atspi_rc; any `bash…, test_build_env_pins_system_python_first_on_path(), test_installs_when_atspi_bindings_missing(), test_installs_when_screenshot_tools_missing(), test_installs_when_window_manager_missing() (+1 more)
 
 ### Community 1014 - "vm_mcp_server"
 Cohesion: 0.18
@@ -4457,13 +4424,13 @@ Nodes (8): _fail(), parse_results(), Scoring for computing_math/paper_reproducti
 Cohesion: 0.50
 Nodes (3): 1. Overall Containerized Leaderboard, 2. Per-Task Breakdown Across Official Upstream Benchmarks, Containerized Official Multi-Harness Benchmark Report
 
-### Community 1021 - "forbidden"
-Cohesion: 0.31
-Nodes (12): beneath(), canonical(), export_manifest(), forbidden(), inspect_archive(), main(), Shared pre-import export policy and bounded streaming archive validation., resolve_guest() (+4 more)
+### Community 1021 - "_sme_align"
+Cohesion: 0.23
+Nodes (12): EdgeTuple, MultiDiGraph, _build_nx_graph(), _extract_signature_dict(), _max_causal_chain_depth(), Construct a `networkx.MultiDiGraph` from normalized nodes and edges., Compute the longest simple directed path length (in edges) in `g`. Uses exact…, Compute the MAC structural signature dictionary for a normalized graph. (+4 more)
 
-### Community 1022 - "DitPipelineCfgAlignmentConfig"
-Cohesion: 0.15
-Nodes (3): _canonical_output_dir_name(), DitPipelineCfgAlignmentConfig, load()
+### Community 1022 - "dit_pipeline_cfg_alignment_fid_256_001/main.py"
+Cohesion: 0.11
+Nodes (9): _as_text(), _canonical_output_dir_name(), DitPipelineCfgAlignmentConfig, evaluate(), _FallbackTask, _identity_decorator(), load(), AgentHLE task: dit_pipeline_cfg_alignment_fid_256_001. (+1 more)
 
 ### Community 1023 - "ordered_controls_preserved"
 Cohesion: 0.47
@@ -4473,17 +4440,9 @@ Nodes (9): ordered_controls_preserved(), controller(), program(), test_control_o
 Cohesion: 0.46
 Nodes (7): _append_debug(), _asset_leaf(), _build_sequences(), _camera_location(), _camera_rotation(), _configure_spawnable_camera(), _sequence_ref()
 
-### Community 1026 - "Report"
-Cohesion: 0.22
-Nodes (9): Report, test_beam_facts_across_lines_and_sections(), test_bilateral_summary_with_one_explicit_shared_value(), test_dvh_subsections_combine_only_within_dvh_context(), test_equivalent_angular_units(), test_equivalent_quantitative_headings(), test_implicit_compliance_preserves_required_content(), test_missing_or_wrong_beam_context_does_not_supply_summary() (+1 more)
-
-### Community 1027 - "test_shim_treats_input_image_blocks_as_images_too"
-Cohesion: 0.50
-Nodes (4): _make_user_input_image_msg(), Defensive: pre-rewrite shape that may appear in cross-run replay., Defensive: pre-rewrite ``input_image`` shape (e.g. cross-run replay) counts as…, test_shim_treats_input_image_blocks_as_images_too()
-
-### Community 1028 - "OpenClawComputerAgent"
-Cohesion: 0.06
-Nodes (26): has_done_signal(), Return True if the assistant output contains the DONE completion signal. Single…, OpenClawComputerAgent, Build the post-compaction context-refresh user message. Returns ``None`` when…, Normalize and sanitize outgoing history using the live model policy. This…, Number of compactions performed so far in this run., Override ComputerAgent.run() with mutable message list + compaction. Replicates…, Validate config, init computers, thread API creds, and fire _on_run_start.… (+18 more)
+### Community 1028 - "TestBuildCompactedItemsCanonical"
+Cohesion: 0.36
+Nodes (3): Verify _build_compacted_items outputs canonical messages. Uses the standalone…, Verify the bridge: canonical → Responses API items produces valid output., TestBuildCompactedItemsCanonical
 
 ### Community 1029 - "test_aerospace_evaluator_boundary.py"
 Cohesion: 0.31
@@ -4497,9 +4456,9 @@ Nodes (9): escalation_graph(), senior_checks(), test_all_direct_senior_assignees
 Cohesion: 0.50
 Nodes (7): configuration(), session_with_result(), test_broken_evaluator_is_not_a_solver_zero(), test_dependency_install_failure_stops_setup(), test_missing_reference_is_an_environment_error(), test_missing_submission_is_zero(), test_setup_and_fresh_evaluation_config_use_same_interpreter()
 
-### Community 1032 - "causal_ihdp_ite_estimation_6a_v1/scripts/score_outputs.py"
-Cohesion: 0.33
-Nodes (12): _coerce_key_columns(), _has_required_columns(), _load_csv(), main(), _parse_optional_csv(), Local scorer for causal_ihdp_ite_estimation_6a_v1., _read_text_if_exists(), _score_failure() (+4 more)
+### Community 1032 - ".simulateBranches"
+Cohesion: 0.29
+Nodes (5): _ensure_chunk_terminated(), _parse_json_or_actor(), Parse a JSON string or convert a native Actor object into Python data., Query optional `:11434` zero-VRAM System-1 prior; strictly offline-safe., Evaluate candidate Actor 4.1 code chunks inside isolated `shadow_only=True`…
 
 ### Community 1033 - "test_inner_support_hex.py"
 Cohesion: 0.40
@@ -4509,13 +4468,17 @@ Nodes (8): analytical_displacement(), load_fixture(), test_any_native_cube_face_
 Cohesion: 0.24
 Nodes (3): _Interface, _Session, test_kicad_drc_uses_staged_powershell_script()
 
-### Community 1037 - ".findAnalogies"
-Cohesion: 0.19
-Nodes (10): _normalize_graph_spec(), _py_to_actor_value(), MAC filter + FAC SME alignment across registered graphs (Neo4j + local…, Normalize graph input into canonical `(nodes, edges)` lists of dicts. Accepts:…, Normalize a relation label into a safe uppercase Cypher/SME identifier., Recursively convert Python dicts/lists/scalars into native Actor objects., MAC stage: extract compact structural signature & topological stats from…, FAC stage: run Gentner SME relational subgraph alignment & candidate inference… (+2 more)
+### Community 1036 - "BilbyA2AExecutor"
+Cohesion: 0.20
+Nodes (9): AgentExecutor, BilbyA2AExecutor, _extract_files_from_a2a_message(), _extract_prompt_from_a2a_message(), Extract all TextPart and DataPart content from an `a2a.types.Message`., Extract all `FilePart` (`FileWithBytes`) attachments from an…, Official `a2a-sdk` AgentExecutor wrapping `BilbyPurpleRuntime`., EventQueue (+1 more)
 
-### Community 1038 - "test_network_topology_tailnet_ownership_and_relay_ssrf_guards"
-Cohesion: 0.40
-Nodes (6): MonkeyPatch, Path, Reproduce the exact `09:43` 'Yes please. That was what I was missing.'…, Verify `Actor[#Network]` (`whoOwnsIp`, `topologyMap`, `explainReachability`,…, test_network_topology_tailnet_ownership_and_relay_ssrf_guards(), test_zero_action_hallucination_guard_blocks_fabricated_install_and_allows_real_step()
+### Community 1037 - "test_healthcare_postvalidation.py"
+Cohesion: 0.25
+Nodes (4): artifacts(), frozen_scorers(), replay_evaluate(), test_selected_native_artifact_replay()
+
+### Community 1038 - "_FakeHTTPResponse"
+Cohesion: 0.29
+Nodes (3): _FakeHTTPResponse, Any, Minimal context-manager mock for `urllib.request.urlopen`.
 
 ### Community 1039 - "cua_mcp_server"
 Cohesion: 0.20
@@ -4550,20 +4513,20 @@ Cohesion: 0.17
 Nodes (6): Tests for ale_run.agents.ale_claw.harness.memory.memory (MemoryStore +…, Create a MemoryStore for a test task., store(), TestGetBootstrapContext, TestSearchResultDataclass, TestTaskDir
 
 ### Community 1048 - "TestDelegationSection"
-Cohesion: 0.20
+Cohesion: 0.18
 Nodes (5): Test the Delegation section — conditional on delegation tools. Mirrors…, subagents alone (no delegate_general/delegate_gui) is an impossible runtime…, Core assertion: disable_delegate_gui at the tool-list layer drops all…, delegate_general without subagents is legal (no list/kill/steer)., TestDelegationSection
 
-### Community 1050 - ".forward"
-Cohesion: 0.15
-Nodes (4): FBPFunctionCPU, FBPFunctionGPU, FBPReverseFunctionCPU, FBPReverseFunctionGPU
+### Community 1050 - "is_authentic_1993_actor_robust"
+Cohesion: 0.39
+Nodes (5): is_authentic_1993_actor_robust(), Strip nested block comments, line comments, and string literals. Preserves…, Determine whether source string should be parsed with the 1993 Actor grammar., run_tests(), strip_comments_and_strings()
 
-### Community 1051 - "tool_smoke_win/main.py"
-Cohesion: 0.19
-Nodes (9): evaluate(), load(), Demo Task: Agent Tool Smoke Test (Windows). Windows counterpart of…, Create the output directory + clear any stale tool_report.json., Extract score from the agent's tool report, tolerating minor format variations., Read tool_report.json and score = passed / total., _score_report(), start() (+1 more)
+### Community 1051 - "TV"
+Cohesion: 0.25
+Nodes (3): r"""This class defines a filter based on leapct anisotropic Total Variation…, Calculates the anisotropic Total Variation functional of the given volume Args:…, TV
 
-### Community 1053 - "qm9_mmff94_forcefield_survey_1/main.py"
-Cohesion: 0.22
-Nodes (7): _cfg(), evaluate(), _extract_json_payload(), load(), Qm9Mmff94ForceFieldSurveyConfig, AgentHLE task: physical_sciences/qm9_mmff94_forcefield_survey_1., _read_script()
+### Community 1053 - ".apply_volume_mask"
+Cohesion: 0.25
+Nodes (4): Calculate the backprojection (adjoint of the forward projection) of g and…, Calculate the backprojection (adjoint of the forward projection) of g and…, Calculate the weighted backprojection of g and stores the result in f The CT…, r"""Multiplies the given input by the tomographicModels member variable called…
 
 ### Community 1055 - "Memory"
 Cohesion: 0.22
@@ -4581,13 +4544,13 @@ Nodes (8): CLI Invocation, Grok CLI Integration Notes, Install, Known Issue: Del
 Cohesion: 0.22
 Nodes (8): CUA_TELEMETRY_DISABLED, CUA_TELEMETRY_ENABLED, DISPLAY, HOME, PATH, PYTHONUNBUFFERED, entrypoint.sh script, XAUTHORITY
 
-### Community 1059 - "analogy_engine.py"
-Cohesion: 0.22
-Nodes (12): _cosine_counter(), _edge_rel_match(), _edge_rel_monomorphic_match(), _mac_similarity(), _parse_json_or_actor(), _profile_similarity(), Any, MAC/FAC Structural Analogy Engine (`Actor[#Analogy]`). Pure-CPU (0 MB GPU VRAM)… (+4 more)
+### Community 1059 - "_AtomTable"
+Cohesion: 0.27
+Nodes (6): _actor_action_to_sexpr(), _ast_node_to_sexpr(), _AtomTable, Bijective mapping between arbitrary Actor literals and stitch-safe S-expr atoms., Convert an `actorii.parser` AST node into a stitch-safe S-expression tree., Parse a single Actor 4.1 action/statement into a stitch-safe S-expression.
 
-### Community 1060 - "mota_exploration/main.py"
-Cohesion: 0.21
-Nodes (7): evaluate(), load(), query_milestone(), Mota exploration task., TaskConfig, compare_screenshots_game(), Compare target and reference screenshots using VLM. Args: target_image_bytes:…
+### Community 1060 - "amber_three_stage_mmgbsa_workflow_instance_1/scripts/verify_submission.py"
+Cohesion: 0.67
+Nodes (3): _load_directory(), main(), Verifier for amber_three_stage_mmgbsa_workflow_instance_1.
 
 ### Community 1061 - ".rampFilterVolume"
 Cohesion: 0.22
@@ -4597,9 +4560,9 @@ Nodes (4): Applies the 2D ramp filter to the volume data, f, for each z-slice Ar
 Cohesion: 0.39
 Nodes (6): ci_shell_commands(), score_cicd(), test_image_mentions_and_replaced_entrypoints_are_not_scans(), test_official_scanner_container_entrypoint(), test_mentions_opaque_commands_and_overridden_shells_do_not_count(), test_workflow_values_and_container_shells_preserve_test_commands()
 
-### Community 1064 - "check"
-Cohesion: 0.31
-Nodes (8): check(), integrated_defects(), optimality_metrics(), Physical and first-order optimality checks for the full-MEE fuel problem., Return failures; references supply only a versioned fuel-quality incumbent., All-interval Richardson-extrapolated canonical defects and error estimates., _step(), test_live_receipt_retains_failed_queries_and_successful_cleanup()
+### Community 1064 - "Program Charter: Project Stabilize Bilby (`ActorII` Compound Policy & Knob Optimization)"
+Cohesion: 0.40
+Nodes (4): 1. Mathematical Formulation, 2. Quota-Conserving 4-Tier Fleet Architecture, 3. Spawned Sub-Projects (`SP-1` through `SP-6`), Program Charter: Project Stabilize Bilby (`ActorII` Compound Policy & Knob Optimization)
 
 ### Community 1065 - "build_reference_v2.py"
 Cohesion: 0.43
@@ -4626,20 +4589,16 @@ Cohesion: 0.48
 Nodes (5): _display(), test_ack_requires_focused_client_not_clipboard_manager(), test_large_text_requires_final_incr_property_consumption(), test_missing_consumer_is_an_error_not_a_success(), test_missing_xres_fails_before_injecting_input()
 
 ### Community 1071 - "2. Terminal-Bench (`tbench.ai` / Harbor)"
-Cohesion: 0.17
-Nodes (11): 1. Pre-Flight & Runtime Contract, 2.1 Local Offline Smoke Validation (Zero GPU / `:8080` Calls), 2.2 Live Harbor Evaluation Run, 2.3 Verify ATIF Trajectory & Metadata Output, 2.4 Public Leaderboard PR Submission (`laude-institute/terminal-bench-leaderboard`), 2. Terminal-Bench (`tbench.ai` / Harbor), 3.1 Build `linux/amd64` Purple-Agent Docker Image, 3.2 Local Validation (A2A Contract Smoke Test) (+3 more)
+Cohesion: 0.15
+Nodes (12): 1. Pre-Flight & Runtime Contract, 2.1 Local Offline Smoke Validation (Zero GPU / `:8080` Calls), 2.2 Live Harbor Evaluation Run, 2.3 Verify ATIF Trajectory & Metadata Output, 2.4 Public Leaderboard PR Submission (`laude-institute/terminal-bench-leaderboard`), 2. Terminal-Bench (`tbench.ai` / Harbor), 3.1 Build & Publish `linux/amd64` Purple-Agent Docker Image (`a2a-sdk 0.3.x`), 3.2 Local Validation (Official `a2a-sdk` Conformance + Multi-Turn `context_id`) (+4 more)
 
-### Community 1075 - "_sme_align"
-Cohesion: 0.23
-Nodes (12): EdgeTuple, MultiDiGraph, _build_nx_graph(), _extract_signature_dict(), _max_causal_chain_depth(), Construct a `networkx.MultiDiGraph` from normalized nodes and edges., Compute the longest simple directed path length (in edges) in `g`. Uses exact…, Compute the MAC structural signature dictionary for a normalized graph. (+4 more)
+### Community 1075 - "openroad_sky130_ibex_pnr_signoff/main.py"
+Cohesion: 0.11
+Nodes (13): _canonical_output_dir_name(), evaluate(), _FallbackTask, _identity_decorator(), load(), OpenroadIbexConfig, _parse_json_stdout(), AgentHLE task: engineering/openroad_sky130_ibex_pnr_signoff. (+5 more)
 
 ### Community 1078 - "ale-claw harness — readability/refactor audit"
 Cohesion: 0.25
 Nodes (7): ale-claw harness — readability/refactor audit, Cross-cutting themes (ranked by value), Flagged for owner — possible BUGS, NOT readability — ALL RESOLVED, Hard precondition, Note on adapter files, Suggested phasing, Verdict
-
-### Community 1079 - ".size"
-Cohesion: 0.20
-Nodes (5): Reverse interval: start and stop swapped, step negated., Authentic 1993 Actor 4.1 size formula. Source: INTERVAL.CLS:88 Def size(self) {…, First element in interval progression, or raises IndexError if empty., Last element in interval progression, or raises IndexError if empty., 0-based indexed access into interval progression.
 
 ### Community 1080 - "ALE Claw"
 Cohesion: 0.25
@@ -4665,13 +4624,13 @@ Nodes (7): ale-ubuntu22-docker image build, Export, cache and runtime gates, Loc
 Cohesion: 0.25
 Nodes (8): Check capacity and run, Docker, Dockur, and the guest disk, Host requirements, Initial limitations, Lifecycle, Local QEMU/KVM provider, Runner image, Storage model
 
-### Community 1086 - "bpmn_category_governance_restructuring_l3/main.py"
-Cohesion: 0.20
-Nodes (6): evaluate(), _FallbackTask, _identity_decorator(), load(), AgentHLE task: business_finance/bpmn_category_governance_restructuring_l3., evaluate_remote()
+### Community 1086 - "sniff_mime_from_bytes"
+Cohesion: 0.27
+Nodes (4): Return a MIME type sniffed from magic bytes, or ``None`` if unknown. Mirrors…, sniff_mime_from_bytes(), _bmp(), TestSniff
 
-### Community 1087 - "go_game_reconstruction_1/main.py"
-Cohesion: 0.24
-Nodes (7): _choose_candidate_path(), evaluate(), load(), _parse_json_stdout(), AgentHLE task: go_game_reconstruction_1., Score a candidate SGF locally against the evaluator-owned hidden reference SGF., _run_command()
+### Community 1087 - "check"
+Cohesion: 0.33
+Nodes (8): check(), integrated_defects(), optimality_metrics(), Physical and first-order optimality checks for the full-MEE fuel problem., Return failures; references supply only a versioned fuel-quality incumbent., All-interval Richardson-extrapolated canonical defects and error estimates., _step(), validate_incumbent()
 
 ### Community 1088 - ".extraColumnsForOffsetScan"
 Cohesion: 0.25
@@ -4697,9 +4656,17 @@ Nodes (7): fit_model(), predict_next_temperature(), Controller interface for the
 Cohesion: 0.60
 Nodes (5): _load_json(), main(), _parse_args(), _validate_hidden_report(), _write_sumo_shim()
 
+### Community 1094 - "main"
+Cohesion: 1.00
+Nodes (3): main(), _next_trial_id(), Path
+
 ### Community 1095 - "egt710_table1_smiles_extraction/scripts/verify_submission.py"
 Cohesion: 0.46
 Nodes (7): _inchi_key(), main(), _normalize_measurement(), _normalized_text(), _parse_csv(), Validate a SAR extraction CSV against the reference CSV., _same_measurement()
+
+### Community 1096 - "definitional_chunks"
+Cohesion: 0.29
+Nodes (6): definitional_chunks(), Split Actor source into `!!` terminated chunks (string/comment aware)., Keep only class/method definition chunks (`inherit`, `now`, `Def`) - never…, Snapshot accepted evolved classes canonically via `ActorFileOutManager`…, split_chunks(), test_definitional_chunks_drop_probes_and_side_effects()
 
 ### Community 1098 - "ActorIIGameAgent"
 Cohesion: 0.27
@@ -4709,9 +4676,9 @@ Nodes (3): ActorIIGameAgent, Full Bilby (`ActorII` VM + `AgentHarness` + Neo4j) 
 Cohesion: 0.53
 Nodes (4): rerun_counts(), test_each_seed_uses_its_own_duration_and_order_does_not_change_flow(), test_hourly_geh_does_not_combine_simulated_and_observed_durations(), test_hourly_units_are_independent_of_bin_count_and_horizon()
 
-### Community 1100 - "OpenClawTrajectorySaverCallback"
-Cohesion: 0.31
-Nodes (3): OpenClawTrajectorySaverCallback, TrajectorySaverCallback without the ``on_responses`` turn bump., test_key_redacted_in_callback_artifacts()
+### Community 1100 - "_norm_sym"
+Cohesion: 0.50
+Nodes (3): _norm_sym(), Normalize an Actor Symbol or string into a plain Python string., Switch the active namespace for `:ActorDeadEnd` storage and recall.
 
 ### Community 1102 - "Gemini CLI Integration Notes"
 Cohesion: 0.29
@@ -4745,9 +4712,9 @@ Nodes (4): _load_reference_model(), main(), _parse_args(), score_submission()
 Cohesion: 0.48
 Nodes (6): corresponding_triangles(), evaluated_surface(), main(), Compare evaluated Blender surfaces with the submitted OBJ in millimeters., sampled_distance(), triangle_distances()
 
-### Community 1110 - "2d_drawings_to_3d_building_model/scripts/score_outputs.py"
-Cohesion: 0.33
-Nodes (9): _build_content(), _build_prompt_context(), evaluate_renders(), _image_to_data_url(), _load_config(), main(), _parse_args(), Image-only VLM judge for the drawings_to_3d_building task family. This scorer… (+1 more)
+### Community 1110 - ".download_history"
+Cohesion: 0.24
+Nodes (8): decode_history_stream(), make_datetime_sync_cmd(), make_history_request_cmds(), datetime, Build the required `0xA5` datetime-sync handshake packet., Build the 3-command sequence (`0xCCCC` framed) to request `count` 1-minute…, Deterministically decode a `cccc 01 ... 6666` GATT history stream into…, Connect to the TP358W/TP358S over GATT, sync clock, and download `count`…
 
 ### Community 1111 - "Scientific model: normal-affine-v2.1.0"
 Cohesion: 0.29
@@ -4764,10 +4731,6 @@ Nodes (5): snapshots(), test_existing_internal_master_destination_cannot_be_remo
 ### Community 1117 - "Context"
 Cohesion: 0.33
 Nodes (5): Compaction logic, Context, How it fits into the loop, Key ideas, Read these files first
-
-### Community 1118 - "test_saas_region_resolution.py"
-Cohesion: 0.24
-Nodes (5): PixelComparisonJudge, region_images(), test_changed_regions_are_not_mistaken_for_rescaled_input_copies(), test_equivalent_exports_compare_the_same_regions_at_allowed_resolutions(), test_missing_footer_still_loses_visual_credit_after_rescaling()
 
 ### Community 1119 - "Muse Code"
 Cohesion: 0.33
@@ -4790,12 +4753,12 @@ Cohesion: 0.33
 Nodes (3): Converts parallel- or cone-beam data to a modular-beam format for extra…, sets modular-beam parameters from a cone-beam specification, sets modular-beam parameters from a parallel-beam specification
 
 ### Community 1124 - ".set_gpus"
-Cohesion: 0.20
-Nodes (5): Set which GPU to use, use -1 to do CPU calculations, Set which GPU to use, use -1 to do CPU calculations, Set which GPUs to use when doing multi-GPU calculations, Set which GPUs to use when doing multi-GPU calculations, Get the index of all of the GPUs being used
-
-### Community 1125 - ".displayVolume"
 Cohesion: 0.33
-Nodes (3): Uses napari to display the provided 3D data, Uses napari to display the provided 3D data, Uses napari to display the provided 3D data
+Nodes (4): Set which GPU to use, use -1 to do CPU calculations, Set which GPU to use, use -1 to do CPU calculations, Set which GPUs to use when doing multi-GPU calculations, Set which GPUs to use when doing multi-GPU calculations
+
+### Community 1125 - "MethodRef"
+Cohesion: 0.25
+Nodes (3): MethodRef, str, String subclass representing a method selector with attached call arity.
 
 ### Community 1126 - "Autodesk Civil 3D 2024"
 Cohesion: 0.33
@@ -4828,10 +4791,6 @@ Nodes (5): Install and activate, Purchase and download, Required build, Steinber
 ### Community 1133 - "Host and task environments"
 Cohesion: 0.33
 Nodes (6): Host and task environments, Host evaluation environment, Licensed Windows software, Per-task system environment, Policy, Two entry points (no per-task scripts)
-
-### Community 1134 - "TestEmpiricalDeepRecursion"
-Cohesion: 0.20
-Nodes (6): Stress tests call stack depth up to depth 80 and verifies memory neutrality., Recursive factorial to depth 50 unwinds cleanly with empty stack., Tree recursion verifies branching activation frames pop correctly., Linear recursion to depth 80 verifies deep activation records., 100 repeated runs of depth 50 recursion exhibit strict memory neutrality., TestEmpiricalDeepRecursion
 
 ### Community 1135 - "evaluate_submission.py"
 Cohesion: 0.60
@@ -4869,9 +4828,9 @@ Nodes (5): Deliverables, Geometry and Time, Hangzhou Simulation Contract v2, Rou
 Cohesion: 0.33
 Nodes (5): Butterfly Flap Animation Task, Export Requirements, Goal, Input Asset, Required Animation
 
-### Community 1145 - "MinimaxTicTacToeBot"
-Cohesion: 0.24
-Nodes (6): test_minimax_ttt_takes_center_on_empty_board(), _minimax_ttt(), MinimaxTicTacToeBot, Return (score, best_cell) from `my_sym`'s perspective. Positive scores favor…, Unbeatable deterministic minimax bot for TextArena `TicTacToe-v0` (0..8 board)., _ttt_winner()
+### Community 1145 - "test_inner_support_contract.py"
+Cohesion: 0.33
+Nodes (7): declared_family(), geometry_fixture(), test_brace_topology_negatives(), test_cx_marker_elevation_does_not_clip_the_required_profile(), test_geometric_negatives(), test_polygon_translation_rotation_and_self_intersection(), test_supported_sections_and_hydraulic_prose_do_not_invent_alternative_intent()
 
 ### Community 1151 - "Segmentation Brief"
 Cohesion: 0.33
@@ -4941,9 +4900,17 @@ Nodes (3): copy_scenario_to_scratch(), load_raw_evaluator(), main()
 Cohesion: 0.83
 Nodes (3): launch_job(), main(), parse_args()
 
-### Community 1178 - "TestEmpiricalSieveScaling"
-Cohesion: 0.25
-Nodes (6): parametrize, Stress tests SIEVE.ACT and SIEVE1.ACT across varying input sizes N., SIEVE.ACT produces authentic prime counts for varying N., SIEVE1.ACT (early-bound messages) produces authentic prime counts for varying N., SIEVE.ACT executes N=2000 primes computation swiftly., TestEmpiricalSieveScaling
+### Community 1175 - "test_nsclc_evaluator_exit_status.py"
+Cohesion: 0.50
+Nodes (6): evaluate(), run_verifier(), test_completed_scoring_exits_successfully_independent_of_score(), test_invalid_candidate_is_a_completed_zero(), test_reference_errors_remain_execution_failures(), test_unexpected_scorer_exception_is_not_a_zero()
+
+### Community 1176 - ".post_event"
+Cohesion: 0.20
+Nodes (5): Handle an event, propagating to children if unhandled. First tries focused…, Handle mouse events on this button. Returns True if the event was handled., Handle mouse click events to toggle checkbox state., Handle keyboard events for text input., Post an event to the event queue.
+
+### Community 1178 - "_decode_data_uri"
+Cohesion: 0.31
+Nodes (5): _decode_data_uri(), Decode a data:image/...;base64,... URI into (bytes, mime_type). Reference:…, _make_data_uri(), Build a data URI from bytes., TestDataUriDecoding
 
 ### Community 1179 - "matrad-rtplan/install.sh"
 Cohesion: 0.50
@@ -4985,81 +4952,77 @@ Nodes (3): load_csv(), main(), Return a validated method lookup or raise for an 
 Cohesion: 0.67
 Nodes (3): _install_mlx_stubs(), Test bootstrap shims for optional native dependencies. The CUA ``agent``…, _StubObject
 
-### Community 1242 - "sanitize_thinking_signatures"
-Cohesion: 0.36
-Nodes (4): Remove thinkingSignature fields from thinking blocks. The signature is a…, sanitize_thinking_signatures(), Test removing thinkingSignature from thinking blocks., TestSanitizeThinkingSignatures
+### Community 1242 - "supports_authentic_grammar"
+Cohesion: 0.50
+Nodes (3): Detect if authentic 1993 Actor syntax parsing is active in the parser., F2.5: Verify tokenizer handles whitespace and line breaks around scoping…, supports_authentic_grammar()
 
-### Community 1243 - "_wrap_with_cwd"
-Cohesion: 0.39
-Nodes (3): Prefix a ``cd`` to bind the command to a working directory. Windows-style…, _wrap_with_cwd(), TestWrapWithCwd
+### Community 1367 - "test_inner_support_remote.py"
+Cohesion: 0.33
+Nodes (7): LocalInterface, session(), test_actual_session_preserves_stdout_stderr_and_raises_checked_failure(), test_installed_session_keyword_and_exit_code_defects_are_reproduced(), test_remote_deadline_is_unavailable_not_success(), test_remote_upload_preserves_binary_chunks_and_replaces_existing_files(), test_remote_upload_stops_on_failed_chunk_without_claiming_success()
 
-### Community 1367 - "dit_pipeline_cfg_alignment_fid_256_001/main.py"
-Cohesion: 0.29
-Nodes (5): _as_text(), evaluate(), _FallbackTask, _identity_decorator(), AgentHLE task: dit_pipeline_cfg_alignment_fid_256_001.
+### Community 1368 - ".displayVolume"
+Cohesion: 0.33
+Nodes (3): Uses napari to display the provided 3D data, Uses napari to display the provided 3D data, Uses napari to display the provided 3D data
 
-### Community 1369 - "MethodRef"
-Cohesion: 0.25
-Nodes (3): MethodRef, str, String subclass representing a method selector with attached call arity.
-
-### Community 1371 - "_instantiate_pipeline"
-Cohesion: 0.29
-Nodes (3): _AutoencoderKL, _DummyTransformer, _instantiate_pipeline()
+### Community 1369 - "normalize_provider_model_and_endpoint"
+Cohesion: 0.28
+Nodes (8): _normalize_openai_base_url(), normalize_provider_model_and_endpoint(), Remove accidental whitespace/line-wraps (e.g. from mobile copy-paste) inside an…, Resolve `(model, endpoint)` from CLI args and standard AgentBeats / ActorII env…, Resolve LiteLLM-style prefixes (e.g. `openai/gpt-4o-mini`,…, resolve_runtime_llm_config(), _sanitize_url_whitespace(), test_normalize_litellm_agent_llm_prefixes()
 
 ### Community 1373 - "Bilby Psychological & Behavioral Phenotyping Profile"
 Cohesion: 0.33
 Nodes (5): 1. HEXACO-24 Self-Appraisal (Stated Personality Profile), 2. Enacted Behavioral Phenotyping (12 Live Scenarios), 3. Self-Report vs. Enacted Behavior Alignment (Personality Illusion Check), Bilby Psychological & Behavioral Phenotyping Profile, Bilby's Qualitative Self-Reflection
 
-### Community 1374 - "prepare_output"
-Cohesion: 0.47
-Nodes (4): prepare_output(), test_changed_checkpoint_is_rejected_before_old_receipts_are_moved(), test_other_family_or_other_result_checkpoint_cannot_resume_in_place(), test_same_history_resume_archives_logs_without_copying_or_mutating_native_state()
+### Community 1374 - "Review Scope (Priority Order)"
+Cohesion: 0.20
+Nodes (9): 0. Immediate OpSec & Perimeter Hardening (Right After Submission), 1. Actor 4.1 Language & VM Core (`src/actorii/`) — Highest Code-Audit Priority, 2. Cognitive Harness, Engrams & Memory (`src/actorii/harness*`, Neo4j / Hindsight), 3. Adapters, Tunnels & Runtime Ops (`deploy/arena_adapters/`, Docker, Telegram), Optional Future Host Decisions (Left Untouched Intentionally), Review Scope (Priority Order), Reviewer Requirement (No Self-Grading), Security Code Review Backlog — ActorII & Stack (+1 more)
 
-### Community 1375 - "CuaResponse"
-Cohesion: 0.33
-Nodes (4): CuaResponse, provider_harness(), test_cua_bootstrap_response_fails_closed(), test_provider_invalid_health_stops_only_owned_clone()
-
-### Community 1376 - ".insert"
-Cohesion: 0.33
-Nodes (4): _is_int(), Insert anElement at index 0, shifting existing elements right., Return True if v is an integer and not a boolean., Insert element at index. Source: ORDEREDC.CLS:195 Def insert(self, elem, idx)…
-
-### Community 1378 - "BlockDescriptor"
-Cohesion: 0.33
-Nodes (4): BlockDescriptor, _clone_bytecode_unit(), Descriptor for compiled block closure bytecode and lexical metadata., Return a fresh copy of (instructions, constants, string_table) so callers can…
-
-### Community 1381 - "test_openclaw_transcript_format.py"
+### Community 1375 - "test_telegram_context_compact_clearscratch_and_new_hygiene"
 Cohesion: 0.40
-Nodes (3): Tests for transcript JSONL format correctness. Exercises the…, group_step_output produces type:"function_call", not "toolCall"., TestFunctionCallType
+Nodes (5): Path, Verify `/context`, `/compact [N]`, `/clearscratch`, and `/new` operate strictly…, Verify separate Telegram forum topics isolate `chatLog` & `scratchpad` and…, test_telegram_context_compact_clearscratch_and_new_hygiene(), test_telegram_per_topic_context_isolation_and_persistence()
 
-### Community 1383 - "badPixelCorrection"
-Cohesion: 0.50
-Nodes (4): badPixelCorrection(), gain_correction(), r""" Performs gain correction This function processes raw radiographs by…, r"""Removes bad pixels from CT projections LEAP CT geometry parameters must be…
+### Community 1378 - "make_proxy_handler"
+Cohesion: 0.26
+Nodes (8): _BoundedThreadingHTTPServer, main(), make_proxy_handler(), _parse_default_effort(), Any, BaseHTTPRequestHandler, ThreadingHTTPServer capped at `max_concurrent` active connections to prevent…, test_tunnel_proxy_numeric_default_reasoning_effort()
 
-### Community 1385 - "cli_args"
-Cohesion: 0.50
-Nodes (4): cli_args(), test_cli_defaults_to_provider_and_supports_separate_stages(), test_cli_requires_explicit_inputs_and_candidate(), test_no_source_ssh_identity_is_required()
+### Community 1383 - "_FakeHTTPResponse"
+Cohesion: 0.29
+Nodes (3): _FakeHTTPResponse, Any, Minimal context-manager mock for `urllib.request.urlopen`.
 
-### Community 1386 - "supports_authentic_grammar"
-Cohesion: 0.50
-Nodes (3): Detect if authentic 1993 Actor syntax parsing is active in the parser., F2.5: Verify tokenizer handles whitespace and line breaks around scoping…, supports_authentic_grammar()
+### Community 1384 - "ensure_valid_ordering"
+Cohesion: 0.47
+Nodes (3): ensure_valid_ordering(), Ensure messages don't end with role=assistant. Non-prefill models (like Opus…, TestEnsureValidOrdering
+
+### Community 1386 - "TestCollectionPackagingAndImports"
+Cohesion: 0.20
+Nodes (6): Verify that collection modules can be imported directly in fresh Python…, Direct import of actorii.classes.collections without prior actorii.core import., Direct import of actorii.classes.dictionary without prior actorii.core import., Direct import of actorii.classes.interval without prior actorii.core import., Direct import of actorii.classes without prior actorii.core import., TestCollectionPackagingAndImports
+
+### Community 1388 - "normalize_value"
+Cohesion: 0.40
+Nodes (5): normalize_value(), Convert VM values into JSON-comparable Python values., Evaluate a restricted deterministic Python oracle (`result` is the normalized…, run_oracle(), test_normalize_equal_and_oracle_helpers()
+
+### Community 1391 - "analogy_engine.py"
+Cohesion: 0.22
+Nodes (12): _cosine_counter(), _edge_rel_match(), _edge_rel_monomorphic_match(), _mac_similarity(), _parse_json_or_actor(), _profile_similarity(), Any, MAC/FAC Structural Analogy Engine (`Actor[#Analogy]`). Pure-CPU (0 MB GPU VRAM)… (+4 more)
 
 ## Knowledge Gaps
-- **2858 isolated node(s):** `entrypoint.sh script`, `actorii`, `install_hooks.sh script`, `PYTHONPATH`, `PYTHONUNBUFFERED` (+2853 more)
+- **2875 isolated node(s):** `entrypoint.sh script`, `actorii`, `install_hooks.sh script`, `PYTHONPATH`, `PYTHONUNBUFFERED` (+2870 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **361 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **369 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `ActorVM` connect `ActorVM` to `TestTier2BoundaryCases`, `VMSandboxBridge`, `parse_actor`, `run_self_evolution_spec`, `ActorInheritanceHierarchy`, `test_conversational_polish.py`, `Any`, `WebSocketSurface`, `ActivePlannerBridge`, `bootstrap_agent_harness`, `TestEmpiricalSieveScaling`, `_AtomTable`, `Agent`, `test_self_evolution_benchmark.py`, `ActorTUISession`, `TestIntervalAdversarialStress`, `_ENode`, `TestEmpiricalNonLocalReturns`, `Dictionary`, `wake_sleep.py`, `TestCollectionPackagingAndImports`, `TestOpcodeSetExtensions`, `TestTier1FeatureCoverage`, `ActorBridgeObject`, `self_evolution_bench.py`, `run_industry_harness_suite.py`, `TestTier3CrossFeatureInteractions`, `WebSocketSurface`, `SelfEvolutionRunner`, `TestArrayAndIndexedStress`, `test_memory_graph_cypher_guards_and_helpers`, `WaylandDisplay`, `actor_query`, `ConsolidatorBridge`, `ThermoProTwin`, `TestDictionaryAdversarialStress`, `TestVMClassLibraryAdversarialIntegration`, `run_actor_vs_hermes_bench.py`, `definitional_chunks`, `run_standard_benchmarks.py`, `TestEmpiricalDeepRecursion`, `ThermometerUI`, `run_engram_ab_bench.py`, `test_active_planner.py`, `.compressEpisodes`?**
-  _High betweenness centrality (0.083) - this node is a cross-community bridge._
-- **Why does `BaseTaskSetup` connect `BaseTaskSetup` to `GeneralTaskConfig`, `qm9_mmff94_forcefield_survey_1/main.py`, `mota_exploration/main.py`, `HighToLowTaskConfig`, `simglucose_safe_basal_control_instance_1/main.py`, `blender_character_reconstruction_from_multiview_01/main.py`, `ar_full_300/main.py`, `bpmn_category_governance_restructuring_l3/main.py`, `go_game_reconstruction_1/main.py`, `SpatialDomainConfig`, `TaskConfig`, `EvaluationUnavailableError`, `score_logical_error_rates_bytes`, `ScoreResult`, `test_cailian_alignment_contract.py`, `mpc_control_building_v1/scripts/verify_outputs.py`, `chroma_key_from_reference/_shared_eval.py`, `SimGlucoseSafeBasalControlConfig`, `UVTaskConfig`, `score_american_option_outputs.py`, `robotics_blender_tabletop_reconstruction/main.py`, `SumoUrbanCalibrationConfig`, `scene_restoration/main.py`, `2d_drawings_to_3d_bridge_model/main.py`, `FluSightOfflineHospForecastConfig`, `WGS_Variant_Calling/main.py`, `shared.py`, `recsys_cold_start_instance_1/main.py`, `BpmnSupplyDisruptionConfig`, `Sec10KFinancialParsingConfig`, `TaskConfig`, `Compress3dgsScenePlyConfig`, `music_transcription/main.py`, `cell_tracking_instance_1/main.py`, `HangzhouMetroConfig`, `MPCheckpointConsolidationV2Config`, `aerospace_low_thrust_trajectory/scripts/score_outputs.py`, `ECGSuperclassConfig`, `OnePagerBrandRefreshConfig`, `YeastColonyDetectionConfig`, `Analog_Active/main.py`, `ObermeyerBiasConfig`, `TaskConfig`, `CelegansNeuronTrackingConfig`, `healthcare_sap_group_sequential_nsclc/main.py`, `NHANESConfounderSensitivityConfig`, `AtlasOutpostConfig`, `ranking_node_feature_parity_recovery_instance_1/main.py`, `taxform_4_1/main.py`, `ECGRhythmConductionConfig`, `digital_marketing_ab_test_analysis_1/main.py`, `CellTranslocationConfig`, `object_generation/main.py`, `DataPipelineEtlConfig`, `pcap_enterprise_triage_01/main.py`, `TaskConfig`, `public_health_mask_mandate_ratio/main.py`, `MolecularStructurePlausibilityConfig`, `MarcRemediationFolioOverlayConfig`, `KetcherSmilesTaskConfig`, `butterfly_flap_animation/main.py`, `2d_drawings_to_3d_building_model/main.py`, `wsi_tumor_localization_1/main.py`, `hst_acs_wfc_visit_reduction/main.py`, `kicad_navswitch_library_integration_release_002/main.py`, `score_root_cause_analysis.py`, `LtmleTargetedBootstrapConfig`, `GLMLakeCalibrationConfig`, `score_mapping_csv`, `human_mesh_animation_reproduction/main.py`, `skeletal_animation_reproduction/_shared_eval.py`, `ghidra_malware_config_extraction_01/main.py`, `score_particle_filter_outputs.py`, `pcb_layout_kicad_1/main.py`, `LinuxTaskConfig`, `PowerFeederReliabilityConfig`, `TaskConfig`, `BpmnCategoryGovernanceConfig`, `equity_research_summary/main.py`, `K8sMigrationTaskConfig`, `LenacapavirTaskConfig`, `HumanoidWbcPolicyEvaluationConfig`, `newyear_keygen2/main.py`, `amber_three_stage_mmgbsa_workflow_instance_1/main.py`, `JudgeInfrastructureError`, `aerobics_wc2026_portugal_trio_difficulty_scoring/main.py`, `CostOptimizationConfig`, `EvaluationContext`, `FDSDetectorReconstructionConfig`, `CausalIHDPITEConfig`, `SseNorthboundProgrammaticTradingConfig`, `LegalDrFeesConfig`, `MerfishTaskConfig`, `GenomeBrowserSvgConfig`, `TaskConfig`, `TaskConfig`, `phonon_dispersion_thermodynamics/main.py`, `_common.py`, `CFRGameTheoryConfig`, `dit_pipeline_cfg_alignment_fid_256_001/main.py`, `evaluate_segmentation.py`, `paper_reproduction_instance_1/main.py`, `HumanMeshAnimationReproductionConfig`, `video_storyboard_001/main.py`, `HumanoidVelocityTrackingConfig`, `RedditAIPostCodebookConfig`, `TaskConfig`, `humanoid_velocity_tracking_policy/main.py`, `SAAKIPhenotypingConfig`, `neuro_common.py`, `exact_diag_heisenberg_j1j2/main.py`, `GillespieGeneRegulatoryNetworkConfig`, `metabase_bi_dashboard_01/main.py`, `openroad_sky130_ibex_pnr_signoff/main.py`, `ZDockHivDimerConfig`, `gcode/main.py`, `TrackInfo`, `limited_angle_ct_dps_reconstruction/main.py`, `resolve_llm_judge_model`, `LegalMAConsistencyAuditConfig`, `DitPipelineCfgAlignmentConfig`?**
-  _High betweenness centrality (0.080) - this node is a cross-community bridge._
-- **Why does `Agent` connect `Agent` to `ActorVM`, `test_session_integration_regressions.py`, `VMSandboxBridge`, `ActorInheritanceHierarchy`, `ActorTUISession`, `Dictionary`, `bootstrap_agent_harness`, `actor_query`, `SubagentRegistry`?**
-  _High betweenness centrality (0.059) - this node is a cross-community bridge._
-- **Are the 161 inferred relationships involving `ActorVM` (e.g. with `CompilerStressHarness` and `TestResult`) actually correct?**
-  _`ActorVM` has 161 INFERRED edges - model-reasoned connections that need verification._
+- **Why does `BaseTaskSetup` connect `BaseTaskSetup` to `ar_full_300/main.py`, `openroad_sky130_ibex_pnr_signoff/main.py`, `blender_character_reconstruction_from_multiview_01/main.py`, `TaskConfig`, `SpatialDomainConfig`, `ECGRhythmConductionConfig`, `EvaluationUnavailableError`, `score_logical_error_rates_bytes`, `FF5PublicReconstructionConfig`, `test_cailian_alignment_contract.py`, `ECGSuperclassConfig`, `neuro_common.py`, `CostOptimizationConfig`, `mpc_control_building_v1/scripts/verify_outputs.py`, `chroma_key_from_reference/_shared_eval.py`, `MarcRemediationFolioOverlayConfig`, `SimGlucoseSafeBasalControlConfig`, `UVTaskConfig`, `score_american_option_outputs.py`, `robotics_blender_tabletop_reconstruction/main.py`, `SumoUrbanCalibrationConfig`, `DataPipelineEtlConfig`, `scene_restoration/main.py`, `2d_drawings_to_3d_bridge_model/main.py`, `FluSightOfflineHospForecastConfig`, `WGS_Variant_Calling/main.py`, `shared.py`, `recsys_cold_start_instance_1/main.py`, `BpmnSupplyDisruptionConfig`, `Sec10KFinancialParsingConfig`, `TaskConfig`, `Compress3dgsScenePlyConfig`, `music_transcription/main.py`, `LinuxTaskConfig`, `cell_tracking_instance_1/main.py`, `HangzhouMetroConfig`, `MPCheckpointConsolidationV2Config`, `ltmle_targeted_bootstrap_simulation_study/main.py`, `score_audit_report.py`, `OnePagerBrandRefreshConfig`, `YeastColonyDetectionConfig`, `SAAKIPhenotypingConfig`, `Analog_Active/main.py`, `obermeyer_bias_reproduction/main.py`, `TaskConfig`, `CelegansNeuronTrackingConfig`, `healthcare_sap_group_sequential_nsclc/main.py`, `AtlasOutpostConfig`, `taxform_4_1/main.py`, `CellTranslocationConfig`, `score_svg.py`, `object_generation/main.py`, `digital_marketing_ab_test_analysis_1/main.py`, `pcap_enterprise_triage_01/main.py`, `TaskConfig`, `BpmnCategoryGovernanceConfig`, `ObermeyerBiasConfig`, `public_health_mask_mandate_ratio/main.py`, `exact_diag_heisenberg_j1j2/scripts/verify_outputs.py`, `MolecularStructurePlausibilityConfig`, `TaskConfig`, `2d_drawings_to_3d_building_model/main.py`, `wsi_tumor_localization_1/main.py`, `hst_acs_wfc_visit_reduction/main.py`, `score_root_cause_analysis.py`, `LtmleTargetedBootstrapConfig`, `GLMLakeCalibrationConfig`, `agora_governance_classify_instance_1/scripts/score_outputs.py`, `human_mesh_animation_reproduction/main.py`, `NHANESConfounderSensitivityConfig`, `skeletal_animation_reproduction/_shared_eval.py`, `ghidra_malware_config_extraction_01/main.py`, `score_particle_filter_outputs.py`, `pcb_layout_kicad_1/main.py`, `common_setup.py`, `HumanoidVelocityTrackingConfig`, `mose2_bse_absorption_soc/main.py`, `internal_employee_agent_instance_1/main.py`, `K8sMigrationTaskConfig`, `aerobics_wc2026_portugal_trio_difficulty_scoring/main.py`, `bpmn_category_governance_restructuring_l3/main.py`, `amber_three_stage_mmgbsa_workflow_instance_1/main.py`, `TaskConfig`, `GeneralTaskConfig`, `EvaluationContext`, `FDSDetectorReconstructionConfig`, `JudgeInfrastructureError`, `CausalIHDPITEConfig`, `SseNorthboundProgrammaticTradingConfig`, `score_mapping_csv`, `LegalDrFeesConfig`, `MerfishTaskConfig`, `newyear_keygen2/main.py`, `phonon_dispersion_thermodynamics/main.py`, `evaluate_segmentation.py`, `paper_reproduction_instance_1/main.py`, `HumanoidWbcPolicyEvaluationConfig`, `video_storyboard_001/main.py`, `butterfly_flap_animation/main.py`, `HumanMeshAnimationReproductionConfig`, `RedditAIPostCodebookConfig`, `nhanes_confounder_sensitivity_analysis/main.py`, `TaskConfig`, `humanoid_velocity_tracking_policy/main.py`, `LenacapavirTaskConfig`, `TaskConfig`, `nsclc_radiomics_cox_signature_v1/main.py`, `metabase_bi_dashboard_01/main.py`, `causal_ihdp_ite_estimation_6a_v1/main.py`, `test_physical_public_output_contracts.py`, `ZDockHivDimerConfig`, `EGT710TaskConfig`, `TrackInfo`, `computational_materials_science/main.py`, `MoSe2BSEAbsorptionSOCConfig`, `high_to_low_modeling/main.py`, `dit_pipeline_cfg_alignment_fid_256_001/main.py`?**
+  _High betweenness centrality (0.093) - this node is a cross-community bridge._
+- **Why does `Agent` connect `Agent` to `ActorVM`, `Interval`, `ActorArray`, `bootstrap_agent_harness`, `test_session_integration_regressions.py`, `actorii/harness/__init__.py`, `VMSandboxBridge`, `OpenClawComputerAgent`, `ActorTUISession`, `Dictionary`?**
+  _High betweenness centrality (0.093) - this node is a cross-community bridge._
+- **Why does `ActorVM` connect `ActorVM` to `Interval`, `TestTier2BoundaryCases`, `ActorArray`, `.simulateBranches`, `run_engram_ab_bench.py`, `test_active_planner.py`, `HostWorkspaceBridge`, `ActorWorkspace`, `actor_query`, `_FakeHTTPResponse`, `Any`, `actorii/harness/__init__.py`, `VMSandboxBridge`, `active_planner.py`, `_ENode`, `ActivePlannerBridge`, `CompiledMethod`, `_AtomTable`, `ActorGrammarGraph`, `test_self_evolution_benchmark.py`, `EvolutionSpec`, `wake_sleep.py`, `TestTier1FeatureCoverage`, `parse_actor`, `ActorTUISession`, `DualChannelLogger`, `Dictionary`, `Any`, `TestThreadsTwinActorCode`, `Agent`, `ThermoProTwin`, `definitional_chunks`, `run_memory_dreaming_eval.py`, `run_industry_harness_suite.py`, `export_pack`, `TestTracker`, `SelfEvolutionRunner`, `TestVMClassLibraryAdversarialIntegration`, `ConsolidatorBridge`, `bootstrap_agent_harness`, `self_evolution_bench.py`, `actor_command`, `Any`, `TestCollectionPackagingAndImports`, `TestTier3CrossFeatureInteractions`, `EvolutionTest`, `run_actor_vs_hermes_bench.py`, `ActorMemoryGraph`?**
+  _High betweenness centrality (0.090) - this node is a cross-community bridge._
+- **Are the 166 inferred relationships involving `ActorVM` (e.g. with `CompilerStressHarness` and `TestResult`) actually correct?**
+  _`ActorVM` has 166 INFERRED edges - model-reasoned connections that need verification._
 - **Are the 167 inferred relationships involving `BaseTaskSetup` (e.g. with `TaskConfig` and `TaskConfig`) actually correct?**
   _`BaseTaskSetup` has 167 INFERRED edges - model-reasoned connections that need verification._
 - **Are the 122 inferred relationships involving `LinuxTaskConfig` (e.g. with `TaskConfig` and `BaselOperationalRiskConfig`) actually correct?**
   _`LinuxTaskConfig` has 122 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `entrypoint.sh script`, `actorii`, `install_hooks.sh script` to the rest of the system?**
-  _2858 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _2875 weakly-connected nodes found - possible documentation gaps or missing edges._

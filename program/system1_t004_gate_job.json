@@ -1,0 +1,29 @@
+{
+  "job_id": "stabilize_bilby_t004_knob_gate",
+  "symptoms": "Bilby (ActorII v4.1 running Qwen4-35B-A3B on :8080 with 16.3 GB RTX 5070 Ti) exhibited premature mid-turn stops on >650-char multi-phase plans, truncated diagnostic tails at max_res_chars_default=3500, and 195 DuplicateStepWarning loops at presence_penalty_dup=0.5.",
+  "evidence": "In src/actorii/harness/knobs.py and src/actorii/harness/__init__.py, all 28 knobs across blocks A_gates, B_context, C_decoding, D_memory, and E_ux were externalized into HarnessKnobProfile. Across 1,400 logged turns in ~/.actorii/logs/agent_trace.jsonl (980 train / 420 chronological holdout), scripts/calibrate_model_knobs.py produced Trial T-004: premature_promise_max_chars=4500, tail_sentences=3, strip_premature_combined_complete=1 (holdout gate_score=1.0, 0 false positives), max_res_chars_default=6414, max_res_chars_file=8516, step_action_compact_chars=6637, compacted_ledger_limit=5936, kv_epoch_max_turns=12, dup_retry_min_temperature=0.777, presence_penalty_dup=0.924, top_k_episode_recall=8. Peak prompt budget remains well inside the pinned 65,536 context window with 1,317 MiB free VRAM.",
+  "diagnosis": "Hardcoded legacy Qwen3.8 thresholds under-allocated standard step observation windows (3500 chars), under-penalized duplicate-step retries (0.50), and prematurely bypassed completion gates at 650 chars; covariate-shift-guarded block-coordinate calibration resolves all three without increasing VRAM footprint.",
+  "remediation_plan": "Activate ~/.actorii/active_knob_profile.json (T-004), verify deterministic pytest isolation (ACTORII_ALLOW_PROFILE_IN_PYTEST guard in src/actorii/harness/knobs.py), run full release_gate.py --tier fast (1,033+ tests), and deploy via /home/skippy/bin/deploy-bilby with instant rollback via ACTORII_KNOB_PROFILE=default.",
+  "decisions": [
+    {
+      "id": "diagnosis_confidence",
+      "type": "choice",
+      "instructions": "Given the empirical 1,400-turn trace evidence and exact code paths, is the root-cause diagnosis accurate and complete?",
+      "options": [
+        "Diagnosis correct - high confidence",
+        "Diagnosis partially correct - medium confidence",
+        "Diagnosis incorrect - low confidence"
+      ]
+    },
+    {
+      "id": "t004_profile_promotion_safety",
+      "type": "choice",
+      "instructions": "Is promoting Trial T-004 active_knob_profile.json safe with respect to the 16.3 GB VRAM cap, unit-test determinism, and rollback safety?",
+      "options": [
+        "Safe to promote T-004 after release_gate.py PASS",
+        "Hold promotion - needs further adjustment",
+        "Reject promotion - unsafe"
+      ]
+    }
+  ]
+}

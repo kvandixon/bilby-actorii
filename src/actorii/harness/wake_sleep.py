@@ -45,6 +45,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, FrozenSet, List, Optional, Sequence, Set, Tuple, Union
 
 from actorii.bridge import actor_bridge, actor_command, actor_query
+from actorii.harness.knobs import get_harness_knob
 
 try:
     import stitch_core  # type: ignore
@@ -1713,12 +1714,17 @@ class ConsolidatorBridge:
     @actor_command
     def runConsolidationCycle(
         self,
-        max_episodes: int = 20,
+        max_episodes: Optional[int] = None,
         dry_run: bool = True,
     ) -> Any:
         """End-to-end wake-sleep consolidation pass over recent `:ActorEpisode` traces."""
         t0 = time.perf_counter()
-        limit = max(1, min(200, int(max_episodes)))
+        eff_max_episodes = (
+            int(get_harness_knob("max_episodes_consolidation"))
+            if max_episodes is None
+            else int(max_episodes)
+        )
+        limit = max(1, min(200, eff_max_episodes))
         is_dry = bool(dry_run)
 
         episodes: List[Dict[str, Any]] = []

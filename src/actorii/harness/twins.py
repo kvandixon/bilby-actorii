@@ -336,6 +336,8 @@ class ValkyrieSystemTwin:
             if active_tid and not sub_env.get("ASK_SKIPPY_THREAD_ID"):
                 sub_env["ASK_SKIPPY_THREAD_ID"] = str(active_tid)
             try:
+                if active_cid:
+                    _ACTIVE_TELEGRAM_ROUTE["mid_turn_posts"] = int(_ACTIVE_TELEGRAM_ROUTE.get("mid_turn_posts", 0) or 0) + 1
                 proc = subprocess.run(
                     [ask_bin, q],
                     timeout=wait_s,
@@ -927,7 +929,7 @@ TELEGRAM_MEDIA_STAGE_DIR = "/tmp/actorii_media"
 TELEGRAM_MAX_PHOTO_BYTES = 10 * 1024 * 1024
 TELEGRAM_MAX_DOCUMENT_BYTES = 50 * 1024 * 1024
 
-_ACTIVE_TELEGRAM_ROUTE: Dict[str, Any] = {"chat_id": None, "thread_id": None}
+_ACTIVE_TELEGRAM_ROUTE: Dict[str, Any] = {"chat_id": None, "thread_id": None, "mid_turn_posts": 0}
 
 _SENSITIVE_UPLOAD_BASENAMES = (
     ".env",

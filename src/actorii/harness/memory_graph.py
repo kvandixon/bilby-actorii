@@ -34,6 +34,7 @@ from actorii.classes.dictionary import Dictionary
 from actorii.core import ActorObject, Symbol
 from actorii.guardrails.fileout import ActorFileOutManager
 from actorii.guardrails.linter import PROTECTED_POOL_SINGLETONS, PROTECTED_SYSTEM_CLASSES
+from actorii.harness.knobs import get_harness_knob
 from actorii.parser import ClassDefNode, MethodDefNode, parse_actor
 from actorii.vm import CompiledMethod
 
@@ -1499,7 +1500,10 @@ class ActorMemoryGraph:
             if test_res is False or test_res is None or test_res == 0 or str(test_res).startswith("ERROR"):
                 raise RuntimeError(
                     f"EngramSelfTestError: `{target_cls}>>selfTest` failed verification (returned {test_res!r}). "
-                    f"Fix `{target_cls}` so `selfTest(Actor[#{norm_name}])!!` returns `true` before saving!"
+                    f"Fix `{target_cls}` so `selfTest(Actor[#{norm_name}])!!` returns `true` before saving! "
+                    f"(Note: `persistEngram` runs `selfTest(Actor[#{norm_name}])!!` in `shadow_only=True` dry-run mode on a fresh "
+                    f"default singleton whose ivars start as `nil` and where `cypherWrite`/network mutations are shadow no-ops — "
+                    f"initialize a temporary `new({target_cls})` instance inside `selfTest` and test in-memory invariants.)"
                 )
 
         super_cls, ivars = _extract_class_hierarchy_info(target_cls, normalized_src, self.vm)
@@ -1811,17 +1815,20 @@ class ActorMemoryGraph:
         return int(rows[0]["c"]) if rows and "c" in rows[0] else 0
 
     @actor_query
-    def recallEpisodes(self, query_text: str, top_k: int = 5, min_score: float = 0.0) -> str:
+    def recallEpisodes(self, query_text: str, top_k: Optional[int] = None, min_score: float = 0.0) -> str:
         """Retrieve top-K dated `:ActorEpisode` memories from Neo4j via hybrid `:8084` vector + lexical + chronological ranking."""
         import os as _os
 
+        eff_top_k = (
+            int(get_harness_knob("top_k_episode_recall")) if top_k is None else int(top_k)
+        )
         if self._portable_pack is not None:
             q_str = str(query_text or "").strip()
             if not q_str:
                 return ""
             hits = self._portable_pack.search_episodes(
                 q_str,
-                top_k=max(1, int(top_k or 4)),
+                top_k=max(1, eff_top_k or 4),
                 min_score=max(0.14, float(min_score or 0.0)),
             )
             if not hits:
@@ -1887,6 +1894,10 @@ class ActorMemoryGraph:
             ts_vals = [int(r.get("created_at") or 0) for r in rows]
             min_ts, max_ts = min(ts_vals), max(ts_vals)
             ts_span = max_ts - min_ts
+            recency_weight = float(get_harness_knob("recency_bonus_weight"))
+            salience_mult = float(get_harness_knob("salience_bonus_multiplier"))
+            emb_weight = float(get_harness_knob("embedding_score_weight"))
+            lex_weight = float(get_harness_knob("lexical_score_weight"))
             scored: List[Tuple[float, int, Dict[str, Any]]] = []
             for idx, r in enumerate(rows):
                 c_txt = str(r.get("content") or "")
@@ -1909,17 +1920,17 @@ class ActorMemoryGraph:
                     recency_ratio = (int(r.get("created_at") or 0) - min_ts) / ts_span
                 else:
                     recency_ratio = 0.5
-                recency_bonus = 0.045 * recency_ratio
+                recency_bonus = recency_weight * recency_ratio
                 try:
                     sal_val = float(r.get("salience") if r.get("salience") is not None else 0.5)
                 except (TypeError, ValueError):
                     sal_val = 0.5
-                salience_bonus = 0.03 * (max(0.0, min(1.0, sal_val)) - 0.5)
-                score = 0.52 * emb_score + 0.47 * lex_score + recency_bonus + salience_bonus
+                salience_bonus = salience_mult * (max(0.0, min(1.0, sal_val)) - 0.5)
+                score = emb_weight * emb_score + lex_weight * lex_score + recency_bonus + salience_bonus
                 scored.append((score, idx, r))
 
             scored.sort(key=lambda x: x[0], reverse=True)
-            k = max(1, int(top_k or 12))
+            k = max(1, eff_top_k or 12)
             floor = float(min_score or 0.0)
             selected_map: Dict[int, Tuple[float, int, Dict[str, Any]]] = {}
             seen_sessions = set()

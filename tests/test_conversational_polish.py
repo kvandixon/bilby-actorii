@@ -447,6 +447,49 @@ def test_telegram_live_step_status_in_place_edit(tmp_path: Path, monkeypatch: py
     assert "<b>67°F</b>" in edit_msgs[-1]["text"]
 
 
+def test_telegram_deletes_status_and_posts_at_bottom_when_mid_turn_post_occurs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: when `askSkippy` posts a consult card mid-turn, delete `status_mid` and post the final reply at the bottom via `sendMessage`."""
+    from actorii.harness.twins import _ACTIVE_TELEGRAM_ROUTE
+
+    monkeypatch.setenv("ACTORII_MEMORY_NAMESPACE", "pytest_polish")
+    session = ActorTUISession(use_color=False)
+    step_state = {"calls": 0}
+
+    def consult_brain(prompt: str, system_prompt: str = "", metadata: dict = None) -> str:
+        step_state["calls"] += 1
+        if step_state["calls"] == 1:
+            _ACTIVE_TELEGRAM_ROUTE["mid_turn_posts"] = int(_ACTIVE_TELEGRAM_ROUTE.get("mid_turn_posts", 0) or 0) + 1
+            return "storeScratch(Actor[#Bilby], #preflight, true)!!"
+        return "COMPLETE: MemoryMaintenancePipeline **v8** selfTest fix — done and verified."
+
+    session.harness.custom_provider = consult_brain
+    api_events: List[tuple[str, dict]] = []
+
+    def fake_tg_api(token: str, method: str, payload: dict | None = None, timeout: float = 10.0) -> dict:
+        p = dict(payload or {})
+        api_events.append((method, p))
+        if method == "sendMessage":
+            return {"ok": True, "result": {"message_id": 888 + len(api_events)}}
+        return {"ok": True, "result": True}
+
+    gw = BilbyTelegramGateway(
+        token="123:LIVE",
+        allowed_users=[8492834492],
+        default_chat_id="8492834492",
+        state_path=tmp_path / "live_gw_bottom.json",
+        session=session,
+        api_caller=fake_tg_api,
+    )
+    out = gw._run_update_sync(2, 8492834492, 16712, 90, "Fix selfTest", keep_typing=False, live_progress=True)
+    assert "done and verified" in out
+    methods = [m for m, _ in api_events]
+    assert "deleteMessage" in methods
+    assert methods[-1] == "sendMessage"
+    assert api_events[-1][1].get("message_thread_id") == 16712
+
+
 def test_telegram_bot_twin_multipart_media_and_lockdown_guards(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -765,7 +808,7 @@ def test_ask_skippy_cheapest_model_cascade_and_active_route_env(
     mod = importlib.util.module_from_spec(spec)
     loader.exec_module(mod)
 
-    # 1. Routine Q&A + multimodal vision -> gemini-3.8-flash-low first, with cross-pool failover
+    # 1. Routine Q&A + multimodal vision -> Gemini 4 Hydrogen (Low) first, with cross-pool failover
     t_low, c_low = mod.select_model_cascade(
         "Inspect /tmp/actorii_media/julia_hd.jpg and describe colors",
         exec_mode=False,
@@ -773,10 +816,10 @@ def test_ask_skippy_cheapest_model_cascade_and_active_route_env(
         explicit_model=None,
     )
     assert t_low == "low"
-    assert c_low[0] == "gemini-3.8-flash-low"
-    assert "claude-sonnet-5-5-low" in c_low
+    assert c_low[0] == "Gemini 4 Hydrogen (Low)"
+    assert "Claude Sonnet 5.5 (Low)" in c_low
 
-    # 2. Deep root-cause / deadlock query -> gemini-3.8-flash-medium first
+    # 2. Deep root-cause / deadlock query -> Gemini 4 Neon (Low) first
     t_med, c_med = mod.select_model_cascade(
         "Diagnose deadlock root cause in ExecutionFiber stack",
         exec_mode=False,
@@ -784,9 +827,9 @@ def test_ask_skippy_cheapest_model_cascade_and_active_route_env(
         explicit_model=None,
     )
     assert t_med == "medium"
-    assert c_med[0] == "gemini-3.8-flash-medium"
+    assert c_med[0] == "Gemini 4 Neon (Low)"
 
-    # 3. Tool-execution escalation -> gemini-3.8-flash-high first
+    # 3. Tool-execution escalation -> Gemini 4 Neon (Medium) first
     t_high, c_high = mod.select_model_cascade(
         "Apply hotfix",
         exec_mode=True,
@@ -794,7 +837,7 @@ def test_ask_skippy_cheapest_model_cascade_and_active_route_env(
         explicit_model=None,
     )
     assert t_high == "high"
-    assert c_high[0] == "gemini-3.8-flash-high"
+    assert c_high[0] == "Gemini 4 Neon (Medium)"
 
     # 4. Active Telegram `(chat_id, thread_id)` propagates into `ValkyrieSystemTwin.askSkippy` subprocess env
     monkeypatch.delenv("ASK_SKIPPY_CHAT_ID", raising=False)

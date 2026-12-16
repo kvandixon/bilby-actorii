@@ -224,14 +224,16 @@ Output ONLY the raw 1993 Actor method definition (`Def ... { ... }!!`) with no m
 
 
 def _strip_thinking_only(text: str) -> str:
-    """Remove closed `<think>...</think>` and truncated unclosed `<think>...` blocks without touching Markdown fences."""
+    """Remove closed `<think>...</think>`, orphan `...</think>`, and truncated unclosed `<think>...` blocks without touching Markdown fences."""
     if not text:
         return ""
-    if "<think>" not in text:
-        return text.strip()
-    cleaned = _THINK_CLOSED_RE.sub("", text)
+    cleaned = text
     if "<think>" in cleaned:
-        cleaned = _THINK_UNCLOSED_RE.sub("", cleaned)
+        cleaned = _THINK_CLOSED_RE.sub("", cleaned)
+        if "<think>" in cleaned:
+            cleaned = _THINK_UNCLOSED_RE.sub("", cleaned)
+    if "</think>" in cleaned:
+        cleaned = cleaned.rsplit("</think>", 1)[-1]
     return cleaned.strip()
 
 
@@ -547,10 +549,18 @@ class ValkyrieLLMClient:
     def complete_messages(
         self,
         messages: List[Dict[str, str]],
-        max_tokens: int = 1600,
-        temperature: float = 0.2,
+        max_tokens: Optional[int] = None,
+        temperature: Optional[float] = None,
     ) -> str:
         """Execute a chat completion using an explicit KV-cache-aligned `messages` array."""
+        from actorii.harness.knobs import get_harness_knob
+
+        eff_max_tokens = (
+            int(get_harness_knob("default_max_tokens")) if max_tokens is None else int(max_tokens)
+        )
+        eff_temperature = (
+            float(get_harness_knob("default_temperature")) if temperature is None else float(temperature)
+        )
         endpoints_to_try = [self.endpoint]
         if not self._explicit_endpoint and _is_local_llamacpp_or_vllm(self.endpoint):
             for ep in _default_valkyrie_endpoints():
@@ -563,8 +573,8 @@ class ValkyrieLLMClient:
                 return self._call_http_endpoint(
                     ep,
                     messages=messages,
-                    max_tokens=max_tokens,
-                    temperature=temperature,
+                    max_tokens=eff_max_tokens,
+                    temperature=eff_temperature,
                 )
             except Exception as exc:
                 last_err = exc
@@ -620,6 +630,8 @@ class ValkyrieLLMClient:
         max_tokens: int = 1600,
         temperature: float = 0.1,
     ) -> str:
+        from actorii.harness.knobs import get_harness_knob
+
         t0 = time.perf_counter()
         is_local_engine = _is_local_llamacpp_or_vllm(url)
         sys_txt = (messages[0].get("content", "") if messages and messages[0].get("role") == "system" else "").lower()
@@ -699,13 +711,27 @@ class ValkyrieLLMClient:
                 )
             )
             is_thinking = "cascade" in str(self.model).lower() or env_thinking
-            think_budget = (
-                1200 if think_mode == "high" else (768 if think_mode == "medium" else 400)
+            think_budget = int(
+                get_harness_knob("thinking_budget_high")
+                if think_mode == "high"
+                else (
+                    get_harness_knob("thinking_budget_medium")
+                    if think_mode == "medium"
+                    else get_harness_knob("thinking_budget_auto")
+                )
             )
             eff_max_tokens = (
                 max(int(max_tokens or 4096), think_budget + 2048) if is_thinking else max_tokens
             )
-            eff_temp = 0.6 if is_thinking else (max(float(temperature), 0.55) if is_dup_retry else temperature)
+            eff_temp = (
+                float(get_harness_knob("thinking_temperature"))
+                if is_thinking
+                else (
+                    max(float(temperature), float(get_harness_knob("dup_retry_min_temperature")))
+                    if is_dup_retry
+                    else temperature
+                )
+            )
             use_stream = self._should_use_sse_stream(url)
             payload = {
                 "model": self.model,
@@ -717,7 +743,7 @@ class ValkyrieLLMClient:
             if use_stream and "googleapis.com" not in url.lower():
                 payload["stream_options"] = {"include_usage": True}
             if is_dup_retry:
-                payload["presence_penalty"] = 0.5
+                payload["presence_penalty"] = float(get_harness_knob("presence_penalty_dup"))
             if is_raw_synthesis:
                 payload["stop"] = ["\nExplanation:", "\nNote:"]
             if is_local_engine:

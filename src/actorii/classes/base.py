@@ -213,6 +213,8 @@ def object_as_string(obj: Any) -> str:
 
     Source: historical_actor_41_source/actcls/OBJECT.CLS:418 Def asString(self | strm)
     """
+    if obj is None:
+        return "nil"
     if hasattr(obj, "asString") and callable(getattr(obj, "asString")):
         return obj.asString()
     if hasattr(obj, "class_name"):

@@ -21,13 +21,14 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from actorii.harness import bootstrap_agent_harness
+from actorii.harness.knobs import get_harness_knob
 from actorii.harness.telemetry import (
     format_last_turn_trace,
     render_telegram_chunks,
     resolve_actorii_state_dir,
     summarize_actor_action_brief,
 )
-from actorii.harness.twins import load_telegram_credentials, telegram_api_request
+from actorii.harness.twins import _ACTIVE_TELEGRAM_ROUTE, load_telegram_credentials, telegram_api_request
 from actorii.tui import ActorTUISession
 
 DEFAULT_GATEWAY_STATE = Path.home() / ".actorii" / "telegram_gateway_state.json"
@@ -67,9 +68,9 @@ class BilbyTelegramGateway:
         default_thread_id: Optional[int] = None,
         model: str = "qwen3.8:latest",
         endpoint: Optional[str] = None,
-        max_steps: int = 45,
-        max_failures: int = 6,
-        poll_timeout: int = 20,
+        max_steps: Optional[int] = None,
+        max_failures: Optional[int] = None,
+        poll_timeout: Optional[int] = None,
         state_path: Optional[Path] = None,
         session: Optional[ActorTUISession] = None,
         api_caller: Optional[Callable[[str, str, Optional[Dict[str, Any]], float], Dict[str, Any]]] = None,
@@ -87,7 +88,16 @@ class BilbyTelegramGateway:
         self.default_thread_id = (
             default_thread_id if default_thread_id is not None else creds["thread_id"]
         )
-        self.poll_timeout = max(1, int(poll_timeout))
+        eff_max_steps = (
+            int(get_harness_knob("telegram_max_steps")) if max_steps is None else int(max_steps)
+        )
+        eff_max_failures = (
+            int(get_harness_knob("telegram_max_failures")) if max_failures is None else int(max_failures)
+        )
+        eff_poll_timeout = (
+            int(get_harness_knob("telegram_poll_timeout_s")) if poll_timeout is None else int(poll_timeout)
+        )
+        self.poll_timeout = max(1, eff_poll_timeout)
         active_state_dir = resolve_actorii_state_dir()
         self.state_path = state_path or (active_state_dir / "telegram_gateway_state.json")
         self.inbox_path = active_state_dir / "supervisor_inbox.jsonl"
@@ -100,8 +110,8 @@ class BilbyTelegramGateway:
             agent_name="Bilby",
             model=model,
             endpoint=endpoint,
-            max_steps=max_steps,
-            max_failures=max_failures,
+            max_steps=eff_max_steps,
+            max_failures=eff_max_failures,
             use_color=False,
         )
         self.session.surface_name = "telegram"
@@ -115,6 +125,7 @@ class BilbyTelegramGateway:
         self._cancel_requested: bool = False
         self._async_goals: bool = False
         self._goal_thread: Optional[threading.Thread] = None
+        self._pending_updates: List[Tuple[int, Any, Optional[int], Optional[int], str]] = []
         self._vm_lock = threading.RLock()
         self._state_lock = threading.Lock()
         self._topic_states: Dict[str, Dict[str, Any]] = {}
@@ -912,6 +923,7 @@ class BilbyTelegramGateway:
 
         typing_thread: Optional[threading.Thread] = None
         sent_before = self._sync_telegram_twin_route(chat_id, thread_id)
+        mid_posts_before = int(_ACTIVE_TELEGRAM_ROUTE.get("mid_turn_posts", 0) or 0)
         self.send_typing(chat_id, thread_id=thread_id)
         if use_progress:
             self.session.sandbox.step_callbacks.append(_on_live_step)
@@ -948,12 +960,14 @@ class BilbyTelegramGateway:
 
         tg_target = self._get_telegram_twin()
         sent_after = len(getattr(tg_target, "_sent_log", []) or []) if tg_target is not None else sent_before
-        twin_sent_media = sent_after > sent_before
+        mid_posts_after = int(_ACTIVE_TELEGRAM_ROUTE.get("mid_turn_posts", 0) or 0)
+        twin_sent_media = (sent_after > sent_before) or (mid_posts_after > mid_posts_before)
+        long_turn_needs_fresh_msg = elapsed >= float(get_harness_knob("fresh_bottom_post_threshold_s"))
 
         delivered_in_place = False
         if status_mid is not None:
             rendered_chunks = render_telegram_chunks(reply_text or "(empty response)")
-            if len(rendered_chunks) == 1 and not twin_sent_media:
+            if len(rendered_chunks) == 1 and not twin_sent_media and not long_turn_needs_fresh_msg:
                 edit_res = self.edit_message(chat_id, status_mid, reply_text)
                 if edit_res.get("ok"):
                     delivered_in_place = True
@@ -1017,26 +1031,82 @@ class BilbyTelegramGateway:
             if self._is_immediate_control_command(text):
                 return self._run_update_sync(upd_id, chat_id, thread_id, msg_id, text, keep_typing=False)
             if goal_busy:
+                max_q = int(get_harness_knob("telegram_max_queued_updates"))
                 steps_now = int(self.session.harness._fields.get("stepCount", 0) or 0)
-                busy_msg = (
-                    f"⏳ Bilby is currently working on the previous request (step {steps_now}). "
-                    "Send `/stop` (or `stop`) to break him out first."
+                with self._state_lock:
+                    if len(self._pending_updates) >= max_q:
+                        full_msg = (
+                            f"⚠️ Queue is full ({max_q} pending requests while step {steps_now} runs). "
+                            "Wait for completion or send `/stop`."
+                        )
+                        self.send_message(chat_id, full_msg, thread_id=thread_id, reply_to_message_id=msg_id)
+                        return full_msg
+                    self._pending_updates.append((upd_id, chat_id, thread_id, msg_id, text))
+                    q_pos = len(self._pending_updates)
+                queued_msg = (
+                    f"📥 Queued (#{q_pos} behind active turn at step {steps_now}) — "
+                    "Bilby will start this automatically next (send `/stop` to cancel the active turn)."
                 )
-                self.send_message(chat_id, busy_msg, thread_id=thread_id, reply_to_message_id=msg_id)
-                return busy_msg
+                self.send_message(chat_id, queued_msg, thread_id=thread_id, reply_to_message_id=msg_id)
+                return queued_msg
 
-            self._cancel_requested = False
-            worker = threading.Thread(
-                target=self._run_update_sync,
-                args=(upd_id, chat_id, thread_id, msg_id, text),
-                kwargs={"keep_typing": True},
-                daemon=True,
-            )
-            self._goal_thread = worker
-            worker.start()
+            self._start_async_goal_worker(upd_id, chat_id, thread_id, msg_id, text)
             return "[ASYNC_GOAL_STARTED]"
 
         return self._run_update_sync(upd_id, chat_id, thread_id, msg_id, text, keep_typing=False)
+
+    def _start_async_goal_worker(
+        self,
+        upd_id: int,
+        chat_id: Any,
+        thread_id: Optional[int],
+        msg_id: Optional[int],
+        text: str,
+    ) -> None:
+        self._cancel_requested = False
+
+        def _worker_loop(
+            init_upd: int,
+            init_chat: Any,
+            init_thread: Optional[int],
+            init_msg: Optional[int],
+            init_txt: str,
+        ) -> None:
+            cur_args: Optional[Tuple[int, Any, Optional[int], Optional[int], str]] = (
+                init_upd,
+                init_chat,
+                init_thread,
+                init_msg,
+                init_txt,
+            )
+            while cur_args is not None and self._running:
+                u_id, c_id, t_id, m_id, txt = cur_args
+                try:
+                    self._run_update_sync(u_id, c_id, t_id, m_id, txt, keep_typing=True)
+                except Exception as exc:
+                    print(f"[bilby-telegram] Async worker error: {exc}", flush=True)
+                with self._state_lock:
+                    cur_args = self._pending_updates.pop(0) if (self._pending_updates and self._running) else None
+                if cur_args is not None:
+                    self._cancel_requested = False
+
+        worker = threading.Thread(
+            target=_worker_loop,
+            args=(upd_id, chat_id, thread_id, msg_id, text),
+            daemon=True,
+        )
+        self._goal_thread = worker
+        worker.start()
+
+    def _drain_next_queued_update(self) -> bool:
+        if self._goal_thread is not None and self._goal_thread.is_alive():
+            return False
+        with self._state_lock:
+            nxt = self._pending_updates.pop(0) if self._pending_updates else None
+        if nxt is None:
+            return False
+        self._start_async_goal_worker(*nxt)
+        return True
 
     def poll_once(self) -> int:
         """Fetch and process one batch of updates from Telegram `getUpdates`."""
@@ -1093,6 +1163,7 @@ class BilbyTelegramGateway:
 
         while self._running:
             try:
+                self._drain_next_queued_update()
                 self._process_supervisor_inbox()
                 self.poll_once()
             except KeyboardInterrupt:
@@ -1142,15 +1213,7 @@ class BilbyTelegramGateway:
                     if leftover:
                         with inbox_file.open("a", encoding="utf-8") as fh:
                             fh.write("\n".join(leftover) + "\n")
-                    self._cancel_requested = False
-                    worker = threading.Thread(
-                        target=self._run_update_sync,
-                        args=(0, chat_id, thread_id, None, text),
-                        kwargs={"keep_typing": True},
-                        daemon=True,
-                    )
-                    self._goal_thread = worker
-                    worker.start()
+                    self._start_async_goal_worker(0, chat_id, thread_id, None, text)
                     count += 1
                     break
                 if chat_id:
@@ -1183,9 +1246,22 @@ def main(argv: Optional[List[str]] = None) -> int:
         default=os.environ.get("ACTORII_LLM_MODEL") or os.environ.get("ACTORII_MODEL") or "qwen3.8:latest",
     )
     parser.add_argument("--endpoint", default=os.environ.get("ACTORII_LLM_ENDPOINT"))
-    parser.add_argument("--max-steps", type=int, default=45, help="Max steps per turn (0 = unlimited, default: 45)")
-    parser.add_argument("--max-failures", type=int, default=6, help="Max consecutive rollback strikes (0 = unlimited, default: 6)")
-    parser.add_argument("--poll-timeout", type=int, default=20)
+    default_max_steps = int(get_harness_knob("telegram_max_steps"))
+    default_max_failures = int(get_harness_knob("telegram_max_failures"))
+    default_poll_timeout = int(get_harness_knob("telegram_poll_timeout_s"))
+    parser.add_argument(
+        "--max-steps",
+        type=int,
+        default=default_max_steps,
+        help=f"Max steps per turn (0 = unlimited, default: {default_max_steps})",
+    )
+    parser.add_argument(
+        "--max-failures",
+        type=int,
+        default=default_max_failures,
+        help=f"Max consecutive rollback strikes (0 = unlimited, default: {default_max_failures})",
+    )
+    parser.add_argument("--poll-timeout", type=int, default=default_poll_timeout)
     parser.add_argument("--startup-ping", action="store_true", help="Send a startup notification to home channel")
     args = parser.parse_args(argv)
 

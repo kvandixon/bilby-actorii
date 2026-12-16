@@ -43,6 +43,16 @@ from actorii.harness.wake_sleep import ConsolidatorBridge
 from actorii.harness.benchmark import BENCHMARK_TASKS, ActorBenchSuite
 from actorii.harness.grammar_graph import ActorGrammarGraph
 from actorii.harness.host_bridge import HostWorkspaceBridge, VMReflectionBridge, is_host_lockdown
+from actorii.harness.knobs import (
+    HARNESS_KNOB_SPECS,
+    HarnessKnobProfile,
+    get_all_effective_knobs,
+    get_harness_knob,
+    load_active_profile_knobs,
+    reset_harness_knobs,
+    set_harness_knob,
+    temporary_knob_overrides,
+)
 from actorii.harness.memory_graph import ActorMemoryGraph
 from actorii.harness.telemetry import GLOBAL_TELEMETRY, summarize_actor_action_brief
 from actorii.harness.twins import (
@@ -547,11 +557,55 @@ def _transpile_xml_host_tool_call(text: str) -> Optional[str]:
         new_t = params.get("newtext") or params.get("new_text") or params.get("new_str") or params.get("replacement") or ""
         if path and old_t:
             return f"editFile(Actor[#Host], {json.dumps(path)}, {json.dumps(old_t)}, {json.dumps(new_t)})!!"
+    elif fn_name in ("cypherquery", "cypher_query"):
+        q = (params.get("query") or params.get("cypher") or params.get("statement") or "").strip()
+        if q:
+            return f"cypherQuery(Actor[#Memory], {json.dumps(q)})!!"
+    elif fn_name in ("recallepisodes", "recall_episodes"):
+        q = (params.get("query") or params.get("text") or "").strip()
+        k = _safe_int(params.get("limit") or params.get("k") or params.get("top_k"), 6)
+        if q:
+            return f"recallEpisodes(Actor[#Memory], {json.dumps(q)}, {k})!!"
     return None
+
+
+def _clean_xml_wrapper_lines(raw_block: str) -> str:
+    """Strip XML `<tool_call>` / `<function=...>` / `<parameter=...>` tags while preserving Actor 4.1 code glued after `<function=`."""
+    out_lines: List[str] = []
+    for ln in (raw_block or "").splitlines():
+        s_ln = ln.strip()
+        if not s_ln:
+            continue
+        if re.match(r"^</?(?:tool_call|function|parameter|invoke)\s*>$", s_ln, flags=re.IGNORECASE):
+            continue
+        tag_m = re.match(r"^<(?:function|parameter)=([\s\S]+)$", s_ln, flags=re.IGNORECASE)
+        if tag_m:
+            rest = tag_m.group(1).strip()
+            # Pure XML tag header like `<function=VMSandbox.execute` or `<parameter=code>value</parameter>`
+            hdr_m = re.match(r"^([A-Za-z0-9_.-]+)\s*>\s*(.*)$", rest, flags=re.DOTALL)
+            if hdr_m:
+                after_gt = re.sub(r"</(?:parameter|function|tool_call|invoke)\s*>\s*$", "", hdr_m.group(2).strip(), flags=re.IGNORECASE).strip()
+                if after_gt:
+                    out_lines.append(after_gt)
+                continue
+            if re.match(r"^[A-Za-z0-9_.-]+\s*$", rest):
+                continue
+            # Qwen4 `<function=cypherQuery(Actor[#Memory], "...")!!` — Actor 4.1 expression glued right after `=`
+            rest = re.sub(r"</(?:parameter|function|tool_call|invoke)\s*>\s*$", "", rest, flags=re.IGNORECASE).strip()
+            rest = re.sub(r"(!+)>+$", r"\1", rest)
+            if rest:
+                out_lines.append(rest)
+            continue
+        s_clean = re.sub(r"</(?:parameter|function|tool_call|invoke)\s*>\s*$", "", s_ln, flags=re.IGNORECASE).strip()
+        if s_clean:
+            out_lines.append(s_clean)
+    return "\n".join(out_lines).strip()
 
 
 def _unwrap_xml_tool_call(text: str) -> str:
     """Strip Qwen/Hermes `<tool_call>` / `<parameter=code>` XML wrappers if emitted by the model, rejecting non-Actor GUI/OS tool calls."""
+    if "</think>" in text and "<think>" not in text:
+        text = text.rsplit("</think>", 1)[-1].strip()
     has_xml_tool = bool(
         _XML_TOOL_RE.search(text)
         or "<tool_call" in text.lower()
@@ -571,25 +625,19 @@ def _unwrap_xml_tool_call(text: str) -> str:
             return transpiled
     tm = _XML_TOOL_RE.search(text)
     if tm:
-        inner = tm.group(1).strip()
-        lines = [
-            ln
-            for ln in inner.splitlines()
-            if not re.match(r"^\s*</?(?:function|parameter|tool_call)\b", ln.strip(), flags=re.IGNORECASE)
-        ]
-        candidate = "\n".join(lines).strip()
+        candidate = _clean_xml_wrapper_lines(tm.group(1))
         if _is_likely_actor_code(candidate):
             return candidate
         return (
             '__HALLUCINATED_XML_TOOL_CALL__("External XML tool calls are forbidden; output raw 1993 Actor 4.1 code ending in !!")!!'
         )
     if has_xml_tool:
-        lines = [
-            ln
-            for ln in text.splitlines()
-            if not re.match(r"^\s*</?(?:function|parameter|tool_call)\b", ln.strip(), flags=re.IGNORECASE)
-        ]
-        candidate = "\n".join(lines).strip()
+        unclosed_tm = re.search(r"<tool_call>\s*(.+)$", text, flags=re.DOTALL | re.IGNORECASE)
+        if unclosed_tm:
+            u_cand = _clean_xml_wrapper_lines(unclosed_tm.group(1))
+            if _is_likely_actor_code(u_cand):
+                return u_cand
+        candidate = _clean_xml_wrapper_lines(text)
         if _is_likely_actor_code(candidate):
             return candidate
         return (
@@ -630,9 +678,45 @@ _CODE_START_LINE_RE = re.compile(
 )
 
 
+def _unwrap_single_backtick_code(s: str) -> str:
+    """Strip outer single backticks around an Actor code block (`...` or `...`!!)."""
+    t = (s or "").strip()
+    if len(t) >= 2 and t.startswith("`") and not t.startswith("```"):
+        if t.endswith("`") and "`" not in t[1:-1]:
+            return t[1:-1].strip()
+        if t.endswith("`!!") and "`" not in t[1:-3]:
+            return t[1:-3].strip().rstrip("!") + "!!"
+    return t
+
+
+def _is_proven_actor_code_line(line: str) -> bool:
+    """Return True if a single line is unmistakably Actor 4.1 code (so prose stripping must not amputate it)."""
+    ln = _unwrap_single_backtick_code((line or "").strip())
+    if not ln or ln.endswith(":"):
+        return False
+    if ln.startswith("/*") and ln.endswith("*/"):
+        return False
+    if re.match(
+        r"^(?:(?:Def|Action)\s+[A-Za-z_]\w*\s*\(|(?:inherit|now)\s*\(|loop\s+while\b|if\s*\(|\|\s*[A-Za-z_]\w*\s*(?:,|;|\|))",
+        ln,
+    ):
+        return True
+    if not _CODE_START_LINE_RE.match(ln):
+        return False
+    stmt = ln.rstrip("!; \t")
+    if not stmt:
+        return False
+    if not (":=" in stmt or "(" in stmt or "[" in stmt or ln.endswith("!!") or ln.endswith("!!;")):
+        return False
+    try:
+        return bool(parse_actor(stmt + "!!"))
+    except Exception:
+        return False
+
+
 def _strip_leading_prose_before_code(text: str) -> str:
     """If an LLM response contains conversational preamble or trailing prose around Actor 4.1 code, keep only the code."""
-    s = (text or "").strip()
+    s = _unwrap_single_backtick_code((text or "").strip())
     candidate_full = s if s.endswith("!!") else (s.rstrip("!") + "!!")
     try:
         if parse_actor(candidate_full):
@@ -640,55 +724,80 @@ def _strip_leading_prose_before_code(text: str) -> str:
     except Exception:
         pass
 
+    # Handle leading prose followed by a single-backticked Actor 4.1 code span:
+    # e.g. "Let me avoid the `asString` error:\n`base := readScratch(...)!!; vramVal := at(base, #vram)!!`"
+    bt_tail_m = re.search(r"`([^`]+)`\s*!*\s*$", s, flags=re.DOTALL)
+    if bt_tail_m:
+        bt_inner = bt_tail_m.group(1).strip()
+        bt_prefix = s[: bt_tail_m.start()].strip()
+        if (
+            bt_inner
+            and ("!!" in bt_inner or ":=" in bt_inner or "(" in bt_inner)
+            and _is_likely_actor_code(bt_inner)
+            and (not bt_prefix or not _is_proven_actor_code_line(bt_prefix.splitlines()[-1]))
+        ):
+            return bt_inner
+
     # Handle inline single-line prose glued directly before an Actor call (e.g. `I'll check it.execShell(Actor[#Host], ...)!!`)
     inline_m = re.search(
         r"(?:[.!?:—-]\s*|\s+)([A-Za-z_]\w*\s*\(\s*Actor\s*\[|Actor\s*\[#\w+\]\s*:=|(?:inherit|now)\s*\()",
         s,
     )
     if inline_m:
-        sub = s[inline_m.start(1) :].strip()
-        if sub and _is_likely_actor_code(sub):
-            cand = sub if sub.endswith("!!") else (sub.rstrip("!") + "!!")
-            try:
-                if parse_actor(cand):
-                    return sub
-            except Exception:
-                pass
-
-    if "\n" not in s:
-        return s
+        before_inline = s[: inline_m.start(1)].strip()
+        if (
+            before_inline
+            and not _is_likely_actor_code(before_inline)
+            and not before_inline.lstrip("` \t").startswith("|")
+            and not before_inline.rstrip().endswith(":=")
+        ):
+            sub = _unwrap_single_backtick_code(s[inline_m.start(1) :].strip())
+            if sub and _is_likely_actor_code(sub):
+                cand = sub if sub.endswith("!!") else (sub.rstrip("!") + "!!")
+                try:
+                    if parse_actor(cand):
+                        return sub
+                except Exception:
+                    pass
 
     lines = s.splitlines()
-    for i in range(1, len(lines)):
-        first_ln = lines[i].strip()
-        if not first_ln or first_ln.endswith(":") or not _CODE_START_LINE_RE.match(first_ln):
-            continue
-        sub = "\n".join(lines[i:]).strip()
-        if len(sub) >= 2 and sub.startswith("`") and not sub.startswith("```"):
-            if sub.endswith("`") and "`" not in sub[1:-1]:
-                sub = sub[1:-1].strip()
-            elif sub.endswith("`!!") and "`" not in sub[1:-3]:
-                sub = sub[1:-3].strip().rstrip("!") + "!!"
-        if not _is_likely_actor_code(sub):
-            continue
-        cand = sub if sub.endswith("!!") else (sub.rstrip("!") + "!!")
-        try:
-            if parse_actor(cand):
-                return sub
-        except Exception:
-            continue
+    first_proven_code_idx: Optional[int] = None
+    if len(lines) > 1:
+        if _is_proven_actor_code_line(lines[0]):
+            first_proven_code_idx = 0
+        else:
+            for i in range(1, len(lines)):
+                first_ln = lines[i].strip()
+                if not first_ln or first_ln.endswith(":") or not _CODE_START_LINE_RE.match(first_ln):
+                    continue
+                sub = _unwrap_single_backtick_code("\n".join(lines[i:]).strip())
+                if not _is_likely_actor_code(sub):
+                    continue
+                cand = sub if sub.endswith("!!") else (sub.rstrip("!") + "!!")
+                try:
+                    if parse_actor(cand):
+                        return sub
+                except Exception:
+                    if first_proven_code_idx is None and _is_proven_actor_code_line(first_ln):
+                        first_proven_code_idx = i
+                        break
 
-    # If there is trailing prose after `!!`, try prefixes ending at each `!!`
+    # If there is trailing non-code prose after `!!`, try prefixes ending at each `!!`
     if "!!" in s:
         bang_positions = [m.end() for m in re.finditer(r"!!", s)]
         for end_pos in reversed(bang_positions):
+            trailing_rest = s[end_pos:].lstrip("; \t\r\n")
+            if trailing_rest and _is_likely_actor_code(trailing_rest):
+                # Do not amputate subsequent Actor code statements after an intermediate `!!;`!
+                continue
             prefix = s[:end_pos].strip()
             p_lines = prefix.splitlines()
-            for i in range(len(p_lines)):
+            max_start = first_proven_code_idx if first_proven_code_idx is not None else (len(p_lines) - 1)
+            for i in range(min(len(p_lines), max_start + 1)):
                 first_ln = p_lines[i].strip()
                 if not first_ln or first_ln.endswith(":") or not _CODE_START_LINE_RE.match(first_ln):
                     continue
-                sub = "\n".join(p_lines[i:]).strip()
+                sub = _unwrap_single_backtick_code("\n".join(p_lines[i:]).strip())
                 if not sub or not _is_likely_actor_code(sub):
                     continue
                 cand = sub if sub.endswith("!!") else (sub.rstrip("!") + "!!")
@@ -696,7 +805,11 @@ def _strip_leading_prose_before_code(text: str) -> str:
                     if parse_actor(cand):
                         return cand
                 except Exception:
-                    continue
+                    if _is_proven_actor_code_line(first_ln):
+                        break
+
+    if first_proven_code_idx is not None and first_proven_code_idx > 0:
+        return _unwrap_single_backtick_code("\n".join(lines[first_proven_code_idx:]).strip())
     return s
 
 
@@ -754,6 +867,31 @@ def _try_unwrap_json_actor_step(raw_json: str) -> Optional[str]:
             ):
                 return cand if cand.endswith("!!") else f"{cand.rstrip('!')}!!"
     return None
+
+
+def _is_synthetic_api_error_json(raw_json: str) -> bool:
+    """Detect hallucinated synthetic HTTP/API error JSON blobs (e.g. `{"error": {"code": 429, "message": "Rate limit exceeded..."}}`) emitted as LLM text."""
+    s = (raw_json or "").strip()
+    if s.startswith("```"):
+        m = _CODE_FENCE_RE.fullmatch(s)
+        if m:
+            s = (m.group(2) or "").strip()
+    if not (s.startswith("{") and s.endswith("}")):
+        return False
+    try:
+        obj = json.loads(s, strict=False)
+    except Exception:
+        return False
+    if not isinstance(obj, dict) or "error" not in obj:
+        return False
+    allowed_top = {"error", "status", "success", "code", "message", "type"}
+    if not {str(k).strip().lower() for k in obj.keys()}.issubset(allowed_top):
+        return False
+    err = obj.get("error")
+    if isinstance(err, dict):
+        err_keys = {str(k).strip().lower() for k in err.keys()}
+        return "code" in err_keys and "message" in err_keys
+    return False
 
 
 def _try_unwrap_wrapped_actor_step(body: str) -> Optional[str]:
@@ -824,9 +962,9 @@ def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
         unwrapped_comp_step = _try_unwrap_wrapped_actor_step(cleaned_comp)
         if unwrapped_comp_step:
             return unwrapped_comp_step, None
-        if _is_premature_action_promise_complete(cleaned_comp):
+        if _is_premature_action_promise_complete(cleaned_comp) or _is_synthetic_api_error_json(cleaned_comp):
             return (
-                '__INCOMPLETE_REASONING_STEP__("Do NOT wrap an unexecuted action promise (\'Let me...\') in COMPLETE:; emit raw Actor 4.1 code ending in !! right now")!!',
+                '__INCOMPLETE_REASONING_STEP__("Do NOT wrap an unexecuted action promise or synthetic JSON error in COMPLETE:; emit raw Actor 4.1 code ending in !! right now")!!',
                 None,
             )
         return "", cleaned_comp
@@ -851,7 +989,10 @@ def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
         )
         if comp_match and is_actor_fence:
             code_part = fenced if fenced.endswith("!!") else f"{fenced.rstrip('!')}!!"
-            return code_part, _clean_complete_summary(comp_match.group(1))
+            comp_sum = _clean_complete_summary(comp_match.group(1))
+            if _is_premature_combined_complete(code_part, comp_sum):
+                return code_part, None
+            return code_part, comp_sum
         if is_actor_fence and not outside:
             text = fenced
         elif fence_lang in _NON_ACTOR_FENCE_LANGS:
@@ -861,6 +1002,11 @@ def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
                 unwrapped_json_code = _try_unwrap_json_actor_step(fenced)
                 if unwrapped_json_code:
                     return unwrapped_json_code, None
+                if _is_synthetic_api_error_json(fenced):
+                    return (
+                        '__INCOMPLETE_REASONING_STEP__("Do NOT emit synthetic JSON API error payloads; you are running locally on ActorII VM — output raw 1993 Actor 4.1 code ending in !! or COMPLETE: <summary>")!!',
+                        None,
+                    )
             # Unwrap bare ```text / ```txt fences containing ONLY raw executable Actor 4.1 code (Qwen4 quirk)
             if (
                 fence_lang in ("text", "txt")
@@ -880,16 +1026,32 @@ def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
         unwrapped_json_code = _try_unwrap_json_actor_step(text)
         if unwrapped_json_code:
             return unwrapped_json_code, None
+        if _is_synthetic_api_error_json(text):
+            return (
+                '__INCOMPLETE_REASONING_STEP__("Do NOT emit synthetic JSON API error payloads; you are running locally on ActorII VM — output raw 1993 Actor 4.1 code ending in !! or COMPLETE: <summary>")!!',
+                None,
+            )
 
     # 3. Check if there is a trailing COMPLETE: directive after Actor code (either on a new line or after `!!`)
-    comp_idx = re.search(r"(?:^|!!)\s*`?\s*COMPLETE\s*:\s*(.+)$", text, flags=re.IGNORECASE | re.DOTALL)
-    if comp_idx:
+    comp_idx = re.search(
+        r"(?:^|!!)[ \t]*`?[ \t]*COMPLETE\s*:\s*(.+)$",
+        text,
+        flags=re.IGNORECASE | re.DOTALL | re.MULTILINE,
+    )
+    if comp_idx and text[: comp_idx.start()].count('"') % 2 == 0:
         before = _strip_leading_prose_before_code(text[: comp_idx.start()].strip())
         summary = _clean_complete_summary(comp_idx.group(1))
         if before and _is_likely_actor_code(before):
             if not before.endswith("!!"):
-                before = before.rstrip("!") + "!!"
+                before = before.rstrip("!").rstrip(";").strip() + "!!"
+            if _is_premature_combined_complete(before, summary):
+                return before, None
             return before, summary
+        if _is_premature_action_promise_complete(summary) or _is_synthetic_api_error_json(summary):
+            return (
+                '__INCOMPLETE_REASONING_STEP__("Do NOT wrap an unexecuted action promise or synthetic JSON error in COMPLETE:; emit raw Actor 4.1 code ending in !! right now")!!',
+                None,
+            )
         return "", summary
 
     text = _strip_leading_prose_before_code(text)
@@ -900,13 +1062,16 @@ def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
         cleaned_prose = _clean_complete_summary(text)
         if not cleaned_prose:
             return "", None
-        if re.search(
-            r"\b(?:let me|let's check|i'll check|i will check|let me read|let me search|let's inspect|next step|will run|now let's|now i will)\b",
-            text,
-            flags=re.IGNORECASE,
+        if _is_premature_action_promise_complete(cleaned_prose) or (
+            len(cleaned_prose) < get_harness_knob("incomplete_thought_short_chars")
+            and re.search(
+                r"\b(?:let me|let's check|i'll check|i will check|let me read|let me search|let's inspect|next step|will run|now let's|now i will)\b",
+                text,
+                flags=re.IGNORECASE,
+            )
         ):
             return (
-                '__INCOMPLETE_REASONING_STEP__("Output executable Actor 4.1 code ending in !! instead of reasoning prose")!!',
+                '__INCOMPLETE_REASONING_STEP__("Output executable Actor 4.1 code ending in !! instead of narrating your next step in prose")!!',
                 None,
             )
         return "", cleaned_prose
@@ -952,41 +1117,99 @@ _INCOMPLETE_THOUGHT_RE = re.compile(
 
 _PREMATURE_ACTION_PROMISE_RE = re.compile(
     r"(?:"
-    r"\blet\s+me\s+(?!know\b)(?:first\s+|just\s+)?(?:ask|check|inspect|read|look|search|query|run|test|verify|fetch|pull|"
-    r"consult|ping|call|find|examine|review|see|start|begin|implement|build|write|create|draft|edit|fix|debug|grab|open|load)\b"
-    r"|\b(?:(?:i'll|i\s+will|i'm\s+going\s+to|i\s+am\s+going\s+to|let's)\s+(?:(?:need\s+to|have\s+to|first|just)\s+)*|"
-    r"i\s+(?:need\s+to|have\s+to|must|just\s+need\s+to)\s+(?:first\s+)?)"
-    r"(?:ask\s+skippy|check|inspect|read|search|query|run|test|verify|fetch|consult|call|look\s+at|look\s+into|open|examine|implement|build|write|start)\b"
+    r"\blet\s+me\s+(?!know\b)(?:actually\s+|first\s+|just\s+|now\s+)*(?:ask|check|inspect|read|look|search|query|run|test|verify|fetch|pull|"
+    r"consult|ping|call|find|examine|review|see|start|begin|implement|build|write|create|draft|edit|fix|debug|grab|open|load|kick|"
+    r"retry|re-run|rerun|try|proceed|continue|patch|update|save|apply|execute|recheck|re-check|wire)\b"
+    r"|\b(?:(?:i'll|i\s+will|i'm\s+going\s+to|i\s+am\s+going\s+to|let's)\s+(?:(?:need\s+to|have\s+to|actually|first|just|now)\s+)*|"
+    r"i\s+(?:need\s+to|have\s+to|must|just\s+need\s+to)\s+(?:first\s+|now\s+)?)"
+    r"(?:ask\s+skippy|check|inspect|read|search|query|run|test|verify|fetch|consult|call|look\s+at|look\s+into|open|examine|implement|build|write|start|begin|kick|"
+    r"retry|re-run|rerun|try|proceed|continue|patch|update|save|apply|execute|fix|debug|edit|create|recheck|re-check|wire)\b"
     r"|\b(?:see|running|executing|emitting)\s+(?:the\s+)?(?:bytecode|actor\s+code|code|command)\s+below\b"
-    r"|(?:^|[.!?—–:\-]\s+)(?:reading|checking|inspecting|running|testing|verifying|looking|searching|"
+    r"|\bnext(?:\s+step)?\s*[—–:\-]\s*(?:to\s+)?(?:write|build|implement|wire|create|add|run|test|verify|check|inspect|update|patch|deploy|configure|start|define|persist|relay|fetch|query|read|fix|edit)\b"
+    r"|(?:^|(?:[.!?]|\b(?:step|round|phase|next(?:\s+step)?)\s*\d*\s*[—–:\-])\s+)"
+    r"(?:reading|checking|inspecting|running|testing|verifying|looking|searching|"
     r"writing|building|creating|calling|querying|trying|asking|consulting|fetching|implementing|"
-    r"starting|loading|opening|reviewing|working\s+on)\b"
+    r"starting|loading|opening|reviewing|working\s+on|retrying|patching|updating|saving|applying)\b"
     r"(?!\s+(?:done|complete|completed|finished|passed|succeeded|ready|fixed|verified|confirmed|failed|works|worked|is\s+(?:done|complete|ready|finished))\b)"
     r")",
     flags=re.IGNORECASE,
 )
 
+_PREMATURE_USER_GATE_RE = re.compile(
+    r"(?:\b(?:let\s+me\s+know|if\s+you\s+want|if\s+you'd\s+like|if\s+you\s+prefer|if\s+you\s+approve|if\s+that\s+looks\s+good|"
+    r"want\s+me\s+to|would\s+you\s+like|shall\s+i|should\s+i|say\s+the\s+word|your\s+call|"
+    r"once\s+you\s+confirm|after\s+your\s+review|awaiting\s+your|waiting\s+for\s+your|before\s+i\s+proceed)\b"
+    r"|\bsay\s+[\"'“][^\"'”]{1,40}[\"'”]\s+and\s+i(?:'ll|\s+will)\b)",
+    flags=re.IGNORECASE,
+)
+
+_PREMATURE_DEFER_RE = re.compile(
+    r"\b(?:later|next\s+time|in\s+the\s+future|tomorrow|on\s+the\s+next\s+run|when\s+needed|when\s+you're\s+ready|"
+    r"once\s+you\s+confirm|after\s+your\s+review|awaiting\s+your|if\s+you\s+hit|when\s+you\s+ask)\b",
+    flags=re.IGNORECASE,
+)
+
 
 def _is_premature_action_promise_complete(summary: str) -> bool:
-    """Detect short `COMPLETE:` replies that merely narrate an unexecuted next step ('Let me ask him.', 'Let me check...')."""
+    """Detect `COMPLETE:` / prose replies that end by narrating an unexecuted next step ('Let me ask him.', 'I'll start implementing Phase 1 now...')."""
     s = str(summary or "").strip()
-    if not s or len(s) >= 260:
-        return False
-    if re.search(
-        r"\b(?:let me know|if you want|if you'd like|want me to|would you like|shall i|should i)\b",
-        s,
-        flags=re.IGNORECASE,
-    ):
+    max_chars = get_harness_knob("premature_promise_max_chars")
+    short_chars = get_harness_knob("premature_promise_short_chars")
+    tail_n = get_harness_knob("premature_promise_tail_sentences")
+    if not s or len(s) >= max_chars:
         return False
     if s.endswith("?"):
         return False
-    return bool(_PREMATURE_ACTION_PROMISE_RE.search(s))
+    if len(s) < short_chars:
+        if _PREMATURE_USER_GATE_RE.search(s):
+            return False
+        return bool(_PREMATURE_ACTION_PROMISE_RE.search(s))
+    paras = [p.strip() for p in re.split(r"\n\s*\n", s) if p.strip()]
+    last_para = paras[-1] if paras else s
+    if last_para.startswith("```") or last_para.startswith("|") or last_para.endswith("?"):
+        return False
+    tail_context = "\n\n".join(paras[-2:]) if len(paras) >= 2 else last_para
+    if _PREMATURE_USER_GATE_RE.search(tail_context) or "?" in last_para:
+        return False
+    tail_sents = [seg.strip() for seg in re.split(r"(?<=[.!?])\s+", last_para) if seg.strip()]
+    for sent in tail_sents[-tail_n:]:
+        if _PREMATURE_DEFER_RE.search(sent) or _PREMATURE_USER_GATE_RE.search(sent) or sent.endswith("?"):
+            continue
+        if re.match(r"^(?:if|when|whenever|unless|once\s+you)\b", sent, flags=re.IGNORECASE):
+            continue
+        if _PREMATURE_ACTION_PROMISE_RE.search(sent):
+            return True
+    return False
+
+
+def _is_premature_combined_complete(code_part: str, summary: str) -> bool:
+    """Detect when an LLM attaches a per-step `COMPLETE:` note to an unseen grammar/diagnostic lookup or mid-step chunk."""
+    if get_harness_knob("strip_premature_combined_complete") <= 0:
+        return False
+    s = str(summary or "").strip()
+    c = str(code_part or "").strip()
+    if not s or not c:
+        return False
+    if _is_premature_action_promise_complete(s) or _is_synthetic_api_error_json(s):
+        return True
+    if re.search(
+        r"\b(?:before\s+(?:rewriting|implementing|building|proceeding|retrying|patching|writing|editing|fixing|defining|running|creating)|"
+        r"fetching\b[^.!?]{0,80}\bbefore\b|queried\s+grammar\s+twin|grammar\s+lookup\s+for)\b",
+        s,
+        flags=re.IGNORECASE,
+    ):
+        return True
+    if re.search(r"\b(?:queryConstructsForTask|diagnoseError)\s*\(\s*Actor\[\s*#Grammar\s*\]", c):
+        return True
+    return False
 
 
 def _is_incomplete_thought_prose(cleaned_check: str) -> bool:
-    """Detect mid-turn thinking-out-loud prose (e.g. 'Checking what primitives exist:' or 'COMPLETE: Let me check...') that forgot to emit Actor code."""
+    """Detect mid-turn thinking-out-loud prose (e.g. 'Checking what primitives exist:' or 'COMPLETE: I'll start implementing Phase 1 now...') that forgot to emit Actor code."""
     s = str(cleaned_check or "").strip()
-    if not s or len(s) >= 650:
+    max_chars = get_harness_knob("premature_promise_max_chars")
+    short_thought_chars = get_harness_knob("incomplete_thought_short_chars")
+    if not s or len(s) >= max_chars:
         return False
     lead_comp = re.match(
         r"^\s*(?:/\*.*?\*/\s*)*`?\s*COMPLETE\s*:\s*(.+)$",
@@ -994,10 +1217,16 @@ def _is_incomplete_thought_prose(cleaned_check: str) -> bool:
         flags=re.IGNORECASE | re.DOTALL,
     )
     if lead_comp:
-        return _is_premature_action_promise_complete(lead_comp.group(1))
+        return _is_premature_action_promise_complete(lead_comp.group(1)) or _is_synthetic_api_error_json(lead_comp.group(1))
+    if _is_synthetic_api_error_json(s):
+        return True
     if re.search(r"\bCOMPLETE\s*:", s, flags=re.IGNORECASE):
         return False
     if _is_likely_actor_code(s):
+        return False
+    if _is_premature_action_promise_complete(s):
+        return True
+    if len(s) >= short_thought_chars:
         return False
     if s.endswith(":"):
         return True
@@ -1085,7 +1314,7 @@ class LLMBridge:
                     and len(anchor) == 2
                     and 0 <= anchor[1] < len(chat_hist)
                     and id(chat_hist[anchor[1]]) == anchor[0]
-                    and (len(chat_hist) - anchor[1]) <= 14
+                    and (len(chat_hist) - anchor[1]) <= int(get_harness_knob("kv_epoch_max_turns"))
                 ):
                     anchor_idx = anchor[1]
                 else:
@@ -1101,13 +1330,15 @@ class LLMBridge:
                 r_txt = str(t.get("reply") or "").strip()
                 if u_txt == "[COMPACTED PRIOR TURNS]":
                     # Never head-truncate compacted turn ledgers (which would drop the newest archived turns
-                    # while leaving older stale facts visible!). Preserve banner + tail up to 3800 chars.
-                    if len(r_txt) > 3800:
+                    # while leaving older stale facts visible!). Preserve banner + tail up to compacted_ledger_limit chars.
+                    ledger_limit = int(get_harness_knob("compacted_ledger_limit"))
+                    if len(r_txt) > ledger_limit:
                         if r_txt.startswith(_COMPACTED_LEDGER_BANNER):
                             body_part = r_txt[len(_COMPACTED_LEDGER_BANNER):]
-                            r_txt = _COMPACTED_LEDGER_BANNER + "... " + body_part[-(3800 - len(_COMPACTED_LEDGER_BANNER) - 4):]
+                            tail_budget = max(1, ledger_limit - len(_COMPACTED_LEDGER_BANNER) - 4)
+                            r_txt = _COMPACTED_LEDGER_BANNER + "... " + body_part[-tail_budget:]
                         else:
-                            r_txt = "... " + r_txt[-3796:]
+                            r_txt = "... " + r_txt[-max(1, ledger_limit - 4):]
                 elif len(r_txt) > 1600:
                     r_txt = r_txt[:1597] + "..."
                 # Keep prior assistant messages strictly canonical (`COMPLETE: ...`) — NEVER inject synthetic
@@ -1206,7 +1437,7 @@ class LLMBridge:
             raw_act = str(entry.get("action") or "").strip()
             if "__HALLUCINATED_XML_TOOL_CALL__" in raw_act:
                 asst_act = "<invalid XML tool call>"
-            elif len(raw_act) <= 6000:
+            elif len(raw_act) <= int(get_harness_knob("step_action_compact_chars")):
                 asst_act = raw_act
             else:
                 asst_act = sandbox._compact_step_action_for_history(raw_act)
@@ -1226,7 +1457,9 @@ class LLMBridge:
             else:
                 res_repr = repr(entry.get("result"))
                 is_read_file_act = "readFile(" in str(entry.get("action") or "")
-                max_res_chars = 9500 if is_read_file_act else 3500
+                max_res_chars = int(
+                    get_harness_knob("max_res_chars_file" if is_read_file_act else "max_res_chars_default")
+                )
                 if len(res_repr) > max_res_chars:
                     res_repr = res_repr[:max_res_chars] + "...'"
                 unhandled_hint = entry.get("unhandled_selector")
@@ -1374,12 +1607,17 @@ class LLMBridge:
                     )
                     is_incomplete_thought = hallucinated_exec_comment or _is_incomplete_thought_prose(cleaned_check)
                     if is_incomplete_thought:
-                        was_premature_comp = hallucinated_exec_comment or bool(
-                            re.match(r"^\s*(?:/\*.*?\*/\s*)*`?\s*COMPLETE\s*:", cleaned_check, flags=re.IGNORECASE)
+                        was_premature_comp = (
+                            hallucinated_exec_comment
+                            or bool(
+                                re.match(r"^\s*(?:/\*.*?\*/\s*)*`?\s*COMPLETE\s*:", cleaned_check, flags=re.IGNORECASE)
+                            )
+                            or _is_premature_action_promise_complete(cleaned_check)
                         )
                         nudge_txt = (
-                            "DO NOT emit `COMPLETE:` or fake `/* Executed ... */` comments — comments do NOT execute tools! "
-                            "Output ONLY a single raw executable 1993 Actor 4.1 command ending in `!!` right now "
+                            "DO NOT emit `COMPLETE:` with an unexecuted plan/action promise ('I'll start implementing...', 'Let me...') "
+                            "or fake `/* Executed ... */` comments — stopping here terminates your turn before any code runs! "
+                            "Output ONLY a single raw executable 1993 Actor 4.1 command ending in `!!` right now to execute your next step "
                             "(e.g. `recallEpisodes(Actor[#Memory], \"...\", 6)!!` or `inherit(...)!!`). "
                             "No prose, no `/* Executed */` comments, no `COMPLETE:`:"
                             if was_premature_comp
@@ -4136,10 +4374,18 @@ __all__ = [
     "ConsolidatorBridge",
     "DEFAULT_HARNESS_SYSTEM_PROMPT",
     "HARNESS_ACT_PATH",
+    "HARNESS_KNOB_SPECS",
     "HARNESS_SYSTEM_PROMPT",
+    "HarnessKnobProfile",
     "LocalCoderBridge",
     "VMSandboxBridge",
     "bootstrap_agent_harness",
     "extract_actor_action",
+    "get_all_effective_knobs",
+    "get_harness_knob",
+    "load_active_profile_knobs",
     "load_harness_system_prompt",
+    "reset_harness_knobs",
+    "set_harness_knob",
+    "temporary_knob_overrides",
 ]
