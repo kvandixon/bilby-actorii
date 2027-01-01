@@ -86,3 +86,9 @@ Action onClick(self, msg) #[#okButton->#selected #menuItem->#clicked]
    - Authentic 1993 Actor syntax (`inherit()`, `Def ...(self | locals)`, `^return`, `:=`, `#symbols`, `!!`).
 2. **Benchmark Test Suite**:
    Use `historical_actor_41_source/actact/SIEVE.ACT` and `FRACTAL.ACT` as authentic integration test benchmarks.
+
+---
+
+## 4. Project Background & Language Inspiration
+
+`ActorII` is an independent Python bytecode virtual machine, compiler, and AI agent runtime written from scratch. Its object-oriented language syntax is inspired by the historical 1993 Actor 4.1 language originally created at The Whitewater Group. No original 1993 source files or binary images are included in this repository.

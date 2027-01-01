@@ -1,6 +1,6 @@
 # Bilby (`ActorII v4.5.0`) — Metacircular Bytecode AI Agent & Actor VM
 
-**Bilby (`ActorII v4.5.0`)** is a self-evolving, metacircular AI agent harness executing inside a clean-room 1993 Whitewater Actor 4.1 / Actor 5.0 bytecode virtual machine, backed by **lossless Neo4j `:ActorEpisode` + `:ActorEngram` hybrid graph memory** and **isolated Hewitt/Erlang `Vat` concurrency**.
+**Bilby (`ActorII v4.5.0`)** is a self-evolving, metacircular AI agent harness executing inside an Actor 4.1 / Actor 5.0 bytecode virtual machine, backed by **lossless Neo4j `:ActorEpisode` + `:ActorEngram` hybrid graph memory** and **isolated Hewitt/Erlang `Vat` concurrency**.
 
 Running **100% locally on a single 16 GB consumer GPU** (NVIDIA RTX 5070 Ti) with a 20B–27B open-weight model (`0 MB` GPU VRAM overhead for embeddings and memory indexing)—or connected to any cloud LLM (`OpenAI`, `OpenRouter`, `Gemini`, `Ollama`, `vLLM`)—Bilby provides a hardened, container-first neuro-symbolic agent runtime.
 
@@ -13,7 +13,7 @@ Running **100% locally on a single 16 GB consumer GPU** (NVIDIA RTX 5070 Ti) wit
 
 ## Repository Layout
 
-- [`src/actorii/`](src/actorii/) — Clean-room Actor 4.1/5.0 compiler, bytecode VM, isolated `Vat` concurrency, Ring-0/1 guardrails, Neo4j memory graph, digital twins, TUI, and Telegram gateway
+- [`src/actorii/`](src/actorii/) — Actor 4.1/5.0 compiler, bytecode VM, isolated `Vat` concurrency, Ring-0/1 guardrails, Neo4j memory graph, digital twins, TUI, and Telegram gateway
 - [`tests/`](tests/) — 1,000+ deterministic unit, containment, grammar, concurrency, and harness regression tests
 - [`docs/`](docs/) — Architecture references and design notes (`ARCHITECTURE.md`, `ARCHITECTURAL_BLUEPRINT.md`, `COGNITIVE_ARCHITECTURE_UPGRADES.md`, `MULTITHREADED_ACTOR_DESIGN.md`)
 - [`docker/`](docker/) & [`deploy/`](deploy/) — Hardened container entrypoint, capability lockdown, and arena adapters
@@ -105,9 +105,3 @@ PYTHONPATH=src pytest -q
 # Run the pre-push verification gate (doc headers + full pytest + scripted self-evolution):
 python3 scripts/release_gate.py --tier fast
 ```
-
----
-
-## Clean-Room Implementation & Legal Notice
-
-`ActorII` is an independent, clean-room bytecode virtual machine, compiler, and neuro-symbolic AI agent runtime written from scratch in Python. It is inspired by the historical 1993 Actor 4.1 object-oriented language syntax for interoperability and research purposes, and is **not** affiliated with, endorsed by, or sponsored by The Whitewater Group, Symantec Corporation, or Broadcom Inc. No proprietary 1993 source code or binary images are distributed in this Git repository.
