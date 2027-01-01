@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+import difflib
 import inspect
 import math
 import os
@@ -92,6 +93,15 @@ class Opcode:
     NEW_ARRAY = OpcodeValue(
         0x11, "NEW_ARRAY"
     )  # Create Array collection; operand = size or 0
+    MAKE_ARRAY = OpcodeValue(
+        0x12, "MAKE_ARRAY"
+    )  # Pop N items into a fresh ActorArray; operand = count
+    MAKE_DICT = OpcodeValue(
+        0x13, "MAKE_DICT"
+    )  # Pop 2*N k/v items into a fresh Dictionary; operand = pair count
+    MAKE_LIST = OpcodeValue(
+        0x14, "MAKE_LIST"
+    )  # Pop N items into a fresh ActorOrderedCollection; operand = count
     CALL_METHOD = OpcodeValue(
         0x20, "CALL_METHOD"
     )  # Call a method; operand = method index / const index
@@ -156,8 +166,10 @@ class Opcode:
     BINARY_MOD = OpcodeValue(
         0x5D, "BINARY_MOD"
     )  # Modulo / remainder of two stack values (left % right)
+    BINARY_BITAND = OpcodeValue(0x5E, "BINARY_BITAND")  # Bitwise AND (left & right)
+    BINARY_BITOR = OpcodeValue(0x5F, "BINARY_BITOR")  # Bitwise OR (left | right)
 
-    # Control flow
+    # Control flow & extended binary / exception opcodes
     JMP = OpcodeValue(0x60, "JMP")  # Unconditional jump; operand = offset
     JUMP_ABSOLUTE = JMP  # Alias for JMP
     JMP_IF_TRUE = OpcodeValue(
@@ -177,6 +189,13 @@ class Opcode:
     POP_JUMP_IF_TRUE = OpcodeValue(
         0x65, "POP_JUMP_IF_TRUE"
     )  # Pop and jump if truthy; operand = offset
+    BINARY_BITXOR = OpcodeValue(0x66, "BINARY_BITXOR")  # Bitwise XOR (left ^ right)
+    BINARY_IN = OpcodeValue(0x67, "BINARY_IN")  # Membership test (left in right)
+    BINARY_ASSOC = OpcodeValue(0x68, "BINARY_ASSOC")  # Association pair (left -> right)
+    BINARY_IDIV = OpcodeValue(0x69, "BINARY_IDIV")  # Explicit integer floor division (div / //)
+    SETUP_TRY = OpcodeValue(0x6A, "SETUP_TRY")  # Push exception unwind handler; operand = catch pc
+    POP_TRY = OpcodeValue(0x6B, "POP_TRY")  # Pop exception unwind handler
+    RAISE_ERR = OpcodeValue(0x6C, "RAISE_ERR")  # Raise top-of-stack exception
 
     # Return & halt
     RETURN = OpcodeValue(0x70, "RETURN")  # Return from current function/method
@@ -225,12 +244,14 @@ class BlockClosure:
         home_frame: Optional["StackFrame"] = None,
         receiver: Any = None,
         captured_cells: Optional[Dict[int, Cell]] = None,
+        vm: Any = None,
     ):
         self.descriptor = descriptor
         self.outer_frame = outer_frame
         self.home_frame = home_frame
         self.receiver = receiver
         self.captured_cells: Dict[int, Cell] = captured_cells or {}
+        self.vm = vm
 
     @property
     def params(self) -> List[str]:
@@ -278,6 +299,10 @@ class CompiledMethod:
         is_action: bool = False,
         source: Optional[str] = None,
         synthesized: bool = False,
+        line_table: Optional[List[Tuple[int, int]]] = None,
+        param_types: Optional[Dict[str, str]] = None,
+        local_types: Optional[Dict[str, str]] = None,
+        return_type: Optional[str] = None,
     ) -> None:
         self.name: str = name
         self.class_name: str = class_name
@@ -290,6 +315,22 @@ class CompiledMethod:
         self.is_action: bool = is_action
         self.source: Optional[str] = source
         self.synthesized: bool = synthesized
+        self.line_table: List[Tuple[int, int]] = list(line_table) if line_table else []
+        self.param_types: Dict[str, str] = dict(param_types) if param_types else {}
+        self.local_types: Dict[str, str] = dict(local_types) if local_types else {}
+        self.return_type: Optional[str] = return_type
+
+    def line_for_pc(self, pc: int) -> Optional[int]:
+        """Resolve 1-based source line number for instruction offset `pc`."""
+        if not self.line_table:
+            return None
+        best: Optional[int] = None
+        for start_pc, ln in self.line_table:
+            if start_pc <= pc:
+                best = ln
+            else:
+                break
+        return best
 
     @property
     def arity(self) -> int:
@@ -320,6 +361,7 @@ class StackFrame:
     outer_frame: Optional["StackFrame"] = None
     closure: Optional[BlockClosure] = None
     is_active: bool = True
+    try_stack: List[Tuple[int, int]] = field(default_factory=list)
 
     def get_local(self, slot: int, default: Any = None) -> Any:
         if 0 <= slot < len(self.local_vars):
@@ -428,6 +470,7 @@ class ExecutionFiber:
         "_last_failed_frame_info",
         "_last_unhandled_selector",
         "_in_shadow_run",
+        "_current_compilation_class",
         "name",
         "thread_ident",
     )
@@ -457,6 +500,7 @@ class ExecutionFiber:
         self._last_failed_frame_info: Optional[Dict[str, Any]] = None
         self._last_unhandled_selector: Optional[str] = None
         self._in_shadow_run: bool = bool(in_shadow_run)
+        self._current_compilation_class: str = ""
         self.name: str = name
         self.thread_ident: Optional[int] = threading.get_ident()
 
@@ -529,6 +573,7 @@ class ActorVM:
     _last_failed_frame_info = _FiberSlot()
     _last_unhandled_selector = _FiberSlot()
     _in_shadow_run = _FiberSlot()
+    _current_compilation_class = _FiberSlot()
 
     def __init__(self, hierarchy: Optional[ActorInheritanceHierarchy] = None) -> None:
         ActorVM._active_vm = self
@@ -563,6 +608,7 @@ class ActorVM:
         self.max_call_stack_depth: int = 500
         self.max_opcodes: Optional[int] = 500_000
         self._opcodes_executed: int = 0
+        self.strict_dispatch: bool = False
         self.max_collection_len: int = 1_000_000
         self.max_string_len: int = 10_000_000
         self.max_int_bits: int = 100_000
@@ -923,25 +969,12 @@ class ActorVM:
                         self._stack.append(nlr.value)
                         self.halted = True
                         break
+                except Exception as exc:
+                    if not self._try_unwind_to_handler(exc, min_depth=initial_depth - 1):
+                        raise
         except Exception:
             if self.call_stack and getattr(self, "_last_failed_frame_info", None) is None:
-                top_f = self.call_stack[-1]
-                cls_obj = self.hierarchy.get(top_f.class_name) if top_f.class_name else None
-                m_obj = cls_obj.get_method(top_f.method_name) if cls_obj else None
-                var_names = ["self"] + list(getattr(m_obj, "params", []) or []) + list(getattr(m_obj, "locals", []) or [])
-                local_map = {}
-                for idx_l, lv in enumerate(top_f.local_vars):
-                    if idx_l == 0:
-                        continue
-                    v_name = var_names[idx_l] if idx_l < len(var_names) else f"local_{idx_l}"
-                    raw_v = lv.value if isinstance(lv, Cell) else lv
-                    local_map[str(v_name)] = repr(raw_v)[:120]
-                self._last_failed_frame_info = {
-                    "failedClass": str(top_f.class_name or "<Chunk>"),
-                    "failedSelector": str(top_f.method_name or "<chunk>"),
-                    "bytecodeOffset": max(0, int(top_f.pc) - 1),
-                    "localBindings": local_map,
-                }
+                self._last_failed_frame_info = self._capture_failed_stack_info()
             while len(self.call_stack) > initial_depth:
                 popped = self.call_stack.pop()
                 popped.is_active = False
@@ -994,6 +1027,47 @@ class ActorVM:
     # Opcode Dispatch & Handlers
     # =========================================================================
 
+    def _capture_failed_stack_info(self) -> Dict[str, Any]:
+        """Capture full multi-frame Actor stack trace, source line numbers, and local bindings."""
+        def _frame_entry(f: StackFrame) -> Dict[str, Any]:
+            pc_off = max(0, int(f.pc) - 1)
+            line_no: Optional[int] = None
+            if f.is_block and f.closure is not None:
+                desc = f.closure.descriptor
+                var_names = ["self"] + list(getattr(desc, "params", []) or []) + list(getattr(desc, "locals", []) or [])
+            else:
+                cls_obj = self.hierarchy.get(f.class_name) if f.class_name else None
+                m_obj = cls_obj.get_method(f.method_name) if cls_obj else None
+                var_names = ["self"] + list(getattr(m_obj, "params", []) or []) + list(getattr(m_obj, "locals", []) or [])
+                if m_obj is not None and hasattr(m_obj, "line_for_pc"):
+                    line_no = m_obj.line_for_pc(pc_off)
+            local_map: Dict[str, str] = {}
+            for idx_l, lv in enumerate(f.local_vars):
+                if idx_l == 0:
+                    continue
+                v_name = var_names[idx_l] if idx_l < len(var_names) else f"local_{idx_l}"
+                raw_v = lv.value if isinstance(lv, Cell) else lv
+                local_map[str(v_name)] = repr(raw_v)[:120]
+            entry: Dict[str, Any] = {
+                "failedClass": str(f.class_name or "<Chunk>"),
+                "failedSelector": str(f.method_name or "<chunk>"),
+                "bytecodeOffset": pc_off,
+                "localBindings": local_map,
+            }
+            if line_no is not None:
+                entry["line"] = line_no
+            return entry
+
+        frames = [_frame_entry(fr) for fr in self.call_stack]
+        top_info = dict(frames[-1]) if frames else {
+            "failedClass": "<Chunk>",
+            "failedSelector": "<chunk>",
+            "bytecodeOffset": 0,
+            "localBindings": {},
+        }
+        top_info["stackTrace"] = frames
+        return top_info
+
     def _init_handlers(self) -> None:
         self.handlers = {
             Opcode.PUSH_NULL: self._handle_push_null,
@@ -1009,6 +1083,9 @@ class ActorVM:
             Opcode.LOAD_CONST: self._handle_load_const,
             Opcode.NEW_OBJ: self._handle_new_obj,
             Opcode.NEW_ARRAY: self._handle_new_array,
+            Opcode.MAKE_ARRAY: self._handle_make_array,
+            Opcode.MAKE_DICT: self._handle_make_dict,
+            Opcode.MAKE_LIST: self._handle_make_list,
             Opcode.CALL_METHOD: self._handle_call_method,
             Opcode.CALL_GLOBAL: self._handle_call_global,
             Opcode.CALL_EARLY: self._handle_call_early,
@@ -1025,7 +1102,13 @@ class ActorVM:
             Opcode.BINARY_SUB: self._handle_binary_sub,
             Opcode.BINARY_MUL: self._handle_binary_mul,
             Opcode.BINARY_DIV: self._handle_binary_div,
+            Opcode.BINARY_IDIV: self._handle_binary_idiv,
             Opcode.BINARY_MOD: self._handle_binary_mod,
+            Opcode.BINARY_BITAND: self._handle_binary_bitand,
+            Opcode.BINARY_BITOR: self._handle_binary_bitor,
+            Opcode.BINARY_BITXOR: self._handle_binary_bitxor,
+            Opcode.BINARY_IN: self._handle_binary_in,
+            Opcode.BINARY_ASSOC: self._handle_binary_assoc,
             Opcode.BINARY_EQ: self._handle_binary_eq,
             Opcode.BINARY_NE: self._handle_binary_ne,
             Opcode.POP: self._handle_pop,
@@ -1041,6 +1124,9 @@ class ActorVM:
             Opcode.JUMP_FORWARD: self._handle_jump_forward,
             Opcode.POP_JUMP_IF_FALSE: self._handle_pop_jump_if_false,
             Opcode.POP_JUMP_IF_TRUE: self._handle_pop_jump_if_true,
+            Opcode.SETUP_TRY: self._handle_setup_try,
+            Opcode.POP_TRY: self._handle_pop_try,
+            Opcode.RAISE_ERR: self._handle_raise_err,
             Opcode.RETURN: self._handle_return,
             Opcode.RETURN_VALUE: self._handle_return_value,
             Opcode.RETURN_BLOCK: self._handle_return_block,
@@ -1061,6 +1147,53 @@ class ActorVM:
         if handler is None:
             raise ValueError(f"Unknown opcode: 0x{opcode:02x}")
         handler(operand)
+
+    def _handle_setup_try(self, catch_pc: Operand) -> None:
+        if self.call_stack:
+            f = self.call_stack[-1]
+            f.try_stack.append((int(catch_pc), len(f.stack)))
+
+    def _handle_pop_try(self, operand: Operand) -> None:
+        if self.call_stack and self.call_stack[-1].try_stack:
+            self.call_stack[-1].try_stack.pop()
+
+    def _handle_raise_err(self, operand: Operand) -> None:
+        from actorii.classes.stdlib import ActorError, ActorRaisedException
+
+        err_val = self.stack.pop() if self.stack else None
+        if isinstance(err_val, ActorError):
+            raise ActorRaisedException(err_val)
+        raise RuntimeError(str(err_val) if err_val is not None else "Actor Error")
+
+    def _try_unwind_to_handler(self, exc: BaseException, min_depth: int = 0) -> bool:
+        """Unwind frames to the nearest active `SETUP_TRY` handler if `exc` is catchable."""
+        from actorii.classes.stdlib import ActorError
+        from actorii.guardrails.linter import OpcodeBudgetExceededError, ProtectedClassError
+
+        if isinstance(
+            exc,
+            (OpcodeBudgetExceededError, ProtectedClassError, NonLocalReturn, KeyboardInterrupt, SystemExit),
+        ):
+            return False
+        low = max(0, int(min_depth))
+        handler_idx: Optional[int] = None
+        for idx in range(len(self.call_stack) - 1, low - 1, -1):
+            if self.call_stack[idx].try_stack:
+                handler_idx = idx
+                break
+        if handler_idx is None:
+            return False
+        f_info = self._capture_failed_stack_info()
+        while len(self.call_stack) - 1 > handler_idx:
+            popped = self.call_stack.pop()
+            popped.is_active = False
+        hf = self.call_stack[-1]
+        catch_pc, saved_depth = hf.try_stack.pop()
+        del hf.stack[saved_depth:]
+        hf.stack.append(ActorError.from_exception(exc, f_info))
+        hf.pc = catch_pc
+        self._last_failed_frame_info = None
+        return True
 
     def _handle_push_null(self, operand: Operand) -> None:
         self.stack.append(None)
@@ -1253,7 +1386,39 @@ class ActorVM:
         sz = int(size) if size else 0
         if sz < 0 or sz > self.max_collection_len:
             raise MemoryError(f"Array size {sz} exceeds VM limit ({self.max_collection_len})")
-        self.stack.append([None] * sz)
+        self.stack.append(ActorArray([None] * sz))
+
+    def _handle_make_array(self, count: Operand) -> None:
+        n = int(count) if count else 0
+        if n < 0 or n > self.max_collection_len:
+            raise MemoryError(f"Array literal size {n} exceeds VM limit ({self.max_collection_len})")
+        if n == 0:
+            self.stack.append(ActorArray())
+            return
+        items = [self.stack.pop() for _ in range(min(n, len(self.stack)))][::-1]
+        self.stack.append(ActorArray(items))
+
+    def _handle_make_list(self, count: Operand) -> None:
+        n = int(count) if count else 0
+        if n < 0 or n > self.max_collection_len:
+            raise MemoryError(f"List literal size {n} exceeds VM limit ({self.max_collection_len})")
+        items = [self.stack.pop() for _ in range(min(n, len(self.stack)))][::-1] if n > 0 else []
+        self.stack.append(ActorOrderedCollection(items))
+
+    def _handle_make_dict(self, pair_count: Operand) -> None:
+        n = int(pair_count) if pair_count else 0
+        if n < 0 or n > self.max_collection_len:
+            raise MemoryError(f"Dictionary literal size {n} exceeds VM limit ({self.max_collection_len})")
+        d = Dictionary(max(8, n * 2))
+        pairs: List[Tuple[Any, Any]] = []
+        for _ in range(n):
+            v = self.stack.pop() if self.stack else None
+            k = self.stack.pop() if self.stack else None
+            pairs.append((k, v))
+        for k, v in reversed(pairs):
+            if k is not None:
+                d.atPut(k, v)
+        self.stack.append(d)
 
     def _handle_get_field(self, field_idx: Operand) -> None:
         if self.stack:
@@ -1459,6 +1624,54 @@ class ActorVM:
             raise ZeroDivisionError("division by zero")
         self.stack.append(left % right)
 
+    def _handle_binary_idiv(self, operand: Operand) -> None:
+        right = self.stack.pop() if self.stack else 1
+        left = self.stack.pop() if self.stack else 0
+        if right is None or left is None:
+            raise TypeError(f"Unsupported operand type(s) for integer division 'div': {type(left).__name__} and {type(right).__name__}")
+        if right == 0:
+            raise ZeroDivisionError("integer division by zero")
+        self.stack.append(int(left // right))
+
+    def _handle_binary_bitand(self, operand: Operand) -> None:
+        right = self.stack.pop() if self.stack else 0
+        left = self.stack.pop() if self.stack else 0
+        self.stack.append(int(left or 0) & int(right or 0))
+
+    def _handle_binary_bitor(self, operand: Operand) -> None:
+        right = self.stack.pop() if self.stack else 0
+        left = self.stack.pop() if self.stack else 0
+        self.stack.append(int(left or 0) | int(right or 0))
+
+    def _handle_binary_bitxor(self, operand: Operand) -> None:
+        right = self.stack.pop() if self.stack else 0
+        left = self.stack.pop() if self.stack else 0
+        self.stack.append(int(left or 0) ^ int(right or 0))
+
+    def _handle_binary_in(self, operand: Operand) -> None:
+        container = self.stack.pop() if self.stack else None
+        item = self.stack.pop() if self.stack else None
+        if container is None:
+            self.stack.append(False)
+        elif isinstance(container, (Dictionary, ActorDictionary)):
+            self.stack.append(bool(container.includesKey(item)))
+        elif hasattr(container, "includes") and callable(container.includes):
+            self.stack.append(bool(container.includes(item)))
+        elif isinstance(container, str):
+            self.stack.append(str(item) in container if item is not None else False)
+        elif hasattr(container, "__contains__"):
+            try:
+                self.stack.append(bool(item in container))
+            except TypeError:
+                self.stack.append(False)
+        else:
+            self.stack.append(False)
+
+    def _handle_binary_assoc(self, operand: Operand) -> None:
+        val = self.stack.pop() if self.stack else None
+        key = self.stack.pop() if self.stack else None
+        self.stack.append(ActorArray([key, val]))
+
     def _handle_binary_eq(self, operand: Operand) -> None:
         right = self.stack.pop()
         left = self.stack.pop()
@@ -1632,6 +1845,12 @@ class ActorVM:
 
     def _handle_get_index(self, operand: Operand) -> None:
         """Collection indexing read: pop index and collection, push item."""
+        if operand and isinstance(operand, int) and operand > 0:
+            # Early-bound qualified index read: target:ClassName[idx]
+            const_idx = operand - 1
+            if 0 <= const_idx < len(self.constants):
+                self._handle_call_early(const_idx)
+                return
         if len(self.stack) >= 2:
             index = self.stack.pop()
             collection = self.stack.pop()
@@ -1646,6 +1865,12 @@ class ActorVM:
                         self.stack.append(None)
                 elif isinstance(collection, dict):
                     self.stack.append(collection.get(index, None))
+                elif isinstance(collection, str) and not isinstance(collection, Symbol):
+                    idx = int(index)
+                    if 0 <= idx < len(collection):
+                        self.stack.append(collection[idx])
+                    else:
+                        self.stack.append(None)
                 elif hasattr(collection, "at") and callable(getattr(collection, "at")):
                     self.stack.append(collection.at(index))
                 elif hasattr(collection, "__getitem__"):
@@ -1662,6 +1887,23 @@ class ActorVM:
 
     def _handle_set_index(self, operand: Operand) -> None:
         """Collection indexing write: pop value, index, collection, set item."""
+        op_int = int(operand) if operand else 0
+        is_expr = (op_int & 1) != 0
+        early_plus1 = op_int >> 1
+        if early_plus1 > 0 and len(self.stack) >= 3:
+            const_idx = early_plus1 - 1
+            if 0 <= const_idx < len(self.constants):
+                value = self.stack.pop()
+                index = self.stack.pop()
+                collection = self.stack.pop()
+                # EarlyBoundDescriptor("put", 2) expects (receiver, value, index)
+                self.stack.append(collection)
+                self.stack.append(value)
+                self.stack.append(index)
+                self._handle_call_early(const_idx)
+                if not is_expr and self.stack:
+                    self._last_popped = self.stack.pop()
+                return
         if len(self.stack) >= 3:
             value = self.stack.pop()
             self._last_popped = value
@@ -1676,6 +1918,11 @@ class ActorVM:
                     self._check_protected_global_write(str(index))
                 if isinstance(collection, (Dictionary, ActorDictionary)):
                     collection.atPut(index, value)
+                elif isinstance(collection, ActorArray):
+                    idx = int(index)
+                    if idx < 0 or idx >= self.max_collection_len:
+                        raise MemoryError(f"Array index {idx} exceeds VM limit ({self.max_collection_len})")
+                    collection.atPut(idx, value)
                 elif isinstance(collection, list):
                     idx = int(index)
                     if idx < 0 or idx >= self.max_collection_len:
@@ -1709,7 +1956,7 @@ class ActorVM:
                         collection[index] = value
                     except (IndexError, KeyError):
                         pass
-            if operand != 0:
+            if is_expr:
                 self.stack.append(value)
 
     # =========================================================================
@@ -1822,6 +2069,7 @@ class ActorVM:
             home_frame=home_frame,
             receiver=receiver,
             captured_cells=captured_cells,
+            vm=self,
         )
         self.stack.append(closure)
 
@@ -1839,10 +2087,17 @@ class ActorVM:
             return
 
         desc = closure.descriptor
-        desc_locals = getattr(desc, "locals", [])
+        desc_params = getattr(desc, "params", []) or []
+        desc_locals = getattr(desc, "locals", []) or []
+        n_params = len(desc_params)
+        norm_args = (
+            list(args) + [None] * (n_params - len(args))
+            if len(args) < n_params
+            else list(args[:n_params])
+        )
 
         block_locals: List[Any] = [closure.receiver]
-        block_locals.extend(args)
+        block_locals.extend(norm_args)
         block_locals.extend([None] * len(desc_locals))
 
         for inner_slot, cell in closure.captured_cells.items():
@@ -1872,13 +2127,17 @@ class ActorVM:
         if not self._in_run_loop:
             target_depth = len(self.call_stack) - 1
             while len(self.call_stack) > target_depth and not self.halted:
-                f = self.call_stack[-1]
-                if f.is_exhausted:
-                    self._pop_frame(None)
-                    continue
-                op, arg = f.instructions[f.pc]
-                f.pc += 1
-                self._execute_opcode(op, arg)
+                try:
+                    f = self.call_stack[-1]
+                    if f.is_exhausted:
+                        self._pop_frame(None)
+                        continue
+                    op, arg = f.instructions[f.pc]
+                    f.pc += 1
+                    self._execute_opcode(op, arg)
+                except Exception as exc:
+                    if not self._try_unwind_to_handler(exc, min_depth=target_depth):
+                        raise
 
     # =========================================================================
     # Method Dispatch & Invocation
@@ -1914,6 +2173,10 @@ class ActorVM:
         elif method_name == "put" and isinstance(receiver, list):
             val = args[0]
             idx = int(args[1]) if len(args) > 1 else 0
+            if isinstance(receiver, ActorArray):
+                receiver.atPut(idx, val)
+                self.stack.append(val)
+                return
             if idx < 0 or idx >= self.max_collection_len:
                 raise MemoryError(f"List index {idx} exceeds VM limit ({self.max_collection_len})")
             if 0 <= idx < len(receiver):
@@ -1964,14 +2227,12 @@ class ActorVM:
         elif cls and hasattr(cls, "get_method") and cls.has_method(method_name):
             method = cls.get_method(method_name)
 
-        if method is not None and callable(method):
-            try:
-                result = method(receiver, *args)
-            except TypeError:
-                try:
-                    result = method(*args)
-                except Exception:
-                    result = None
+        if method is not None and (
+            isinstance(method, CompiledMethod) or hasattr(method, "instructions")
+        ):
+            self._invoke_compiled_method(method, receiver, args, class_name or getattr(method, "class_name", ""), method_name)
+        elif method is not None and callable(method):
+            result = self._invoke_python_callable(method, receiver, args)
             self.stack.append(result)
         elif (
             receiver is not None
@@ -2001,9 +2262,12 @@ class ActorVM:
                     inst = cls._default_constructor()
                     self.stack.append(inst)
 
-    def _handle_call_method(self, method_idx: Operand) -> None:
+    def _handle_call_method(self, method_idx: Any) -> None:
         """Execute dynamic message send: receiver-based polymorphic method dispatch."""
-        desc = self.constants[method_idx] if method_idx < len(self.constants) else None
+        if isinstance(method_idx, int):
+            desc = self.constants[method_idx] if 0 <= method_idx < len(self.constants) else None
+        else:
+            desc = method_idx
         method_name = ""
         arg_count: Optional[int] = None
 
@@ -2060,8 +2324,32 @@ class ActorVM:
                         receiver = self.stack.pop() if self.stack else None
                         args = []
 
+        # Resilience against legacy `Actor[#MyClass] := new(MyClass)!!` singleton clobbering:
+        # if `new(MyClass)` resolves global `MyClass` to a singleton instance of `MyClass` (and `MyClass` has no custom instance `new`),
+        # route `new` to the underlying `ActorClass` in `self.hierarchy`!
+        if (
+            method_name == "new"
+            and isinstance(receiver, ActorObject)
+            and not isinstance(receiver, ActorClass)
+            and not hasattr(receiver, "_bridge_specs")
+        ):
+            r_cname = receiver.class_name
+            r_cls = self.hierarchy.get(r_cname) if hasattr(self.hierarchy, "get") else None
+            if r_cls is not None and "new" not in getattr(r_cls, "_class_methods", {}):
+                receiver = r_cls
+
+        # Check user-defined CompiledMethod overrides FIRST (O(1) epoch-cached in hierarchy)
+        # so subclasses of Array, OrderedCollection, Dictionary, Point, or Object can override any built-in selector!
+        if receiver is not None and not isinstance(receiver, ActorClass):
+            rcv_cname = self._get_class_name(receiver)
+            if rcv_cname and hasattr(self.hierarchy, "resolve_method"):
+                cand_override = self.hierarchy.resolve_method(rcv_cname, method_name)
+                if isinstance(cand_override, CompiledMethod) or hasattr(cand_override, "instructions"):
+                    self._invoke_compiled_method(cand_override, receiver, args, rcv_cname, method_name)
+                    return
+
         # Built-in dispatch for primitive types
-        if isinstance(receiver, int):
+        if isinstance(receiver, int) and not isinstance(receiver, bool):
             if method_name == "over":
                 stop = args[0] if args else 0
                 self.stack.append(Interval(receiver, stop, 1))
@@ -2171,7 +2459,10 @@ class ActorVM:
                     self.stack.append(receiver.get(k, receiver.get(norm_k, receiver.get(raw_k))))
                     return
                 elif method_name in ("atPut", "put", "add"):
-                    k, v = args[0], args[1]
+                    if method_name == "put":
+                        v, k = args[0], args[1]
+                    else:
+                        k, v = args[0], args[1]
                     receiver[k] = v
                     if is_actor_pool:
                         raw_k = str(k)
@@ -2373,11 +2664,13 @@ class ActorVM:
                     self.stack.append(receiver.pop(int(args[0])))
                 return
             elif method_name == "insert":
-                if hasattr(receiver, "insert"):
+                if hasattr(receiver, "insert_actor"):
+                    self.stack.append(receiver.insert_actor(*args))
+                elif hasattr(receiver, "insert"):
                     self.stack.append(receiver.insert(*args))
                 elif isinstance(receiver, list):
-                    receiver.insert(int(args[0]), args[1])
-                    self.stack.append(args[1])
+                    receiver.insert(int(args[1]), args[0])
+                    self.stack.append(args[0])
                 return
             elif method_name == "fill":
                 val = args[0] if args else None
@@ -2463,7 +2756,7 @@ class ActorVM:
                 return
             elif method_name == "indexOf":
                 target = args[0] if args else None
-                idx = None
+                idx = -1
                 for i, elem in enumerate(receiver):
                     if elem is target:
                         idx = i
@@ -2472,7 +2765,7 @@ class ActorVM:
                 return
             elif method_name == "find":
                 target = args[0] if args else None
-                idx = None
+                idx = -1
                 for i, elem in enumerate(receiver):
                     if elem == target:
                         idx = i
@@ -2653,7 +2946,7 @@ class ActorVM:
                     ):
                         inst = receiver._default_constructor(*args)
                     else:
-                        inst = ActorObject(obj_id=str(id(receiver)))
+                        inst = ActorObject()
                         inst._class_name = receiver.name
                         inst.inherit_from(receiver)
                     inst._class_name = receiver.name
@@ -2868,81 +3161,7 @@ class ActorVM:
         if method is not None and (
             isinstance(method, CompiledMethod) or hasattr(method, "instructions")
         ):
-            params = getattr(method, "params", [])
-            declared_locals = getattr(method, "locals", [])
-
-            local_vars: List[Any] = [receiver]
-            local_vars.extend(args)
-            if len(args) < len(params):
-                local_vars.extend([None] * (len(params) - len(args)))
-            local_vars.extend([None] * len(declared_locals))
-
-            callee_frame = StackFrame(
-                instructions=method.instructions,
-                pc=0,
-                constants=getattr(method, "constants", self.constants),
-                strings=getattr(
-                    method,
-                    "string_table",
-                    getattr(method, "strings", self.string_table),
-                ),
-                local_vars=local_vars,
-                receiver=receiver,
-                caller_frame=self.current_frame,
-                method_name=method_name,
-                class_name=class_name,
-                is_block=False,
-                stack=[],
-            )
-            self._push_frame(callee_frame)
-
-            if not self._in_run_loop:
-                target_depth = len(self.call_stack) - 1
-                try:
-                    while len(self.call_stack) > target_depth and not self.halted:
-                        f = self.call_stack[-1]
-                        if f.is_exhausted:
-                            self._pop_frame(f.receiver)
-                            continue
-                        op, arg = f.instructions[f.pc]
-                        f.pc += 1
-                        self._execute_opcode(op, arg)
-                except NonLocalReturn as nlr:
-                    while self.call_stack and self.call_stack[-1] is not nlr.home_frame:
-                        popped = self.call_stack.pop()
-                        popped.is_active = False
-                    if self.call_stack and self.call_stack[-1] is nlr.home_frame:
-                        popped = self.call_stack.pop()
-                        popped.is_active = False
-                    if self.call_stack:
-                        self.call_stack[-1].stack.append(nlr.value)
-                    else:
-                        self._stack.append(nlr.value)
-                    if self.call_stack and nlr.home_frame in self.call_stack:
-                        raise
-                except Exception:
-                    if self.call_stack and getattr(self, "_last_failed_frame_info", None) is None:
-                        top_f = self.call_stack[-1]
-                        cls_obj = self.hierarchy.get(top_f.class_name) if top_f.class_name else None
-                        m_obj = cls_obj.get_method(top_f.method_name) if cls_obj else None
-                        var_names = ["self"] + list(getattr(m_obj, "params", []) or []) + list(getattr(m_obj, "locals", []) or [])
-                        local_map = {}
-                        for idx_l, lv in enumerate(top_f.local_vars):
-                            if idx_l == 0:
-                                continue
-                            v_name = var_names[idx_l] if idx_l < len(var_names) else f"local_{idx_l}"
-                            raw_v = lv.value if isinstance(lv, Cell) else lv
-                            local_map[str(v_name)] = repr(raw_v)[:120]
-                        self._last_failed_frame_info = {
-                            "failedClass": str(top_f.class_name or "<Chunk>"),
-                            "failedSelector": str(top_f.method_name or "<chunk>"),
-                            "bytecodeOffset": max(0, int(top_f.pc) - 1),
-                            "localBindings": local_map,
-                        }
-                    while len(self.call_stack) > target_depth:
-                        popped = self.call_stack.pop()
-                        popped.is_active = False
-                    raise
+            self._invoke_compiled_method(method, receiver, args, class_name, method_name)
 
         elif method is not None and callable(method):
             result = self._invoke_python_callable(method, receiver, args)
@@ -2964,59 +3183,119 @@ class ActorVM:
                 )
             else:
                 if receiver is not None:
-                    rcv_cls = getattr(receiver, "class_name", type(receiver).__name__)
-                    if callable(rcv_cls):
-                        rcv_cls = rcv_cls()
-                    self._last_unhandled_selector = f"{rcv_cls}>>{method_name}"
+                    rcv_cls = self._get_class_name(receiver)
+                    hint = self._suggest_close_selectors(rcv_cls, method_name)
+                    hint_suffix = f" (did you mean: {', '.join(repr(h) for h in hint)}?)" if hint else ""
+                    self._last_unhandled_selector = f"{rcv_cls}>>{method_name}{hint_suffix}"
+                    if self.strict_dispatch:
+                        raise AttributeError(
+                            f"MessageNotUnderstoodError: '{rcv_cls}' has no selector '{method_name}'{hint_suffix}"
+                        )
+                elif self.strict_dispatch:
+                    raise AttributeError(
+                        f"MessageNotUnderstoodError: 'UndefinedObject' (`nil`) has no selector '{method_name}'"
+                    )
                 self.stack.append(None)
+
+    def _suggest_close_selectors(self, class_name: str, method_name: str) -> List[str]:
+        """Collect valid selectors on `class_name` lineage and suggest close fuzzy matches."""
+        known: set[str] = set()
+        cur = class_name
+        visited: set[str] = set()
+        while cur and cur not in visited and hasattr(self.hierarchy, "get"):
+            visited.add(cur)
+            cls_obj = self.hierarchy.get(cur)
+            if cls_obj is None:
+                break
+            known.update(getattr(cls_obj, "_class_methods", {}).keys())
+            bases = getattr(cls_obj, "_bases", ())
+            cur = bases[0] if bases else ""
+        if not known:
+            return []
+        return difflib.get_close_matches(method_name, sorted(known), n=3, cutoff=0.58)
+
+    def _invoke_compiled_method(
+        self,
+        method: Any,
+        receiver: Any,
+        args: List[Any],
+        class_name: str,
+        method_name: str,
+    ) -> None:
+        """Push a `StackFrame` for `CompiledMethod` and run nested loop if outside `run()`."""
+        params = getattr(method, "params", [])
+        declared_locals = getattr(method, "locals", [])
+
+        local_vars: List[Any] = [receiver]
+        local_vars.extend(args)
+        if len(args) < len(params):
+            local_vars.extend([None] * (len(params) - len(args)))
+        local_vars.extend([None] * len(declared_locals))
+
+        callee_frame = StackFrame(
+            instructions=method.instructions,
+            pc=0,
+            constants=getattr(method, "constants", self.constants),
+            strings=getattr(
+                method,
+                "string_table",
+                getattr(method, "strings", self.string_table),
+            ),
+            local_vars=local_vars,
+            receiver=receiver,
+            caller_frame=self.current_frame,
+            method_name=method_name,
+            class_name=class_name,
+            is_block=False,
+            stack=[],
+        )
+        self._push_frame(callee_frame)
+
+        if not self._in_run_loop:
+            target_depth = len(self.call_stack) - 1
+            while len(self.call_stack) > target_depth and not self.halted:
+                try:
+                    while len(self.call_stack) > target_depth and not self.halted:
+                        f = self.call_stack[-1]
+                        if f.is_exhausted:
+                            self._pop_frame(f.receiver)
+                            continue
+                        op, arg = f.instructions[f.pc]
+                        f.pc += 1
+                        self._execute_opcode(op, arg)
+                except NonLocalReturn as nlr:
+                    home_idx = next(
+                        (i for i in range(len(self.call_stack) - 1, -1, -1) if self.call_stack[i] is nlr.home_frame),
+                        None,
+                    )
+                    if home_idx is None or home_idx < target_depth:
+                        while len(self.call_stack) > target_depth:
+                            popped = self.call_stack.pop()
+                            popped.is_active = False
+                        raise
+                    while len(self.call_stack) > home_idx:
+                        popped = self.call_stack.pop()
+                        popped.is_active = False
+                    if self.call_stack:
+                        self.call_stack[-1].stack.append(nlr.value)
+                    else:
+                        self._stack.append(nlr.value)
+                except Exception as exc:
+                    if self._try_unwind_to_handler(exc, min_depth=target_depth):
+                        continue
+                    if self.call_stack and getattr(self, "_last_failed_frame_info", None) is None:
+                        self._last_failed_frame_info = self._capture_failed_stack_info()
+                    while len(self.call_stack) > target_depth:
+                        popped = self.call_stack.pop()
+                        popped.is_active = False
+                    raise
 
     def _dispatch_int_point3d(self, x: int, yv: Any, zv: Any) -> None:
         int_cls = self.hierarchy.get("Int")
         if int_cls and int_cls.has_method("point3D"):
             m = int_cls.get_method("point3D")
             if isinstance(m, CompiledMethod):
-                local_vars = [x, yv, zv, None]
-                callee_frame = StackFrame(
-                    instructions=m.instructions,
-                    pc=0,
-                    constants=m.constants or self.constants,
-                    strings=m.string_table or self.string_table,
-                    local_vars=local_vars,
-                    receiver=x,
-                    caller_frame=self.current_frame,
-                    method_name="point3D",
-                    class_name="Int",
-                    is_block=False,
-                    stack=[],
-                )
-                self._push_frame(callee_frame)
-                if not self._in_run_loop:
-                    target_depth = len(self.call_stack) - 1
-                    try:
-                        while len(self.call_stack) > target_depth and not self.halted:
-                            f = self.call_stack[-1]
-                            if f.is_exhausted:
-                                self._pop_frame(f.receiver)
-                                continue
-                            op, arg = f.instructions[f.pc]
-                            f.pc += 1
-                            self._execute_opcode(op, arg)
-                    except NonLocalReturn as nlr:
-                        while (
-                            self.call_stack
-                            and self.call_stack[-1] is not nlr.home_frame
-                        ):
-                            popped = self.call_stack.pop()
-                            popped.is_active = False
-                        if self.call_stack and self.call_stack[-1] is nlr.home_frame:
-                            popped = self.call_stack.pop()
-                            popped.is_active = False
-                        if self.call_stack:
-                            self.call_stack[-1].stack.append(nlr.value)
-                        else:
-                            self._stack.append(nlr.value)
-                        if self.call_stack and nlr.home_frame in self.call_stack:
-                            raise
+                self._invoke_compiled_method(m, x, [yv, zv], "Int", "point3D")
                 return
         pt = Point3D(x=x, y=yv, z=zv)
         self.stack.append(pt)
@@ -3042,10 +3321,17 @@ class ActorVM:
     def _call_block_closure(self, closure: BlockClosure, args: List[Any]) -> Any:
         """Invoke a block closure synchronously, properly handling non-local return unwinding."""
         desc = closure.descriptor
-        desc_locals = getattr(desc, "locals", [])
+        desc_params = getattr(desc, "params", []) or []
+        desc_locals = getattr(desc, "locals", []) or []
+        n_params = len(desc_params)
+        norm_args = (
+            list(args) + [None] * (n_params - len(args))
+            if len(args) < n_params
+            else list(args[:n_params])
+        )
 
         block_locals: List[Any] = [closure.receiver]
-        block_locals.extend(args)
+        block_locals.extend(norm_args)
         block_locals.extend([None] * len(desc_locals))
 
         for inner_slot, cell in closure.captured_cells.items():
@@ -3074,20 +3360,28 @@ class ActorVM:
 
         target_depth = len(self.call_stack) - 1
         while len(self.call_stack) > target_depth and not self.halted:
-            f = self.call_stack[-1]
-            if f.is_exhausted:
-                self._pop_frame(None)
-                continue
-            op, arg = f.instructions[f.pc]
-            f.pc += 1
-            self._execute_opcode(op, arg)
+            try:
+                f = self.call_stack[-1]
+                if f.is_exhausted:
+                    self._pop_frame(None)
+                    continue
+                op, arg = f.instructions[f.pc]
+                f.pc += 1
+                self._execute_opcode(op, arg)
+            except Exception as exc:
+                if not self._try_unwind_to_handler(exc, min_depth=target_depth):
+                    raise
 
         return self.stack.pop() if self.stack else None
 
     def _get_class_name(self, receiver: Any) -> str:
         """Extract Actor class name string from any receiver object."""
         if receiver is None:
-            return "Object"
+            return "UndefinedObject"
+        if isinstance(receiver, BlockClosure):
+            return "Block"
+        if isinstance(receiver, Symbol):
+            return "Symbol"
         if hasattr(receiver, "class_name"):
             cn = receiver.class_name
             return cn() if callable(cn) else str(cn)
@@ -3214,16 +3508,25 @@ class ActorVM:
         pass_receiver: Optional[bool] = None
         try:
             sig = inspect.signature(func)
-            param_names = list(sig.parameters.keys())
+            params_list = list(sig.parameters.values())
+            pos_params = [
+                p for p in params_list
+                if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+            ]
+            req_pos = sum(1 for p in pos_params if p.default is inspect.Parameter.empty)
+            max_pos = len(pos_params)
             has_varargs = any(
-                p.kind == inspect.Parameter.VAR_POSITIONAL for p in sig.parameters.values()
+                p.kind == inspect.Parameter.VAR_POSITIONAL for p in params_list
             )
-            if param_names and param_names[0] in ("self", "receiver", "this"):
+            if pos_params and pos_params[0].name in ("self", "receiver", "this", "obj"):
                 pass_receiver = True
-            elif not has_varargs and len(param_names) == len(args) + 1:
-                pass_receiver = True
-            elif not has_varargs and len(param_names) == len(args):
-                pass_receiver = False
+            elif not has_varargs:
+                fits_with_recv = req_pos <= len(args) + 1 <= max_pos
+                fits_without_recv = req_pos <= len(args) <= max_pos
+                if fits_with_recv and not fits_without_recv:
+                    pass_receiver = True
+                elif fits_without_recv and not fits_with_recv:
+                    pass_receiver = False
         except (ValueError, TypeError):
             pass_receiver = None
 
@@ -3245,63 +3548,106 @@ class ActorVM:
     # =========================================================================
 
     def _split_chunks_safely(self, source: str) -> List[str]:
-        """Split Actor source on top-level `!!` delimiters outside string literals and comments."""
+        """Split Actor source on top-level `!!` delimiters outside triple/single/raw strings and comments."""
+        from actorii.parser import _decode_string_literal, _decode_triple_quoted_string
+
         chunks: List[str] = []
-        buf: List[str] = []
-        i = 0
         n = len(source)
-        in_str: Optional[str] = None
-        comment_depth = 0
+        chunk_start = 0
+        i = 0
         while i < n:
             ch = source[i]
             nxt = source[i + 1] if i + 1 < n else ""
-            if in_str is not None:
-                buf.append(ch)
-                if ch == "\\" and i + 1 < n:
-                    buf.append(nxt)
-                    i += 2
-                    continue
-                if ch == in_str:
-                    in_str = None
-                i += 1
-                continue
-            if comment_depth > 0:
-                buf.append(ch)
-                if ch == "/" and nxt == "*":
-                    buf.append(nxt)
-                    comment_depth += 1
-                    i += 2
-                    continue
-                if ch == "*" and nxt == "/":
-                    buf.append(nxt)
-                    comment_depth -= 1
-                    i += 2
-                    continue
-                i += 1
-                continue
+            # Nested block comments: /* ... */
             if ch == "/" and nxt == "*":
-                buf.append(ch)
-                buf.append(nxt)
-                comment_depth += 1
+                depth = 1
                 i += 2
+                while i < n and depth > 0:
+                    c2 = source[i : i + 2]
+                    if c2 == "/*":
+                        depth += 1
+                        i += 2
+                    elif c2 == "*/":
+                        depth -= 1
+                        i += 2
+                    else:
+                        i += 1
                 continue
+            # Line comments: // ...
+            if ch == "/" and nxt == "/":
+                nl = source.find("\n", i + 2)
+                i = nl + 1 if nl != -1 else n
+                continue
+            # Quoted symbol #'...' or hash line comment
+            if ch == "#":
+                if nxt == "'":
+                    try:
+                        _, i = _decode_string_literal(source, i + 1, "'")
+                    except SyntaxError:
+                        i = n
+                    continue
+                if nxt in ("(", "[", "{") or nxt.isalpha() or nxt in ("_", "?", "+", "-", "*", "/", "<", ">", "=", "^", "@", "~"):
+                    i += 1
+                    continue
+                nl = source.find("\n", i + 1)
+                i = nl + 1 if nl != -1 else n
+                continue
+            # 1993 %''' and %"..." / %'...'
+            if ch == "%":
+                if source[i : i + 4] == "%'''":
+                    i += 4
+                    continue
+                if nxt in ('"', "'"):
+                    try:
+                        _, i = _decode_string_literal(source, i + 1, nxt, is_c_string=True)
+                    except SyntaxError:
+                        i = n
+                    continue
+            # Rust-style raw delimited strings r#"..."# / r"..." / r"""..."""
+            if ch in ("r", "R") and i + 1 < n and source[i + 1] in ('"', "#"):
+                hashes = 0
+                k = i + 1
+                while k < n and source[k] == "#":
+                    hashes += 1
+                    k += 1
+                if k < n and source[k] == '"':
+                    if hashes == 0 and source[k : k + 3] == '"""':
+                        end_q = source.find('"""', k + 3)
+                        i = (end_q + 3) if end_q != -1 else n
+                        continue
+                    close_seq = '"' + ("#" * hashes)
+                    end_q = source.find(close_seq, k + 1)
+                    i = (end_q + len(close_seq)) if end_q != -1 else n
+                    continue
+            # Triple-quoted or single-quoted strings
             if ch in ('"', "'"):
-                in_str = ch
-                buf.append(ch)
-                i += 1
+                q3 = ch * 3
+                if source[i : i + 3] == q3:
+                    try:
+                        _, i = _decode_triple_quoted_string(source, i, q3)
+                    except SyntaxError:
+                        i = n
+                    continue
+                if source[i : i + 3] == "'\\'":
+                    i += 3
+                    continue
+                try:
+                    _, i = _decode_string_literal(source, i, ch, is_c_string=False)
+                except SyntaxError:
+                    i = n
                 continue
+            # Top-level `!!` chunk delimiter
             if ch == "!" and nxt == "!":
-                piece = "".join(buf).strip()
+                piece = source[chunk_start:i].strip()
                 if piece:
                     chunks.append(piece)
-                buf = []
                 i += 2
                 while i < n and source[i] == "!":
                     i += 1
+                chunk_start = i
                 continue
-            buf.append(ch)
             i += 1
-        tail = "".join(buf).strip()
+        tail = source[chunk_start:].strip()
         if tail:
             chunks.append(tail)
         return chunks
@@ -3364,6 +3710,7 @@ class ActorVM:
                 try:
                     for node in nodes:
                         if isinstance(node, ClassDefNode):
+                            self._current_compilation_class = node.name
                             super_name = node.super_name or "Object"
                             if node.name == super_name:
                                 raise ValueError(f"Cyclic self-inheritance detected for class '{node.name}'")
@@ -3396,6 +3743,8 @@ class ActorVM:
                                         )
                                 else:
                                     cls.ivars = list(getattr(node, "ivars", []))
+                            if getattr(node, "ivar_types", None):
+                                cls.ivar_types = dict(getattr(node, "ivar_types"))  # type: ignore[attr-defined]
                             for m in getattr(node, "methods", []):
                                 cm = self.compile_method_node(m, class_name=node.name)
                                 self._validate_and_attach_method(cls, cm)
@@ -3436,6 +3785,41 @@ class ActorVM:
 
                 if stmt_nodes:
                     insts, consts, strings = compile_to_bytecode(stmt_nodes)
+                    if self.guardrails_enabled or self.protect_system_classes:
+                        from actorii.guardrails.judge import ActorCodeJudge
+                        from actorii.guardrails.linter import (
+                            ActorGuardrailError,
+                            ActorLinter,
+                            ProtectedClassError,
+                            RiskTier,
+                        )
+
+                        chunk_cm = CompiledMethod(
+                            name="<chunk>",
+                            class_name="<Chunk>",
+                            params=[],
+                            locals=[],
+                            instructions=insts,
+                            constants=consts,
+                            string_table=strings,
+                        )
+                        chunk_linter = ActorLinter(
+                            self,
+                            strict_ivars=self.strict_ivars if self.guardrails_enabled else False,
+                            protect_system_classes=self.protect_system_classes,
+                        )
+                        chunk_report = chunk_linter.lint_method(chunk_cm, class_name="<Chunk>")
+                        for err in chunk_report.errors:
+                            if err.code == "SYS_PROTECTED_CLASS":
+                                raise ProtectedClassError(err.message)
+                            if err.code == "SYS_PROTECTED_SINGLETON":
+                                raise ProtectedClassError(
+                                    f"ProtectedSingletonError: {err.message.replace(' protected ', ' locked ')}"
+                                )
+                        if self.guardrails_enabled and chunk_report.errors:
+                            raise ActorGuardrailError(
+                                f"Guardrail blocked <Chunk>: {'; '.join(e.message for e in chunk_report.errors)}"
+                            )
                     if (
                         len(insts) >= 2
                         and insts[-2][0] == Opcode.POP
@@ -3466,23 +3850,7 @@ class ActorVM:
                         self._last_popped = None
         except Exception:
             if self.call_stack and getattr(self, "_last_failed_frame_info", None) is None:
-                top_f = self.call_stack[-1]
-                cls_obj = self.hierarchy.get(top_f.class_name) if top_f.class_name else None
-                m_obj = cls_obj.get_method(top_f.method_name) if cls_obj else None
-                var_names = ["self"] + list(getattr(m_obj, "params", []) or []) + list(getattr(m_obj, "locals", []) or [])
-                local_map = {}
-                for idx_l, lv in enumerate(top_f.local_vars):
-                    if idx_l == 0:
-                        continue
-                    v_name = var_names[idx_l] if idx_l < len(var_names) else f"local_{idx_l}"
-                    raw_v = lv.value if isinstance(lv, Cell) else lv
-                    local_map[str(v_name)] = repr(raw_v)[:120]
-                self._last_failed_frame_info = {
-                    "failedClass": str(top_f.class_name or "<Chunk>"),
-                    "failedSelector": str(top_f.method_name or "<chunk>"),
-                    "bytecodeOffset": max(0, int(top_f.pc) - 1),
-                    "localBindings": local_map,
-                }
+                self._last_failed_frame_info = self._capture_failed_stack_info()
             raise
         finally:
             self.last_eval_opcodes = total_chunk_opcodes
@@ -3528,13 +3896,10 @@ class ActorVM:
         for arg in arguments:
             self.stack.append(arg)
         desc = {"method": selector, "args": len(arguments)}
-        if desc not in self.constants:
-            self.constants.append(desc)
-        const_idx = self.constants.index(desc)
         prev_in_run_loop = self._in_run_loop
         self._in_run_loop = False
         try:
-            self._handle_call_method(const_idx)
+            self._handle_call_method(desc)
         finally:
             self._in_run_loop = prev_in_run_loop
         return self.stack.pop() if self.stack else None
@@ -3629,17 +3994,24 @@ class ActorVM:
                 src = cleaned_chunk[m_def.start() :].strip()
                 if not src.endswith("!!"):
                     src = src.rstrip("!") + "!!"
+        eff_locals = getattr(compiler, "last_effective_locals", None)
+        if eff_locals is None:
+            eff_locals = list(getattr(node, "locals", []))
         cm = CompiledMethod(
             name=node.name,
             class_name=class_name,
             params=list(node.params),
-            locals=list(getattr(node, "locals", [])),
+            locals=list(eff_locals),
             instructions=list(compiler.instructions),
             constants=list(compiler.constants),
             string_table=list(compiler.string_table),
             receiver=getattr(node, "receiver", "self") or "self",
             is_action=getattr(node, "is_action", False),
             source=src,
+            line_table=list(getattr(compiler, "line_table", [])),
+            param_types=dict(getattr(node, "param_types", {}) or {}),
+            local_types=dict(getattr(node, "local_types", {}) or {}),
+            return_type=getattr(node, "return_type", None),
         )
         return cm
 
@@ -3747,10 +4119,268 @@ class ActorVM:
         If `shadow_only=True`, executes in speculative dry-run mode (blocking Tier 2 bridge
         side-effects and always rolling back state after returning the result).
         """
-        with self._execution_scope():
-            return self._eval_transactional_impl(
-                source, max_opcodes=max_opcodes, shadow_only=shadow_only
+        with self._shared_lock:
+            with self._execution_scope():
+                return self._eval_transactional_impl(
+                    source, max_opcodes=max_opcodes, shadow_only=shadow_only
+                )
+
+    def _fast_memory_checkpoint(self) -> Dict[str, Any]:
+        """Fast in-memory object-graph checkpoint (avoids full-image JSON serialization & object aliasing)."""
+        classes_snap: Dict[str, Tuple[ActorClass, tuple, List[str], Dict[str, Any], Dict[str, Any], Dict[str, Any], Optional[Any]]] = {}
+        for cname, cls in self.hierarchy._classes.items():
+            classes_snap[cname] = (
+                cls,
+                tuple(getattr(cls, "_bases", ())),
+                list(getattr(cls, "ivars", [])),
+                dict(getattr(cls, "_class_methods", {})),
+                dict(getattr(cls, "_methods", {})),
+                dict(getattr(cls, "_class_fields", {})),
+                getattr(cls, "_parent", None),
             )
+        actor_pool = self.global_vars.get("Actor")
+        actor_storage = dict(actor_pool._storage) if isinstance(actor_pool, ActorDictionary) else None
+        actor_raw = dict(actor_pool) if isinstance(actor_pool, dict) else None
+        globals_snap = dict(self.global_vars)
+
+        obj_states: Dict[int, Tuple[Any, str, Any]] = {}
+
+        def _visit(val: Any) -> None:
+            if val is None or isinstance(val, (bool, int, float, str, bytes, CompiledMethod)):
+                return
+            vid = id(val)
+            if vid in obj_states:
+                return
+            if isinstance(val, ActorClass):
+                return
+            if isinstance(val, Cell):
+                obj_states[vid] = (val, "cell", val.value)
+                _visit(val.value)
+                return
+            if isinstance(val, BlockClosure):
+                obj_states[vid] = (val, "closure", dict(val.captured_cells))
+                for cell in val.captured_cells.values():
+                    _visit(cell)
+                _visit(val.receiver)
+                return
+            if hasattr(val, "_bridge_specs"):
+                f_copy = dict(getattr(val, "_fields", {}))
+                obj_states[vid] = (val, "bridge", f_copy)
+                for fv in f_copy.values():
+                    _visit(fv)
+                return
+            if isinstance(val, Dictionary):
+                f_copy = dict(getattr(val, "_fields", {}))
+                ent_copy = dict(val._entries)
+                km_copy = dict(val._key_map)
+                obj_states[vid] = (val, "dict_actor", (f_copy, ent_copy, km_copy, dict(val._methods), set(val._instance_methods), val._parent))
+                for fv in f_copy.values():
+                    _visit(fv)
+                for ek, ev in ent_copy.items():
+                    _visit(ek)
+                    _visit(ev)
+                return
+            if isinstance(val, ActorSet):
+                f_copy = dict(getattr(val, "_fields", {}))
+                el_copy = list(val._elements)
+                obj_states[vid] = (val, "set_actor", (f_copy, el_copy, dict(val._methods), set(val._instance_methods), val._parent))
+                for fv in f_copy.values():
+                    _visit(fv)
+                for item in el_copy:
+                    _visit(item)
+                return
+            if isinstance(val, ActorIndexedCollection):
+                f_copy = dict(getattr(val, "_fields", {}))
+                lst_copy = list(val)
+                obj_states[vid] = (val, "list_actor", (f_copy, lst_copy, dict(val._methods), set(val._instance_methods), val._parent))
+                for fv in f_copy.values():
+                    _visit(fv)
+                for item in lst_copy:
+                    _visit(item)
+                return
+            if isinstance(val, ActorObject):
+                f_copy = dict(getattr(val, "_fields", {}))
+                extra: Dict[str, Any] = {}
+                if isinstance(val, Point3D):
+                    extra = {"x": val.x, "y": val.y, "z": val.z}
+                elif isinstance(val, Point):
+                    extra = {"x": val.x, "y": val.y}
+                elif isinstance(val, Rect):
+                    extra = {"left": val.left, "top": val.top, "right": val.right, "bottom": val.bottom}
+                elif isinstance(val, Interval):
+                    extra = {"start": val.start, "stop": val.stop, "step": val.step}
+                elif isinstance(val, WindowsObject):
+                    for ui_attr in ("title", "text", "label", "checked", "visible", "enabled", "width", "height", "x", "y"):
+                        if hasattr(val, ui_attr):
+                            extra[ui_attr] = getattr(val, ui_attr)
+                    if hasattr(val, "children") and isinstance(val.children, list):
+                        extra["children"] = list(val.children)
+                obj_states[vid] = (
+                    val,
+                    "actor_obj",
+                    (f_copy, dict(val._methods), set(val._instance_methods), val._parent, extra),
+                )
+                for fv in f_copy.values():
+                    _visit(fv)
+                for ev in extra.values():
+                    _visit(ev)
+                return
+            if isinstance(val, list):
+                lst_copy = list(val)
+                obj_states[vid] = (val, "py_list", lst_copy)
+                for item in lst_copy:
+                    _visit(item)
+                return
+            if isinstance(val, dict) and not isinstance(val, ActorDictionary):
+                d_copy = dict(val)
+                obj_states[vid] = (val, "py_dict", d_copy)
+                for dk, dv in d_copy.items():
+                    _visit(dk)
+                    _visit(dv)
+                return
+            if isinstance(val, set):
+                s_copy = set(val)
+                obj_states[vid] = (val, "py_set", s_copy)
+                for item in s_copy:
+                    _visit(item)
+
+        for gv in globals_snap.values():
+            if gv is not actor_pool:
+                _visit(gv)
+        if actor_storage is not None:
+            for av in actor_storage.values():
+                _visit(av)
+        elif actor_raw is not None:
+            for av in actor_raw.values():
+                _visit(av)
+        for frame in self.call_stack:
+            _visit(frame.receiver)
+            for lv in frame.local_vars:
+                _visit(lv)
+            for sv in frame.stack:
+                _visit(sv)
+        for sv in self.stack:
+            _visit(sv)
+
+        return {
+            "classes": classes_snap,
+            "globals": globals_snap,
+            "actor_pool": actor_pool,
+            "actor_storage": actor_storage,
+            "actor_raw": actor_raw,
+            "objects": obj_states,
+            "call_stack": list(self.call_stack),
+            "stack": list(self.stack),
+            "cur_comp_cls": self._current_compilation_class,
+        }
+
+    def _fast_memory_restore(self, ckpt: Dict[str, Any]) -> None:
+        """Restore VM state in-place from `_fast_memory_checkpoint()` preserving exact object identities."""
+        from actorii.core import _bump_hierarchy_epoch
+
+        classes_snap = ckpt["classes"]
+        self.hierarchy._classes.clear()
+        for cname, (cls, bases, ivars, c_methods, methods, c_fields, parent) in classes_snap.items():
+            cls._bases = bases
+            cls.ivars = list(ivars)
+            cls._class_methods = dict(c_methods)
+            cls._methods = dict(methods)
+            cls._class_fields = dict(c_fields)
+            cls._parent = parent
+            self.hierarchy._classes[cname] = cls
+        _bump_hierarchy_epoch()
+
+        actor_pool = ckpt["actor_pool"]
+        if isinstance(actor_pool, ActorDictionary) and ckpt["actor_storage"] is not None:
+            actor_pool._storage.clear()
+            actor_pool._storage.update(ckpt["actor_storage"])
+            dict.clear(actor_pool)
+            if ckpt["actor_raw"] is not None:
+                dict.update(actor_pool, ckpt["actor_raw"])
+            for v in actor_pool._storage.values():
+                target_py = getattr(v, "_target", None)
+                if target_py is not None and hasattr(target_py, "clear_shadow_vfs"):
+                    target_py.clear_shadow_vfs()
+        elif isinstance(actor_pool, dict) and ckpt["actor_raw"] is not None:
+            actor_pool.clear()
+            actor_pool.update(ckpt["actor_raw"])
+
+        self.global_vars.clear()
+        self.global_vars.update(ckpt["globals"])
+
+        for _vid, (obj, kind, payload) in ckpt["objects"].items():
+            if kind == "cell":
+                obj.value = payload
+            elif kind == "closure":
+                obj.captured_cells.clear()
+                obj.captured_cells.update(payload)
+            elif kind == "bridge":
+                obj._fields = dict(payload)
+                target_py = getattr(obj, "_target", None)
+                if target_py is not None and hasattr(target_py, "clear_shadow_vfs"):
+                    target_py.clear_shadow_vfs()
+            elif kind == "dict_actor":
+                f_copy, ent_copy, km_copy, m_copy, im_copy, parent = payload
+                obj._fields = dict(f_copy)
+                obj._entries = dict(ent_copy)
+                obj._key_map = dict(km_copy)
+                obj._methods = dict(m_copy)
+                obj._instance_methods = set(im_copy)
+                obj._parent = parent
+            elif kind == "set_actor":
+                f_copy, el_copy, m_copy, im_copy, parent = payload
+                obj._fields = dict(f_copy)
+                obj._elements = list(el_copy)
+                obj._set = set()
+                for elem in obj._elements:
+                    try:
+                        obj._set.add(elem)
+                    except TypeError:
+                        pass
+                obj._methods = dict(m_copy)
+                obj._instance_methods = set(im_copy)
+                obj._parent = parent
+            elif kind == "list_actor":
+                f_copy, lst_copy, m_copy, im_copy, parent = payload
+                obj._fields = dict(f_copy)
+                obj[:] = list(lst_copy)
+                obj._methods = dict(m_copy)
+                obj._instance_methods = set(im_copy)
+                obj._parent = parent
+            elif kind == "actor_obj":
+                f_copy, m_copy, im_copy, parent, extra = payload
+                obj._fields = dict(f_copy)
+                obj._methods = dict(m_copy)
+                obj._instance_methods = set(im_copy)
+                obj._parent = parent
+                for attr_k, attr_v in extra.items():
+                    if attr_k == "children":
+                        obj.children = list(attr_v)
+                    else:
+                        try:
+                            setattr(obj, attr_k, attr_v)
+                        except Exception:
+                            pass
+                if hasattr(obj, "_memory") and "memory" in obj._fields:
+                    obj._memory = obj._fields["memory"]
+                if hasattr(obj, "_history") and "history" in obj._fields:
+                    obj._history = obj._fields["history"]
+                if hasattr(obj, "_tools") and "tools" in obj._fields:
+                    obj._tools = obj._fields["tools"]
+            elif kind == "py_list":
+                obj[:] = list(payload)
+            elif kind == "py_dict":
+                obj.clear()
+                obj.update(payload)
+            elif kind == "py_set":
+                obj.clear()
+                obj.update(payload)
+
+        self.call_stack = list(ckpt["call_stack"])
+        for f in self.call_stack:
+            f.is_active = True
+        self.stack = list(ckpt["stack"])
+        self._current_compilation_class = ckpt["cur_comp_cls"]
 
     def _eval_transactional_impl(
         self,
@@ -3759,134 +4389,9 @@ class ActorVM:
         max_opcodes: Optional[int] = None,
         shadow_only: bool = False,
     ) -> Any:
-        """Transactional evaluation body (runs in the caller's execution fiber)."""
+        """Transactional evaluation body using fast in-memory CoW/undo checkpointing."""
         self._last_unhandled_selector = None
-        checkpoint = self.snapshot_to_dict()
-        # Preserve live Python bridge classes and ActorBridgeObject wrappers across rollback
-        saved_bridge_classes = {
-            cname: cls
-            for cname, cls in self.hierarchy._classes.items()
-            if getattr(cls, "is_bridge_class", False)
-        }
-        saved_bridge_objects = {}
-        saved_bridge_by_id = {}
-        saved_live_objects = {}
-        saved_live_by_id = {}
-        actor_dict = self.global_vars.get("Actor", {})
-        if isinstance(actor_dict, dict):
-            def _collect_nested_bridges(val: Any, seen_scan: set[int]) -> None:
-                if id(val) in seen_scan:
-                    return
-                seen_scan.add(id(val))
-                if hasattr(val, "_bridge_specs") and hasattr(val, "obj_id"):
-                    saved_bridge_by_id[str(val.obj_id)] = val
-                    return
-                if isinstance(val, ActorObject) and not isinstance(val, ActorClass):
-                    for fv in getattr(val, "_fields", {}).values():
-                        _collect_nested_bridges(fv, seen_scan)
-                elif isinstance(val, list):
-                    for item in val:
-                        _collect_nested_bridges(item, seen_scan)
-                elif isinstance(val, dict):
-                    for dv in val.values():
-                        _collect_nested_bridges(dv, seen_scan)
-                elif hasattr(val, "_items") and isinstance(getattr(val, "_items"), list):
-                    _collect_nested_bridges(val._items, seen_scan)
-                elif hasattr(val, "_data") and isinstance(getattr(val, "_data"), dict):
-                    _collect_nested_bridges(val._data, seen_scan)
-
-            scan_seen: set[int] = set()
-            for k, v in actor_dict.items():
-                if hasattr(v, "_bridge_specs"):
-                    saved_bridge_objects[k] = (v, dict(getattr(v, "_fields", {})))
-                    if hasattr(v, "obj_id"):
-                        saved_bridge_by_id[str(v.obj_id)] = v
-                elif isinstance(v, ActorObject) and not isinstance(v, ActorClass):
-                    saved_live_objects[k] = v
-                    if hasattr(v, "obj_id"):
-                        saved_live_by_id[str(v.obj_id)] = v
-                    _collect_nested_bridges(v, scan_seen)
-
-        saved_call_stack = list(self.call_stack)
-        saved_stack = list(self.stack)
-
-        def _restore_all() -> None:
-            def _rebind_ref(val: Any, seen: set[int]) -> Any:
-                if isinstance(val, ActorObject) and not isinstance(val, ActorClass):
-                    oid = str(getattr(val, "obj_id", ""))
-                    if oid in saved_bridge_by_id:
-                        return saved_bridge_by_id[oid]
-                    if oid in saved_live_by_id:
-                        return saved_live_by_id[oid]
-                    if id(val) not in seen:
-                        seen.add(id(val))
-                        for nfk, nfv in list(getattr(val, "_fields", {}).items()):
-                            val._fields[nfk] = _rebind_ref(nfv, seen)
-                    return val
-                if isinstance(val, list):
-                    if id(val) not in seen:
-                        seen.add(id(val))
-                        for idx, item in enumerate(val):
-                            val[idx] = _rebind_ref(item, seen)
-                    return val
-                if isinstance(val, dict):
-                    if id(val) not in seen:
-                        seen.add(id(val))
-                        for dk, dv in list(val.items()):
-                            val[dk] = _rebind_ref(dv, seen)
-                    return val
-                if hasattr(val, "_items") and isinstance(getattr(val, "_items"), list):
-                    _rebind_ref(val._items, seen)
-                    return val
-                if hasattr(val, "_data") and isinstance(getattr(val, "_data"), dict):
-                    _rebind_ref(val._data, seen)
-                    return val
-                return val
-
-            self.restore_from_dict(checkpoint, clear_existing=True)
-            self.call_stack = list(saved_call_stack)
-            for f in self.call_stack:
-                f.is_active = True
-            self.stack = list(saved_stack)
-            for cname, bcls in saved_bridge_classes.items():
-                self.hierarchy.register(bcls)
-                self.global_vars[cname] = bcls
-                if isinstance(self.global_vars.get("Actor"), dict):
-                    self.global_vars["Actor"][cname] = bcls
-            if isinstance(self.global_vars.get("Actor"), dict):
-                rebind_seen: set[int] = set()
-                for k, (bobj, fields_copy) in saved_bridge_objects.items():
-                    bobj._fields = {
-                        fk: _rebind_ref(fv, rebind_seen) for fk, fv in fields_copy.items()
-                    }
-                    target_py = getattr(bobj, "_target", None)
-                    if target_py is not None and hasattr(target_py, "clear_shadow_vfs"):
-                        target_py.clear_shadow_vfs()
-                    self.global_vars["Actor"][k] = bobj
-                for k, orig_obj in saved_live_objects.items():
-                    restored_obj = self.global_vars["Actor"].get(k)
-                    if isinstance(restored_obj, ActorObject):
-                        new_fields = {
-                            fk: _rebind_ref(fv, rebind_seen)
-                            for fk, fv in restored_obj._fields.items()
-                        }
-                        orig_obj._fields = new_fields
-                        restored_cls = self.hierarchy.get(orig_obj.class_name)
-                        if restored_cls is not None:
-                            orig_obj._parent = restored_cls
-                            orig_obj._methods = {
-                                m_k: m_v
-                                for m_k, m_v in orig_obj._methods.items()
-                                if m_k in getattr(orig_obj, "_instance_methods", set())
-                            }
-                            orig_obj.inherit_from(restored_cls)
-                        if hasattr(orig_obj, "_memory") and "memory" in orig_obj._fields:
-                            orig_obj._memory = orig_obj._fields["memory"]
-                        if hasattr(orig_obj, "_history") and "history" in orig_obj._fields:
-                            orig_obj._history = orig_obj._fields["history"]
-                        if hasattr(orig_obj, "_tools") and "tools" in orig_obj._fields:
-                            orig_obj._tools = orig_obj._fields["tools"]
-                        self.global_vars["Actor"][k] = orig_obj
+        ckpt = self._fast_memory_checkpoint()
 
         prev_max_opcodes = self.max_opcodes
         prev_shadow = self._in_shadow_run
@@ -3900,21 +4405,15 @@ class ActorVM:
             result = self.eval_chunk(source)
         except Exception:
             if self.call_stack and getattr(self, "_last_failed_frame_info", None) is None:
-                top_f = self.call_stack[-1]
-                self._last_failed_frame_info = {
-                    "failedClass": str(top_f.class_name or "<Chunk>"),
-                    "failedSelector": str(top_f.method_name or "<chunk>"),
-                    "bytecodeOffset": max(0, int(top_f.pc) - 1),
-                    "localBindings": {},
-                }
-            _restore_all()
+                self._last_failed_frame_info = self._capture_failed_stack_info()
+            self._fast_memory_restore(ckpt)
             raise
         finally:
             self.max_opcodes = prev_max_opcodes
             self._in_shadow_run = prev_shadow
 
         if shadow_only:
-            _restore_all()
+            self._fast_memory_restore(ckpt)
         return result
 
     def register_bridge(self, py_cls: Any, **kwargs: Any) -> ActorClass:

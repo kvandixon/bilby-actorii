@@ -26,6 +26,8 @@ from actorii.classes.agent import Agent
 from actorii.classes.collections import ActorArray, ActorOrderedCollection
 from actorii.classes.concurrency import ActorThreadPoolTwin
 from actorii.classes.dictionary import Dictionary
+from actorii.classes.stdlib import CodecBridge
+from actorii.classes.vats import VatSupervisorBridge
 from actorii.core import ActorClass, ActorObject, Symbol
 from actorii.guardrails.fileout import ActorFileOutManager
 from actorii.guardrails.linter import (
@@ -56,6 +58,7 @@ from actorii.harness.knobs import (
 from actorii.harness.memory_graph import ActorMemoryGraph
 from actorii.harness.telemetry import GLOBAL_TELEMETRY, summarize_actor_action_brief
 from actorii.harness.twins import (
+    GreenboneTwin,
     JetsonEdgeTwin,
     NetTransportBridge,
     NetworkTopologyBridge,
@@ -220,12 +223,33 @@ _TWIN_SCHEMA_REGISTRY: Dict[str, Dict[str, Any]] = {
             "`staticAudit(..., p, fn)!!`, `decompileFunction(..., p, fn)!!`, `detonateSandbox(..., p, 10, name)!!`"
         ),
     },
+    "Greenbone": {
+        "aliases": ("GVM",),
+        "keywords": (
+            "greenbone", "greenstone", "openvas", "gvm", "gvmd", "vulnerability", "vuln",
+            "cve", "cvss", "nvt", "scan", "scanner", "gmp", "security audit",
+        ),
+        "signature": (
+            "`Actor[#Greenbone]` (`#GVM`): `summary(Actor[#Greenbone])!!`, `feedStatus(...)!!`, "
+            "`listConfigs(...)!!`, `listPortLists(...)!!`, `listTargets(...)!!`, `listTasks(...)!!`, "
+            "`taskStatus(..., taskId)!!`, `getResults(..., taskOrReportId, minSeverity, maxRows)!!`, "
+            "`launchScan(..., name, hosts, config, portList, aliveTest)!!`, "
+            "`createTarget(..., name, hosts, portList, aliveTest)!!`, `createTask(..., name, targetId, config, scanner)!!`, "
+            "`startTask(..., taskId)!!`, `stopTask(..., taskId)!!`, `resumeTask(..., taskId)!!`, "
+            "`queryXml(..., \"<get_.../>\")!!`, `commandXml(..., \"<.../>\")!!`"
+        ),
+    },
     "Telegram": {
         "aliases": (),
-        "keywords": ("telegram", "bot", "sendphoto", "senddocument", "sendmessage", "photo", "notify", "alert"),
+        "keywords": (
+            "telegram", "bot", "sendphoto", "senddocument", "sendmessage", "photo",
+            "notify", "alert", "followup", "follow-up", "background", "watch", "later",
+        ),
         "signature": (
             "`Actor[#Telegram]`: `summary(...)!!`, `botInfo(...)!!`, `sendMessage(..., txt)!!`, "
-            "`sendToChat(..., cid, txt, tid)!!`, `sendPhoto(..., localPath, caption)!!`, `sendDocument(..., localPath, caption)!!`"
+            "`sendToChat(..., cid, txt, tid)!!`, `sendPhoto(..., localPath, caption)!!`, `sendDocument(..., localPath, caption)!!`, "
+            "`scheduleFollowup(..., delaySec, prompt, label)!!` (auto-check async jobs & push status later), "
+            "`listFollowups(...)!!`, `cancelFollowups(..., label)!!`"
         ),
     },
     "Bench": {
@@ -321,18 +345,48 @@ _TWIN_SCHEMA_REGISTRY: Dict[str, Dict[str, Any]] = {
     "Ops": {
         "aliases": (),
         "keywords": (
-            "log", "logs", "journal", "journalctl", "ansible", "playbook", "backup",
-            "service", "systemd", "facts", "host", "hosts", "sysadmin", "troubleshoot",
-            "httpcheck", "healthcheck", "cleanup", "valkyrie", "jetson", "ops",
+            "log", "logs", "logsm", "siem", "cursor", "tape", "journal", "journalctl",
+            "ansible", "playbook", "backup", "service", "systemd", "facts", "host",
+            "hosts", "sysadmin", "troubleshoot", "httpcheck", "healthcheck", "cleanup",
+            "valkyrie", "jetson", "ops",
         ),
         "signature": (
-            "`Actor[#Ops]` (OS-agnostic guarded host ops & Ansible): "
-            "`listHosts(Actor[#Ops])!!`, `hostFacts(Actor[#Ops], \"valkyrie\"|\"jetson\")!!`, "
+            "`Actor[#Ops]` (OS-agnostic guarded host ops, LogSM & Ansible): "
+            "`readJournalBatch(Actor[#Ops], host, afterCursor, maxEntries, unitsCsv, since, userScope)!!` (structured JSON + nextCursor), "
+            "`listLogsmAssets(Actor[#Ops], category)!!`, `readLogsmAsset(Actor[#Ops], relPath)!!`, "
             "`readLogs(Actor[#Ops], host, unit, lines, since, userScope)!!`, "
-            "`serviceStatus(Actor[#Ops], host, service, userScope)!!`, "
-            "`httpCheck(Actor[#Ops], url, timeoutSec)!!`, `listPlaybooks(Actor[#Ops])!!`, "
-            "`planPlaybook(Actor[#Ops], playbook, host, varsJson)!!` (--check --diff -> planToken), "
+            "`serviceStatus(Actor[#Ops], host, service, userScope)!!`, `hostFacts(Actor[#Ops], host)!!`, "
+            "`httpCheck(Actor[#Ops], url, timeoutSec)!!`, `listHosts(Actor[#Ops])!!`, `listPlaybooks(Actor[#Ops])!!`, "
+            "`planPlaybook(Actor[#Ops], playbook, host, varsJson)!!`, "
             "`applyPlaybook(Actor[#Ops], playbook, host, varsJson, planToken)!!`, `describe(...)!!`"
+        ),
+    },
+    "Codecs": {
+        "aliases": (),
+        "keywords": (
+            "json", "parsejson", "tojson", "csv", "base64", "sha256", "hmac",
+            "regex", "regexp", "pattern", "logsm", "siem", "codec", "codecs",
+        ),
+        "signature": (
+            "`Actor[#Codecs]` (Fast C-backed JSON, JSONL, Regex, CSV & SHA-256): "
+            "`parseJson(Actor[#Codecs], text)!!`, `parseJsonLines(Actor[#Codecs], jsonlText)!!`, `toJson(Actor[#Codecs], val, indent)!!`, "
+            "`regexMatch(Actor[#Codecs], pat, text)!!`, `regexSearch(Actor[#Codecs], pat, text)!!`, "
+            "`regexGroups(Actor[#Codecs], pat, text)!!` (returns Dictionary of named (?P<k>...) groups or nil), "
+            "`regexFindAll(Actor[#Codecs], pat, text)!!`, `regexReplace(Actor[#Codecs], pat, text, repl)!!`, "
+            "`sha256(Actor[#Codecs], text)!!`, `parseCsv(Actor[#Codecs], text, hasHeader)!!`, `describe(...)!!`"
+        ),
+    },
+    "Vats": {
+        "aliases": (),
+        "keywords": (
+            "vat", "vats", "actorref", "supervise", "isolated", "mailbox", "spawnvat",
+        ),
+        "signature": (
+            "`Actor[#Vats]` (Share-nothing isolated Actor Vats with private heaps): "
+            "`spawnVat(Actor[#Vats], name, initSource, supervisionPolicy, gasPerMsg)!!`, "
+            "`sendAsync(Actor[#Vats], vatOrRef, selector, argsArray)!!`, "
+            "`ask(Actor[#Vats], vatOrRef, selector, argsArray, timeoutMs)!!`, "
+            "`vatStatus(Actor[#Vats], name)!!`, `killVat(Actor[#Vats], name)!!`, `describe(...)!!`"
         ),
     },
 }
@@ -647,19 +701,29 @@ def _unwrap_xml_tool_call(text: str) -> str:
 
 
 _ACTOR_CODE_MARKER_RE = re.compile(
-    r"(?:\binherit\s*\(|\bnow\s*\(|\bDef\s+[A-Za-z_]|\bAction\s+[A-Za-z_]|:=|Actor\s*\[|#\s*\(|\bstoreScratch\s*\(|\breadScratch\s*\(|\bloop\b|\bendLoop\b|\bendif\b|\bnew\s*\(|\^[A-Za-z0-9_(\[\"#])"
+    r"(?:\bclass\s+[A-Za-z_]\w*(?:\s*\([^)]*\))?(?:\s*(?:#\(|\[)[^\]{]*[\])])?\s*\{|\binherit\s*\(|\bnow\s*\(|\bDef\s+[A-Za-z_]|\bAction\s+[A-Za-z_]|:=|Actor\s*\[|#\s*[\(\{]|\bstoreScratch\s*\(|\breadScratch\s*\(|\bloop\b|\bendLoop\b|\bendif\b|\bnew\s*\(|\^[A-Za-z0-9_(\[\"#])"
 )
 _ACTOR_CALL_RE = re.compile(r"^[A-Za-z_]\w*\s*\(.*\)\s*;?\s*!*$", flags=re.DOTALL)
 
 
 def _is_likely_actor_code(text: str) -> bool:
-    """Return True if `text` is 1993 Actor 4.1 code (including code with syntax/lint errors) rather than conversational prose."""
+    """Return True if `text` is Actor code (including code with syntax/lint errors) rather than conversational prose."""
     s = (text or "").strip()
     if not s:
         return False
-    if _ACTOR_CODE_MARKER_RE.search(s):
+    # If the reply is conversational English prose that merely quotes an inline `` `Actor[#Foo]` `` symbol in backticks
+    # (without starting as a backtick code block or ending in `!!` / `}` / `;`), strip inline backtick mentions first
+    # so English sentences aren't misclassified and fed into `parse_actor()`!
+    probe = s
+    if (
+        "`" in s
+        and not s.startswith("`")
+        and not s.endswith(("!!", "!!;", "}", "};"))
+    ):
+        probe = re.sub(r"`[^`\n]+`", " ", s)
+    if _ACTOR_CODE_MARKER_RE.search(probe):
         return True
-    if _ACTOR_CALL_RE.match(s):
+    if _ACTOR_CALL_RE.match(probe):
         return True
     if s.endswith("!!"):
         body = s[:-2].strip()
@@ -974,11 +1038,17 @@ def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
     if m:
         fence_lang = (m.group(1) or "").strip().lower()
         fenced = (m.group(2) or "").strip()
+        fenced_code_probe = re.sub(
+            r"(?:^|!!)[ \t]*`?[ \t]*COMPLETE\s*:.*$",
+            "!!",
+            fenced,
+            flags=re.IGNORECASE | re.DOTALL | re.MULTILINE,
+        ).strip()
         outside = (text[: m.start()] + "\n" + text[m.end() :]).strip()
         comp_match = re.search(r"^\s*`?\s*COMPLETE\s*:\s*(.+?)\s*`?\s*$", outside, flags=re.IGNORECASE | re.MULTILINE)
         is_actor_fence = (
             fence_lang not in _NON_ACTOR_FENCE_LANGS
-            and _is_likely_actor_code(fenced)
+            and (_is_likely_actor_code(fenced) or _is_likely_actor_code(fenced_code_probe))
             and (
                 fence_lang in ("actor", "act", "smalltalk")
                 or "!!" in fenced
@@ -987,13 +1057,22 @@ def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
                 or bool(re.search(r"\b(?:inherit|now|Def|storeScratch|readScratch)\b", fenced))
             )
         )
+        outside_is_planning_lead = bool(
+            outside
+            and not comp_match
+            and m.end() >= len(text.strip()) - 4
+            and (
+                _is_premature_action_promise_complete(outside)
+                or (len(outside) < 650 and bool(_INCOMPLETE_THOUGHT_RE.search(outside)))
+            )
+        )
         if comp_match and is_actor_fence:
-            code_part = fenced if fenced.endswith("!!") else f"{fenced.rstrip('!')}!!"
+            code_part = fenced_code_probe if fenced_code_probe.endswith("!!") else f"{fenced_code_probe.rstrip('!')}!!"
             comp_sum = _clean_complete_summary(comp_match.group(1))
             if _is_premature_combined_complete(code_part, comp_sum):
                 return code_part, None
             return code_part, comp_sum
-        if is_actor_fence and not outside:
+        if is_actor_fence and (not outside or outside_is_planning_lead):
             text = fenced
         elif fence_lang in _NON_ACTOR_FENCE_LANGS:
             # Unwrap JSON agent-step wrappers like ```json {"thought": "...", "code": "loadEngram(...)!!"} ```
@@ -1039,7 +1118,8 @@ def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
         flags=re.IGNORECASE | re.DOTALL | re.MULTILINE,
     )
     if comp_idx and text[: comp_idx.start()].count('"') % 2 == 0:
-        before = _strip_leading_prose_before_code(text[: comp_idx.start()].strip())
+        raw_before = text[: comp_idx.start()].strip()
+        before = _strip_leading_prose_before_code(raw_before)
         summary = _clean_complete_summary(comp_idx.group(1))
         if before and _is_likely_actor_code(before):
             if not before.endswith("!!"):
@@ -1047,6 +1127,15 @@ def _split_code_and_complete(raw_text: str) -> Tuple[str, Optional[str]]:
             if _is_premature_combined_complete(before, summary):
                 return before, None
             return before, summary
+        if raw_before and (
+            raw_before.endswith(":")
+            or _is_premature_action_promise_complete(raw_before)
+            or bool(_INCOMPLETE_THOUGHT_RE.search(raw_before))
+        ):
+            return (
+                '__INCOMPLETE_REASONING_STEP__("HALLUCINATED_EXECUTION_BLOCKED: You wrote planning prose followed directly by COMPLETE: without executing any Actor 4.1 code (0 VM ops ran)! Output ONLY raw executable Actor 4.1 code ending in !! right now")!!',
+                None,
+            )
         if _is_premature_action_promise_complete(summary) or _is_synthetic_api_error_json(summary):
             return (
                 '__INCOMPLETE_REASONING_STEP__("Do NOT wrap an unexecuted action promise or synthetic JSON error in COMPLETE:; emit raw Actor 4.1 code ending in !! right now")!!',
@@ -1150,6 +1239,12 @@ _PREMATURE_DEFER_RE = re.compile(
 )
 
 
+_PREMATURE_STAGED_NOTE_RE = re.compile(
+    r"^\s*(?:staged|staging(?:\s+\w+){0,3}|step\s+\d+\s*(?:staged|ready)?)\s*[.!]?\s*$",
+    flags=re.IGNORECASE,
+)
+
+
 def _is_premature_action_promise_complete(summary: str) -> bool:
     """Detect `COMPLETE:` / prose replies that end by narrating an unexecuted next step ('Let me ask him.', 'I'll start implementing Phase 1 now...')."""
     s = str(summary or "").strip()
@@ -1158,6 +1253,8 @@ def _is_premature_action_promise_complete(summary: str) -> bool:
     tail_n = get_harness_knob("premature_promise_tail_sentences")
     if not s or len(s) >= max_chars:
         return False
+    if _PREMATURE_STAGED_NOTE_RE.match(s):
+        return True
     if s.endswith("?"):
         return False
     if len(s) < short_chars:
@@ -1201,6 +1298,14 @@ def _is_premature_combined_complete(code_part: str, summary: str) -> bool:
         return True
     if re.search(r"\b(?:queryConstructsForTask|diagnoseError)\s*\(\s*Actor\[\s*#Grammar\s*\]", c):
         return True
+    # Single-word scratchpad staging labels (e.g. `storeScratch(..., #gbAllConfigs, ...)!!\nCOMPLETE: configs`)
+    if (
+        re.match(r"^[A-Za-z_][A-Za-z0-9_-]{0,30}\.?$", s)
+        and s.rstrip(".").lower() not in ("done", "ok", "yes", "no", "true", "false", "pass", "passed", "ready")
+        and "storeScratch" in c
+        and "#answer" not in c
+    ):
+        return True
     return False
 
 
@@ -1220,6 +1325,18 @@ def _is_incomplete_thought_prose(cleaned_check: str) -> bool:
         return _is_premature_action_promise_complete(lead_comp.group(1)) or _is_synthetic_api_error_json(lead_comp.group(1))
     if _is_synthetic_api_error_json(s):
         return True
+    mid_comp = re.search(r"(?:^|!!)[ \t]*`?[ \t]*COMPLETE\s*:", s, flags=re.IGNORECASE | re.MULTILINE)
+    if mid_comp and s[: mid_comp.start()].count('"') % 2 == 0:
+        raw_pre = s[: mid_comp.start()].strip()
+        code_pre = _strip_leading_prose_before_code(raw_pre)
+        if raw_pre and not (code_pre and _is_likely_actor_code(code_pre)):
+            if (
+                raw_pre.endswith(":")
+                or _is_premature_action_promise_complete(raw_pre)
+                or bool(_INCOMPLETE_THOUGHT_RE.search(raw_pre))
+            ):
+                return True
+        return False
     if re.search(r"\bCOMPLETE\s*:", s, flags=re.IGNORECASE):
         return False
     if _is_likely_actor_code(s):
@@ -1938,6 +2055,8 @@ class VMSandboxBridge:
             "Jetson",
             "Proxy",
             "Telegram",
+            "Greenbone",
+            "GVM",
             "ReverseEngineer",
             "REA",
             "Threads",
@@ -3767,7 +3886,7 @@ class VMSandboxBridge:
                 "auto_engrams": auto_engrams,
                 "timestamp": time.time(),
             }
-            if result is None and unhandled_sel:
+            if unhandled_sel:
                 entry["unhandled_selector"] = str(unhandled_sel)
             step_log = harness_obj._fields.get("stepLog")
             if isinstance(step_log, ActorOrderedCollection):
@@ -4245,6 +4364,10 @@ def bootstrap_agent_harness(
     active_vm.expose_object(re_py, global_key="#ReverseEngineer")
     active_vm.expose_object(re_py, global_key="#REA")
 
+    gb_py = GreenboneTwin()
+    active_vm.expose_object(gb_py, global_key="#Greenbone")
+    active_vm.expose_object(gb_py, global_key="#GVM")
+
     tg_py = TelegramBotTwin()
     active_vm.expose_object(tg_py, global_key="#Telegram")
 
@@ -4284,6 +4407,12 @@ def bootstrap_agent_harness(
 
     ops_py = AnsibleOpsBridge()
     active_vm.expose_object(ops_py, global_key="#Ops")
+
+    codecs_py = CodecBridge(vm=active_vm)
+    active_vm.expose_object(codecs_py, global_key="#Codecs")
+
+    vats_py = VatSupervisorBridge(vm=active_vm)
+    active_vm.expose_object(vats_py, global_key="#Vats")
 
     thermo_mac_env = os.environ.get("ACTORII_THERMO_MAC", "").strip()
     if not disable_demo or thermo_mac_env:

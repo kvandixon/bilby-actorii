@@ -909,6 +909,7 @@ class ActorTUISession:
             jetson_twin = self.vm.eval_chunk("summary(Actor[#Jetson])!!")
             proxy_twin = self.vm.eval_chunk("summary(Actor[#Proxy])!!")
             re_twin = self.vm.eval_chunk("summary(Actor[#ReverseEngineer])!!")
+            gb_twin = self.vm.eval_chunk("summary(Actor[#Greenbone])!!")
             tg_twin = self.vm.eval_chunk("summary(Actor[#Telegram])!!")
             web_twin = self.vm.eval_chunk("summary(Actor[#Web])!!")
             pdf_twin = self.vm.eval_chunk("summary(Actor[#PDF])!!")
@@ -926,6 +927,7 @@ class ActorTUISession:
             self._emit(f"  • {self._c(MAGENTA + BOLD, 'Actor[#ProductLearner]')}  : {learner_twin}")
             self._emit(f"  • {self._c(BLUE + BOLD, 'Actor[#Proxy]')}           : {proxy_twin}")
             self._emit(f"  • {self._c(CYAN + BOLD, 'Actor[#ReverseEngineer]')} : {re_twin}")
+            self._emit(f"  • {self._c(GREEN + BOLD, 'Actor[#Greenbone]')}       : {gb_twin}")
             self._emit(f"  • {self._c(BLUE + BOLD, 'Actor[#Telegram]')}        : {tg_twin}")
             self._emit(f"  • {self._c(GREEN + BOLD, 'Actor[#Web]')}             : {web_twin}")
             self._emit(f"  • {self._c(CYAN + BOLD, 'Actor[#PDF]')}             : {pdf_twin}")
@@ -1121,7 +1123,7 @@ class ActorTUISession:
                 bridge_keys = (
                     "Sandbox", "LLM", "Grammar", "Memory", "Host", "VM", "Bench",
                     "Threads", "Valkyrie", "System", "Hue", "Pantry",
-                    "ReverseEngineer", "REA", "Telegram", "Proxy", "Jetson",
+                    "ReverseEngineer", "REA", "Greenbone", "GVM", "Telegram", "Proxy", "Jetson",
                     "Net", "PDF", "NetTopo",
                     "Solver", "Analogy", "Planner", "Consolidator", "Coder", "Ops",
                 )

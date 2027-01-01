@@ -22,6 +22,7 @@ from enum import IntEnum
 import threading
 from typing import Any, Dict, FrozenSet, List, Optional, Set, Tuple
 
+from actorii.core import Symbol
 from actorii.vm import CompiledMethod, Opcode
 
 _LINTER_LOCK = threading.RLock()
@@ -34,27 +35,39 @@ _POOL_MUTATING_SELECTORS: FrozenSet[str] = frozenset(
 )
 _COLLECTION_VALID_SELECTORS: Dict[str, FrozenSet[str]] = {
     "OrderedCollection": frozenset((
-        "add", "addFirst", "addLast", "asArray", "asOrderedCollection", "asString",
-        "at", "atPut", "class", "clear", "clone", "collect", "copy", "do", "error",
-        "extract", "find", "first", "indexOf", "init", "insert", "isEmpty", "isKindOf",
-        "keysDo", "kindOf", "last", "pop", "print", "push", "put", "reject", "remove",
-        "removeAt", "removeFirst", "removeLast", "reverse", "select", "size",
-        "==", "!=", "<>", "=",
+        "add", "addFirst", "addLast", "allSatisfy", "anySatisfy", "asArray",
+        "asOrderedCollection", "asSet", "asString", "at", "atOr", "atPut", "class",
+        "className", "clear", "clone", "collect", "copy", "copyFrom", "count",
+        "detect", "detectOr", "do", "equals", "error", "extract", "find", "first",
+        "flatCollect", "hash", "includes", "indexOf", "init", "inject", "insert",
+        "insertAt", "inspect", "isEmpty", "isKindOf", "isNil", "isSame", "join", "keysDo",
+        "kindOf", "last", "maxVal", "mean", "minVal", "notNil", "pop", "print",
+        "printString", "push", "put", "reduce", "reject", "remove", "removeAt", "removeFirst",
+        "removeLast", "respondsTo", "reverse", "select", "size", "slice", "sort", "sortBy",
+        "sorted", "sum", "toJson", "unique", "yourself",
+        "==", "!=", "<>", "=", "===",
     )),
     "Array": frozenset((
-        "asArray", "asOrderedCollection", "asString", "at", "atPut", "class", "clone",
-        "collect", "copy", "copyFrom", "do", "error", "extract", "fill", "find", "first",
-        "indexOf", "init", "isEmpty", "isKindOf", "keysDo", "kindOf", "last", "print",
-        "put", "reject", "reverse", "select", "size",
-        "==", "!=", "<>", "=",
+        "allSatisfy", "anySatisfy", "asArray", "asOrderedCollection", "asSet",
+        "asString", "at", "atOr", "atPut", "class", "className", "clone", "collect",
+        "copy", "copyFrom", "count", "detect", "detectOr", "do", "equals", "error",
+        "extract", "fill", "find", "first", "flatCollect", "hash", "includes", "indexOf",
+        "init", "inject", "inspect", "isEmpty", "isKindOf", "isNil", "isSame", "join",
+        "keysDo", "kindOf", "last", "maxVal", "mean", "minVal", "notNil", "print",
+        "printString", "put", "reduce", "reject", "respondsTo", "reverse", "select", "size", "slice", "sort",
+        "sortBy", "sorted", "sum", "toJson", "unique", "yourself",
+        "==", "!=", "<>", "=", "===",
     )),
     "Dictionary": frozenset((
-        "add", "asArray", "asOrderedCollection", "asString", "assocsDo", "at", "atPut",
-        "class", "clear", "clone", "collect", "copy", "do", "error", "extract", "first",
-        "includesKey", "init", "isEmpty", "isKindOf", "keys", "keysDo", "kindOf", "last",
-        "print", "put", "reject", "remove", "removeAt", "removeKey", "select", "size",
-        "values",
-        "==", "!=", "<>", "=",
+        "add", "allSatisfy", "anySatisfy", "asArray", "asOrderedCollection",
+        "asSet", "asString", "assocsDo", "at", "atOr", "atPut", "class", "className", "clear",
+        "clone", "collect", "copy", "count", "detect", "detectOr",
+        "do", "equals", "error", "extract", "first", "get", "hash", "includes", "includesKey",
+        "init", "inject", "inspect", "isEmpty", "isKindOf", "isNil", "isSame", "keys",
+        "keysAndValuesDo", "keysDo", "kindOf", "last", "merge", "notNil", "print",
+        "printString", "put", "reduce", "reject", "remove", "removeAt", "removeKey", "respondsTo", "select",
+        "size", "toJson", "values", "yourself",
+        "==", "!=", "<>", "=", "===",
     )),
 }
 _COLLECTION_SELECTOR_SUGGESTIONS: Dict[str, str] = {
@@ -140,6 +153,7 @@ PROTECTED_SYSTEM_CLASSES: Set[str] = {
     "PantryGraphTwin",
     "ThermoProTwin",
     "ThermometerUI",
+    "GreenboneTwin",
     "ReverseEngineeringTwin",
     "ReverseProxyTwin",
     "JetsonEdgeTwin",
@@ -171,6 +185,20 @@ PROTECTED_SYSTEM_CLASSES: Set[str] = {
     "ConsolidatorBridge",
     "LocalCoderBridge",
     "AnsibleOpsBridge",
+    "UndefinedObject",
+    "Boolean",
+    "Symbol",
+    "Block",
+    "Error",
+    "StringStream",
+    "Json",
+    "RegExp",
+    "Math",
+    "DateTime",
+    "Module",
+    "CodecBridge",
+    "ActorRef",
+    "VatSupervisor",
 }
 
 SYNTHESIZABLE_TWIN_CLASSES: Set[str] = {
@@ -205,6 +233,8 @@ PROTECTED_POOL_SINGLETONS: Set[str] = {
     "Valkyrie",
     "Harness",
     "Bilby",
+    "Greenbone",
+    "GVM",
     "ReverseEngineer",
     "REA",
     "Telegram",
@@ -218,6 +248,8 @@ PROTECTED_POOL_SINGLETONS: Set[str] = {
     "NetTopo",
     "Network",
     "Threads",
+    "Codecs",
+    "Vats",
     "Solver",
     "Analogy",
     "Planner",
@@ -475,6 +507,45 @@ class ActorLinter:
         method_locals_list = list(getattr(compiled_method, "locals", None) or [])
         first_loc_slot = 1 + len(method_params)
 
+        # Seed local_types from `self` and any gradual type annotations (:TypeName) on params/locals!
+        if target_cls and target_cls not in ("Object", "<Chunk>"):
+            local_types[0] = target_cls
+        cm_param_types = getattr(compiled_method, "param_types", None) or {}
+        cm_local_types = getattr(compiled_method, "local_types", None) or {}
+        for p_idx, p_nm in enumerate(method_params, start=1):
+            if p_nm in cm_param_types:
+                local_types[p_idx] = str(cm_param_types[p_nm]).split("[", 1)[0]
+        for l_idx, l_nm in enumerate(method_locals_list, start=first_loc_slot):
+            if l_nm in cm_local_types:
+                local_types[l_idx] = str(cm_local_types[l_nm]).split("[", 1)[0]
+
+        cls_ivar_types: Dict[str, str] = {}
+        hierarchy_obj = getattr(self.vm, "hierarchy", None)
+        if hierarchy_obj is not None and hasattr(hierarchy_obj, "get") and target_cls:
+            cur_c = target_cls
+            seen_c: Set[str] = set()
+            while cur_c and cur_c not in seen_c:
+                seen_c.add(cur_c)
+                c_obj = hierarchy_obj.get(cur_c)
+                if c_obj is None:
+                    break
+                for iv_k, iv_t in (getattr(c_obj, "ivar_types", None) or {}).items():
+                    cls_ivar_types.setdefault(str(iv_k), str(iv_t).split("[", 1)[0])
+                bases_c = getattr(c_obj, "_bases", ())
+                cur_c = bases_c[0] if bases_c else ""
+
+        # Identify basic-block jump targets so transient sym_stack states do not bleed across control-flow joins
+        branch_target_pcs: Set[int] = set()
+        for b_idx, ((b_op, b_arg), _) in enumerate(all_ops):
+            if b_op in (
+                Opcode.JMP,
+                Opcode.JMP_IF_FALSE,
+                Opcode.JMP_IF_TRUE,
+                Opcode.POP_JUMP_IF_FALSE,
+                Opcode.POP_JUMP_IF_TRUE,
+            ) and isinstance(b_arg, int) and 0 <= b_arg < len(all_ops):
+                branch_target_pcs.add(b_arg)
+
         def _local_name_for_slot(slot: int) -> str:
             if slot == 0:
                 return "self"
@@ -509,11 +580,13 @@ class ActorLinter:
             return 0
 
         for idx_op, ((op, arg), consts) in enumerate(all_ops):
+            if idx_op in branch_target_pcs and op != Opcode.SETUP_TRY:
+                sym_stack.clear()
             const_val = consts[arg] if 0 <= arg < len(consts) else None
 
             if op == Opcode.PUSH_GLOBAL and isinstance(const_val, str):
                 sym_stack.append(("global", const_val))
-                if const_val == "pass" and self.strict_ivars and target_cls != "<Chunk>":
+                if const_val == "pass" and self.strict_ivars:
                     issues.append(
                         LintIssue(
                             code="LINT_PYTHONISM_PASS",
@@ -553,12 +626,21 @@ class ActorLinter:
                 elif rhs[0] == "new_instance" and isinstance(rhs[1], str):
                     local_types[arg] = rhs[1]
                     local_consts.pop(arg, None)
+                elif rhs[0] == "bridge_singleton" and isinstance(rhs[1], str):
+                    local_types[arg] = f"__Bridge:{rhs[1]}"
+                    local_consts.pop(arg, None)
                 elif rhs == ("global", "Actor"):
                     local_types[arg] = "__ActorPool__"
                     local_consts.pop(arg, None)
                 else:
                     local_consts.pop(arg, None)
-                    local_types.pop(arg, None)
+                    # Preserve explicit gradual type annotation on slot if present
+                    slot_nm = _local_name_for_slot(arg)
+                    ann_t = cm_param_types.get(slot_nm) or cm_local_types.get(slot_nm)
+                    if ann_t:
+                        local_types[arg] = str(ann_t).split("[", 1)[0]
+                    else:
+                        local_types.pop(arg, None)
                 if (
                     self.strict_ivars
                     and rhs[0] == "atput_result"
@@ -584,8 +666,10 @@ class ActorLinter:
                 if (
                     self.strict_ivars
                     and key_tok[0] == "const"
-                    and isinstance(key_tok[1], str)
-                    and key_tok[1].startswith("#")
+                    and (
+                        isinstance(key_tok[1], Symbol)
+                        or (isinstance(key_tok[1], str) and key_tok[1].startswith("#"))
+                    )
                     and recv_tok[0] == "local"
                     and local_types.get(recv_tok[1]) in ("Array", "OrderedCollection")
                 ):
@@ -595,17 +679,30 @@ class ActorLinter:
                             code="LINT_SYMBOL_ARRAY_INDEX",
                             severity="error",
                             message=(
-                                f"Method '{target_cls}>>{selector}' indexes {local_types[recv_tok[1]]} '{loc_nm}' with symbol '{key_tok[1]}'. "
+                                f"Method '{target_cls}>>{selector}' indexes {local_types[recv_tok[1]]} '{loc_nm}' with symbol '{key_tok[1]!r}'. "
                                 "Arrays/OrderedCollections require 0-based integer indices; use a Dictionary (`at(dict, #key)`) for symbol keys."
                             ),
                             class_name=target_cls,
                             selector=selector,
                         )
                     )
-                sym_stack.append(("unknown", None))
+                is_actor_pool_get = recv_tok == ("global", "Actor") or (
+                    recv_tok[0] == "local"
+                    and isinstance(recv_tok[1], int)
+                    and local_types.get(recv_tok[1]) == "__ActorPool__"
+                )
+                pool_sym = _resolve_key_sym(key_tok) if is_actor_pool_get else None
+                if pool_sym:
+                    sym_stack.append(("bridge_singleton", pool_sym))
+                else:
+                    sym_stack.append(("unknown", None))
             elif op == Opcode.GET_FIELD and isinstance(const_val, str):
-                _pop_sym()
-                sym_stack.append(("field", const_val))
+                recv_f = _pop_sym()
+                iv_t = cls_ivar_types.get(const_val) if (recv_f == ("local", 0)) else None
+                if iv_t:
+                    sym_stack.append(("new_instance", iv_t))
+                else:
+                    sym_stack.append(("field", const_val))
                 if const_val not in read_fields_set:
                     read_fields_set.add(const_val)
                     read_fields.append(const_val)
@@ -681,20 +778,89 @@ class ActorLinter:
                     if sel not in called_selectors_set:
                         called_selectors_set.add(sel)
                         called_selectors.append(sel)
-                    # Compile-time check for undefined selectors called on known built-in collection types
-                    # (unknown selectors silently return nil in Actor 4.1, causing subtle logic bugs like `contains(col, x)`!)
-                    if self.strict_ivars and target_cls != "<Chunk>":
-                        recv_cls: Optional[str] = None
-                        recv_lbl = ""
-                        if recv_tok[0] == "local" and isinstance(recv_tok[1], int):
-                            recv_cls = local_types.get(recv_tok[1])
-                            recv_lbl = f" '{_local_name_for_slot(recv_tok[1])}'"
-                        elif recv_tok[0] == "new_instance" and isinstance(recv_tok[1], str):
-                            recv_cls = recv_tok[1]
-                        if recv_cls in _COLLECTION_VALID_SELECTORS:
+                    # Compile-time selector & arity verification on known collection, bridge, and typed user classes
+                    recv_cls: Optional[str] = None
+                    recv_lbl = ""
+                    bridge_key: Optional[str] = None
+                    if recv_tok[0] == "bridge_singleton" and isinstance(recv_tok[1], str):
+                        bridge_key = recv_tok[1]
+                    elif recv_tok[0] == "local" and isinstance(recv_tok[1], int):
+                        lt = local_types.get(recv_tok[1])
+                        recv_lbl = f" '{_local_name_for_slot(recv_tok[1])}'"
+                        if lt and lt.startswith("__Bridge:"):
+                            bridge_key = lt.split(":", 1)[1]
+                        else:
+                            recv_cls = lt
+                    elif recv_tok[0] == "new_instance" and isinstance(recv_tok[1], str):
+                        recv_cls = recv_tok[1]
+
+                    if self.strict_ivars:
+                        if bridge_key and isinstance(getattr(self.vm, "global_vars", None), dict):
+                            actor_pool = self.vm.global_vars.get("Actor", {})
+                            b_obj = actor_pool.get(bridge_key) if isinstance(actor_pool, dict) else None
+                            b_specs = getattr(b_obj, "_bridge_specs", None)
+                            if isinstance(b_specs, dict):
+                                std_sels = getattr(b_obj, "_STANDARD_OBJECT_SELECTORS", frozenset())
+                                dyn_methods = getattr(b_obj, "_methods", {}) or {}
+                                univ_sels = {
+                                    "describe", "className", "printString", "inspect",
+                                    "respondsTo", "equals", "hash", "yourself",
+                                    "==", "!=", "<>", "=", "===", "isSame",
+                                }
+                                if (
+                                    sel not in b_specs
+                                    and sel not in dyn_methods
+                                    and sel not in std_sels
+                                    and sel not in univ_sels
+                                ):
+                                    issues.append(
+                                        LintIssue(
+                                            code="LINT_UNKNOWN_BRIDGE_SELECTOR",
+                                            severity="error",
+                                            message=(
+                                                f"'{target_cls}>>{selector}' calls unexposed selector '{sel}' on `Actor[#{bridge_key}]` "
+                                                f"({getattr(b_obj, 'class_name', bridge_key)}). Allowed: {sorted(b_specs.keys())}"
+                                            ),
+                                            class_name=target_cls,
+                                            selector=selector,
+                                        )
+                                    )
+                                elif sel in b_specs:
+                                    sp = b_specs[sel]
+                                    min_a = getattr(sp, "min_arity", None)
+                                    max_a = getattr(sp, "max_arity", None)
+                                    has_va = bool(getattr(sp, "has_varargs", False))
+                                    kw_names = getattr(sp, "kwonly_names", ())
+                                    eff_max = (max_a + (1 if kw_names else 0)) if max_a is not None else None
+                                    if min_a is not None and arity < min_a:
+                                        issues.append(
+                                            LintIssue(
+                                                code="LINT_ARITY_MISMATCH",
+                                                severity="error",
+                                                message=(
+                                                    f"'{target_cls}>>{selector}' calls `{sel}(Actor[#{bridge_key}], ...)` with {arity} arg(s), "
+                                                    f"but `{getattr(b_obj, 'class_name', bridge_key)}>>{sel}` requires at least {min_a}."
+                                                ),
+                                                class_name=target_cls,
+                                                selector=selector,
+                                            )
+                                        )
+                                    elif not has_va and eff_max is not None and arity > eff_max:
+                                        issues.append(
+                                            LintIssue(
+                                                code="LINT_ARITY_MISMATCH",
+                                                severity="error",
+                                                message=(
+                                                    f"'{target_cls}>>{selector}' calls `{sel}(Actor[#{bridge_key}], ...)` with {arity} arg(s), "
+                                                    f"but `{getattr(b_obj, 'class_name', bridge_key)}>>{sel}` accepts at most {eff_max}."
+                                                ),
+                                                class_name=target_cls,
+                                                selector=selector,
+                                            )
+                                        )
+                        elif recv_cls in _COLLECTION_VALID_SELECTORS:
                             valid_sels = _COLLECTION_VALID_SELECTORS[recv_cls]
                             if sel not in valid_sels:
-                                # Also check live VM hierarchy in case a custom method was added dynamically
                                 hierarchy = getattr(self.vm, "hierarchy", None)
                                 has_in_vm = (
                                     hierarchy is not None
@@ -715,8 +881,41 @@ class ActorLinter:
                                             selector=selector,
                                         )
                                     )
-                    if not has_tier2_call and self._is_tier2_bridge_selector(sel):
-                        has_tier2_call = True
+                        elif recv_cls and hierarchy_obj is not None and hasattr(hierarchy_obj, "resolve_method"):
+                            c_def = hierarchy_obj.get(recv_cls)
+                            if c_def is not None and not getattr(c_def, "is_bridge_class", False):
+                                resolved_m = hierarchy_obj.resolve_method(recv_cls, sel)
+                                if isinstance(resolved_m, CompiledMethod) and arity != len(resolved_m.params):
+                                    issues.append(
+                                        LintIssue(
+                                            code="LINT_ARITY_MISMATCH",
+                                            severity="error",
+                                            message=(
+                                                f"'{target_cls}>>{selector}' calls `{sel}` on {recv_cls}{recv_lbl} with {arity} arg(s), "
+                                                f"but `{recv_cls}>>{sel}` expects {len(resolved_m.params)} ({resolved_m.params})."
+                                            ),
+                                            class_name=target_cls,
+                                            selector=selector,
+                                        )
+                                    )
+
+                    # Receiver-aware Tier-2 check: pure non-bridge Actor classes calling same-named methods (e.g. `clear(dict)`, `write(stream, s)`)
+                    # are local mutations (Tier 1), NOT Tier-2 bridge invocations!
+                    is_known_pure_actor_recv = (
+                        bridge_key is None
+                        and recv_cls is not None
+                        and (
+                            recv_cls in ("Array", "OrderedCollection", "List", "Dictionary", "Set", "String", "StringStream", "Interval")
+                            or (
+                                hierarchy_obj is not None
+                                and hierarchy_obj.get(recv_cls) is not None
+                                and not getattr(hierarchy_obj.get(recv_cls), "is_bridge_class", False)
+                            )
+                        )
+                    )
+                    if not has_tier2_call and not is_known_pure_actor_recv and self._is_tier2_bridge_selector(sel):
+                        if sel in _BUILTIN_TIER2_SELECTORS or not is_known_pure_actor_recv:
+                            has_tier2_call = True
                     is_pool_recv = recv_tok == ("global", "Actor") or (
                         recv_tok[0] == "local"
                         and isinstance(recv_tok[1], int)
@@ -777,7 +976,13 @@ class ActorLinter:
                 Opcode.BINARY_SUB,
                 Opcode.BINARY_MUL,
                 Opcode.BINARY_DIV,
+                Opcode.BINARY_IDIV,
                 Opcode.BINARY_MOD,
+                Opcode.BINARY_BITAND,
+                Opcode.BINARY_BITOR,
+                Opcode.BINARY_BITXOR,
+                Opcode.BINARY_IN,
+                Opcode.BINARY_ASSOC,
                 Opcode.BINARY_EQ,
                 Opcode.BINARY_NE,
                 Opcode.BINARY_LT,
@@ -788,15 +993,35 @@ class ActorLinter:
                 _pop_sym()
                 _pop_sym()
                 sym_stack.append(("unknown", None))
+            elif op == Opcode.INVOKE_PRIM:
+                arity_p = _call_arity(const_val)
+                for _ in range(arity_p):
+                    _pop_sym()
+                sym_stack.append(("scalar", None))
             elif op in (Opcode.JMP_IF_FALSE, Opcode.JMP_IF_TRUE, Opcode.POP_JUMP_IF_FALSE, Opcode.POP_JUMP_IF_TRUE):
                 _pop_sym()
-            elif op in (Opcode.RETURN_VALUE, Opcode.RETURN_BLOCK):
+            elif op in (Opcode.RETURN_VALUE, Opcode.RETURN_BLOCK, Opcode.RAISE_ERR):
                 _pop_sym()
-            elif op == Opcode.NEW_ARRAY:
+            elif op == Opcode.SETUP_TRY:
+                # At catch target pc, VM pushes the caught ActorError onto the operand stack
+                sym_stack.append(("new_instance", "Error"))
+            elif op == Opcode.POP_TRY:
+                pass
+            elif op in (Opcode.NEW_ARRAY, Opcode.MAKE_ARRAY):
                 cnt = int(arg) if isinstance(arg, int) and arg >= 0 else 0
                 for _ in range(cnt):
                     _pop_sym()
                 sym_stack.append(("new_instance", "Array"))
+            elif op == Opcode.MAKE_LIST:
+                cnt = int(arg) if isinstance(arg, int) and arg >= 0 else 0
+                for _ in range(cnt):
+                    _pop_sym()
+                sym_stack.append(("new_instance", "OrderedCollection"))
+            elif op == Opcode.MAKE_DICT:
+                cnt = int(arg) if isinstance(arg, int) and arg >= 0 else 0
+                for _ in range(cnt * 2):
+                    _pop_sym()
+                sym_stack.append(("new_instance", "Dictionary"))
             elif op == Opcode.NEW_OBJ:
                 sym_stack.append(("new_instance", str(const_val or "Object")))
             elif op == Opcode.MAKE_BLOCK:
@@ -872,7 +1097,13 @@ class ActorLinter:
                         # does NOT mask `i` being uninitialized on iteration 0 of `loop while (i < cap)`!
                         if arg > pc:
                             succs.append(arg)
-                    elif op in (Opcode.JMP_IF_FALSE, Opcode.JMP_IF_TRUE) and isinstance(arg, int):
+                    elif op in (
+                        Opcode.JMP_IF_FALSE,
+                        Opcode.JMP_IF_TRUE,
+                        Opcode.POP_JUMP_IF_FALSE,
+                        Opcode.POP_JUMP_IF_TRUE,
+                        Opcode.SETUP_TRY,
+                    ) and isinstance(arg, int):
                         if arg > pc:
                             succs.append(arg)
                         succs.append(pc + 1)

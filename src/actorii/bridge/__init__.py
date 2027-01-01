@@ -36,6 +36,10 @@ class BridgeMemberSpec:
     tier: int  # 0 = Read-Only Query, 2 = Side-Effecting Command
     is_property: bool = False
     arity: Optional[int] = None
+    min_arity: Optional[int] = None
+    max_arity: Optional[int] = None
+    has_varargs: bool = False
+    kwonly_names: Tuple[str, ...] = ()
     doc: str = ""
     shadow_safe: bool = False
     py_attr: str = ""
@@ -103,20 +107,33 @@ def actor_command(
     return _decorate
 
 
-def _infer_callable_arity(fn: Callable[..., Any], is_bound: bool = True) -> Optional[int]:
-    """Infer external Actor argument count (excluding Python `self`) for a callable."""
+def _infer_callable_arity_bounds(
+    fn: Callable[..., Any], is_bound: bool = True
+) -> Tuple[Optional[int], Optional[int], Optional[int], bool, Tuple[str, ...]]:
+    """Infer `(arity, min_arity, max_arity, has_varargs, kwonly_names)` for a bridge callable."""
     try:
         sig = inspect.signature(fn)
-        params = [
+        all_params = list(sig.parameters.values())
+        pos_params = [
             p
-            for p in sig.parameters.values()
+            for p in all_params
             if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
         ]
-        if not is_bound and params and params[0].name in ("self", "cls"):
-            params = params[1:]
-        return len(params)
+        if not is_bound and pos_params and pos_params[0].name in ("self", "cls"):
+            pos_params = pos_params[1:]
+        req_cnt = sum(1 for p in pos_params if p.default is inspect.Parameter.empty)
+        max_cnt = len(pos_params)
+        has_varargs = any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in all_params)
+        kwonly = tuple(p.name for p in all_params if p.kind == inspect.Parameter.KEYWORD_ONLY)
+        return max_cnt, req_cnt, (None if has_varargs else max_cnt), has_varargs, kwonly
     except Exception:
-        return None
+        return None, None, None, False, ()
+
+
+def _infer_callable_arity(fn: Callable[..., Any], is_bound: bool = True) -> Optional[int]:
+    """Infer external Actor argument count (excluding Python `self`) for a callable."""
+    arity, _, _, _, _ = _infer_callable_arity_bounds(fn, is_bound=is_bound)
+    return arity
 
 
 def introspect_bridge_specs(
@@ -147,6 +164,8 @@ def introspect_bridge_specs(
                         tier=0,
                         is_property=True,
                         arity=0,
+                        min_arity=0,
+                        max_arity=0,
                         doc=inspect.getdoc(fget) or "",
                         py_attr=attr_name,
                     )
@@ -158,11 +177,18 @@ def introspect_bridge_specs(
                 elif attr_name in explicit_queries and tier is None:
                     tier = 0
                 if tier is not None:
+                    ar, min_ar, max_ar, has_va, kwonly = _infer_callable_arity_bounds(
+                        attr_val, is_bound=False
+                    )
                     specs[exposed_name] = BridgeMemberSpec(
                         name=exposed_name,
                         tier=int(tier),
                         is_property=False,
-                        arity=_infer_callable_arity(attr_val, is_bound=False),
+                        arity=ar,
+                        min_arity=min_ar,
+                        max_arity=max_ar,
+                        has_varargs=has_va,
+                        kwonly_names=kwonly,
                         doc=inspect.getdoc(attr_val) or "",
                         shadow_safe=bool(getattr(attr_val, "__actor_shadow_safe__", False)),
                         py_attr=attr_name,
@@ -370,7 +396,25 @@ class ActorBridgeObject(ActorObject):
                 res = getattr(self._target, py_attr)
             else:
                 attr = getattr(self._target, py_attr)
-                res = attr(*args)
+                call_args = list(args)
+                call_kwargs: Dict[str, Any] = {}
+                # Allow passing a trailing options Dictionary mapped safely to declared keyword-only Python params!
+                if (
+                    spec.kwonly_names
+                    and call_args
+                    and hasattr(call_args[-1], "_entries")
+                    and isinstance(getattr(call_args[-1], "_entries"), dict)
+                ):
+                    opts_dict = call_args[-1]._entries
+                    matched_kw = {
+                        str(k).lstrip("#"): v
+                        for k, v in opts_dict.items()
+                        if str(k).lstrip("#") in spec.kwonly_names
+                    }
+                    if matched_kw:
+                        call_args.pop()
+                        call_kwargs.update(matched_kw)
+                res = attr(*call_args, **call_kwargs)
         except Exception as exc:
             ok = False
             err_msg = f"{type(exc).__name__}: {exc}"[:200]

@@ -16,7 +16,7 @@ import re
 import tempfile
 from typing import Any, List, Optional, Union
 
-from actorii.core import Symbol
+from actorii.core import ActorClass, ActorObject, Symbol
 from actorii.vm import CompiledMethod
 
 
@@ -29,6 +29,57 @@ def _escape_actor_string(val: str) -> str:
         .replace("\n", "\\n")
         .replace("\t", "\\t")
     )
+
+
+_BARE_SYMBOL_RE = re.compile(r"^[A-Za-z_?][A-Za-z0-9_?]*$")
+
+
+def _format_symbol_literal(sym_name: str) -> str:
+    clean = str(sym_name).lstrip("#")
+    if _BARE_SYMBOL_RE.match(clean):
+        return f"#{clean}"
+    escaped_sq = clean.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "\\r")
+    return f"#'{escaped_sq}'"
+
+
+def _format_actor_literal(val: Any, depth: int = 0) -> Optional[str]:
+    """Recursively serialize scalar and collection ivar values into valid Actor literal expressions."""
+    if depth > 6 or val is None:
+        return None
+    if isinstance(val, bool):
+        return "true" if val else "false"
+    if isinstance(val, Symbol):
+        return _format_symbol_literal(val.name)
+    if isinstance(val, (int, float)):
+        return repr(val)
+    if isinstance(val, str):
+        return f'"{_escape_actor_string(val)}"'
+    if hasattr(val, "_entries") and isinstance(getattr(val, "_entries"), dict):
+        key_map = getattr(val, "_key_map", {}) or {}
+        pairs: List[str] = []
+        for k, v in val._entries.items():
+            orig_k = key_map.get(k, k)
+            if isinstance(orig_k, Symbol):
+                kl: Optional[str] = _format_symbol_literal(orig_k.name)
+            elif isinstance(orig_k, str):
+                kl = f'"{_escape_actor_string(orig_k)}"'
+            else:
+                kl = _format_actor_literal(orig_k, depth + 1)
+            vl = _format_actor_literal(v, depth + 1)
+            if kl is not None and vl is not None:
+                pairs.append(f"{kl}: {vl}")
+        return "#{" + ", ".join(pairs) + "}"
+    if isinstance(val, (list, tuple)):
+        items: List[str] = []
+        for x in val:
+            xl = _format_actor_literal(x, depth + 1)
+            if xl is None:
+                return None
+            items.append(xl)
+        if getattr(val, "class_name", "") == "OrderedCollection":
+            return "[" + ", ".join(items) + "]"
+        return "#(" + ", ".join(items) + ")"
+    return None
 
 
 class ActorFileOutManager:
@@ -77,18 +128,16 @@ class ActorFileOutManager:
 
         actor_pool = vm.global_vars.get("Actor", {})
         inst = actor_pool.get(class_name) or actor_pool.get(Symbol(class_name))
-        if inst is not None and hasattr(inst, "_fields") and isinstance(inst._fields, dict):
+        if (
+            inst is not None
+            and not isinstance(inst, ActorClass)
+            and hasattr(inst, "_fields")
+            and isinstance(inst._fields, dict)
+        ):
             lines.append(f"Actor[#{class_name}] := new({class_name})!!")
             for fk, fv in inst._fields.items():
-                if fv is not None and isinstance(fv, (int, float, str, bool, Symbol)):
-                    if isinstance(fv, bool):
-                        val_lit = "true" if fv else "false"
-                    elif isinstance(fv, Symbol):
-                        val_lit = f"#{fv.name}"
-                    elif isinstance(fv, str):
-                        val_lit = f'"{_escape_actor_string(fv)}"'
-                    else:
-                        val_lit = repr(fv)
+                val_lit = _format_actor_literal(fv)
+                if val_lit is not None:
                     lines.append(f"Actor[#{class_name}].{fk} := {val_lit}!!")
 
         return "\n".join(lines).rstrip() + "\n"

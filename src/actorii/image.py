@@ -228,6 +228,9 @@ def serialize_compiled_method(cm: Any) -> Dict[str, Any]:
         "action_selectors": _serialize_constant(
             getattr(cm, "action_selectors", None), cm.constants
         ),
+        "line_table": [
+            [int(pc), int(ln)] for pc, ln in (getattr(cm, "line_table", None) or [])
+        ],
     }
 
 
@@ -253,6 +256,9 @@ def deserialize_compiled_method(data: Dict[str, Any]) -> Any:
         is_action=bool(data.get("is_action", False)),
         source=data.get("source"),
         synthesized=bool(data.get("synthesized", False)),
+        line_table=[
+            (int(pc), int(ln)) for pc, ln in (data.get("line_table") or [])
+        ],
     )
     if data.get("action_selectors") is not None:
         cm.action_selectors = _deserialize_constant(data["action_selectors"], consts)

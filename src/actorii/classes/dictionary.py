@@ -196,6 +196,70 @@ class Dictionary(KeyedCollection):
             last_val = _eval_block(aBlock, [k, v])
         return last_val
 
+    def atOr(self, key: Any, default: Any = None) -> Any:
+        """Lookup element by key, returning `default` if absent."""
+        if self.includesKey(key):
+            return self.at(key)
+        return default
+
+    def keysAndValuesDo(self, aBlock: Callable[..., Any]) -> Any:
+        """Evaluate 2-arg `aBlock(key, value)` over each association."""
+        last_val = None
+        for k, v in list(self._entries.items()):
+            if hasattr(aBlock, "descriptor"):
+                from actorii.vm import ActorVM
+
+                vm = ActorVM._active_vm
+                if vm is not None:
+                    last_val = vm._call_block_closure(aBlock, [k, v])
+                    continue
+            last_val = aBlock(k, v) if callable(aBlock) else None
+        return last_val
+
+    def merge(self, other: Any) -> "Dictionary":
+        """Merge entries from `other` (`Dictionary` or `dict`) in-place and return `self`."""
+        if isinstance(other, Dictionary):
+            for k, v in other._entries.items():
+                self.atPut(k, v)
+        elif isinstance(other, dict):
+            for k, v in other.items():
+                self.atPut(k, v)
+        return self
+
+    def collect(self, aBlock: Callable[[Any], Any]) -> "Dictionary":
+        """Transform values into a new Dictionary preserving keys (aligned with `do` iterating values)."""
+        res = Dictionary(max(16, len(self._entries) * 2))
+        for k, v in list(self._entries.items()):
+            res.atPut(k, _eval_block(aBlock, v))
+        return res
+
+    def select(self, aBlock: Callable[[Any], Any]) -> "Dictionary":
+        """Filter entries whose values satisfy `aBlock` into a new Dictionary."""
+        res = Dictionary(max(16, len(self._entries)))
+        for k, v in list(self._entries.items()):
+            cond = _eval_block(aBlock, v)
+            if cond is not None and cond is not False and cond != 0:
+                res.atPut(k, v)
+        return res
+
+    def reject(self, aBlock: Callable[[Any], Any]) -> "Dictionary":
+        """Filter entries whose values do NOT satisfy `aBlock` into a new Dictionary."""
+        res = Dictionary(max(16, len(self._entries)))
+        for k, v in list(self._entries.items()):
+            cond = _eval_block(aBlock, v)
+            if cond is None or cond is False or cond == 0:
+                res.atPut(k, v)
+        return res
+
+    def copy(self) -> "Dictionary":
+        res = Dictionary(self.capacity)
+        res._entries = dict(self._entries)
+        res._key_map = dict(self._key_map)
+        return res
+
+    def clone(self) -> "Dictionary":
+        return self.copy()
+
     def __getitem__(self, key: Any) -> Any:
         return self.at(key)
 
@@ -257,6 +321,11 @@ class ActorDictionary(dict):
         s = str(key)
         return s[1:] if s.startswith("#") else s
 
+    def atOr(self, key: Any, default: Any = None) -> Any:
+        if key in self:
+            return self[key]
+        return default
+
     def __getitem__(self, key: Any) -> Any:
         norm = self._norm(key)
         raw = str(key)
@@ -281,6 +350,8 @@ class ActorDictionary(dict):
     def __setitem__(self, key: Any, value: Any) -> None:
         norm = self._norm(key)
         raw = str(key)
+        if bool(getattr(self.vm, "frames", None)) and hasattr(self.vm, "_check_protected_global_write"):
+            self.vm._check_protected_global_write(norm)
         self._storage[norm] = value
         super().__setitem__(norm, value)
         super().__setitem__(raw, value)

@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from actorii.bridge import actor_bridge, actor_command, actor_query
 from actorii.classes.collections import ActorArray
 from actorii.classes.dictionary import Dictionary
-from actorii.core import ActorObject, Symbol
+from actorii.core import ActorClass, ActorObject, Symbol
 from actorii.guardrails.fileout import ActorFileOutManager
 from actorii.guardrails.linter import PROTECTED_POOL_SINGLETONS, PROTECTED_SYSTEM_CLASSES
 from actorii.harness.knobs import get_harness_knob
@@ -458,21 +458,10 @@ def _py_to_actor_value(val: Any) -> Any:
 
 
 def _actor_to_py_value(val: Any) -> Any:
-    """Convert Actor `Dictionary`, `ActorArray`, or `Symbol` objects into JSON-serializable Python values."""
-    if isinstance(val, Symbol):
-        return val.name
-    if isinstance(val, Dictionary):
-        out: Dict[str, Any] = {}
-        for k, v in val._entries.items():
-            out[_norm_sym(k)] = _actor_to_py_value(v)
-        return out
-    if isinstance(val, ActorArray):
-        return [_actor_to_py_value(x) for x in val]
-    if isinstance(val, (list, tuple)):
-        return [_actor_to_py_value(x) for x in val]
-    if isinstance(val, dict):
-        return {_norm_sym(k): _actor_to_py_value(v) for k, v in val.items()}
-    return val
+    """Convert Actor collections, `Symbol`s, or `ActorObject`s into JSON-serializable Python values."""
+    from actorii.classes.stdlib import actor_to_py
+
+    return actor_to_py(val)
 
 
 def _build_cypher_params(params: Tuple[Any, ...]) -> Dict[str, Any]:
@@ -961,6 +950,8 @@ class ActorMemoryGraph:
 
         actor_pool = self.vm.global_vars.get("Actor", {})
         existing_inst = actor_pool.get(norm_name) or actor_pool.get(Symbol(norm_name))
+        if isinstance(existing_inst, ActorClass):
+            existing_inst = None
         saved_fields = (
             dict(getattr(existing_inst, "_fields", {}))
             if isinstance(existing_inst, ActorObject)
@@ -985,6 +976,8 @@ class ActorMemoryGraph:
 
             cls_obj = self.vm.hierarchy.get(norm_name)
             inst = actor_pool.get(norm_name) or actor_pool.get(Symbol(norm_name))
+            if isinstance(inst, ActorClass):
+                inst = None
 
             # Reconcile warm instance state if an instance already existed before hydration
             if isinstance(existing_inst, ActorObject) and cls_obj is not None:
@@ -994,13 +987,26 @@ class ActorMemoryGraph:
                         if v is not None and (not declared_ivars or k in declared_ivars) and inst._fields.get(k) is None:
                             inst._fields[k] = v
                 else:
-                    existing_inst._parent = cls_obj
+                    existing_inst._methods = {
+                        k: v
+                        for k, v in existing_inst._methods.items()
+                        if k in getattr(existing_inst, "_instance_methods", set())
+                    }
                     existing_inst.inherit_from(cls_obj)
                     for k, v in saved_fields.items():
                         if v is not None and (not declared_ivars or k in declared_ivars):
                             existing_inst._fields[k] = v
                     actor_pool[norm_name] = existing_inst
                     inst = existing_inst
+            elif norm_name == "AgentHarness" and cls_obj is not None:
+                h_obj = actor_pool.get("Harness") or actor_pool.get(Symbol("Harness"))
+                if isinstance(h_obj, ActorObject) and not isinstance(h_obj, ActorClass):
+                    h_obj._methods = {
+                        k: v
+                        for k, v in h_obj._methods.items()
+                        if k in getattr(h_obj, "_instance_methods", set())
+                    }
+                    h_obj.inherit_from(cls_obj)
 
             # Invoke optional `initializeClass` lifecycle hook if defined on the Engram class
             if cls_obj is not None and "initializeClass" in getattr(cls_obj, "_methods", {}):
@@ -1497,10 +1503,22 @@ class ActorMemoryGraph:
                     f"EngramSelfTestError: `{target_cls}>>selfTest` raised {type(exc).__name__}: {exc}. "
                     f"Fix the method bug in `{target_cls}` before calling `persistEngram` / `saveEngram`!"
                 ) from exc
-            if test_res is False or test_res is None or test_res == 0 or str(test_res).startswith("ERROR"):
+            is_implicit_self = (
+                isinstance(test_res, ActorObject)
+                and not isinstance(test_res, (Dictionary, ActorArray))
+                and getattr(test_res, "class_name", "") == target_cls
+                and "^" not in str(getattr(cls_obj._class_methods.get("selfTest"), "source", "") or "")
+            )
+            if (
+                test_res is False
+                or test_res is None
+                or test_res == 0
+                or is_implicit_self
+                or str(test_res).startswith("ERROR")
+            ):
                 raise RuntimeError(
                     f"EngramSelfTestError: `{target_cls}>>selfTest` failed verification (returned {test_res!r}). "
-                    f"Fix `{target_cls}` so `selfTest(Actor[#{norm_name}])!!` returns `true` before saving! "
+                    f"Fix `{target_cls}` so `selfTest(Actor[#{norm_name}])!!` explicitly returns `^true;` after verifying assertions! "
                     f"(Note: `persistEngram` runs `selfTest(Actor[#{norm_name}])!!` in `shadow_only=True` dry-run mode on a fresh "
                     f"default singleton whose ivars start as `nil` and where `cypherWrite`/network mutations are shadow no-ops — "
                     f"initialize a temporary `new({target_cls})` instance inside `selfTest` and test in-memory invariants.)"
@@ -1968,7 +1986,7 @@ class ActorMemoryGraph:
                 for _, _, item in top_items
                 if str(item.get("episode_hash") or "").strip()
             ]
-            if recalled_hashes:
+            if recalled_hashes and not getattr(self.vm, "_in_shadow_run", False):
                 try:
                     self._run_cypher(
                         """

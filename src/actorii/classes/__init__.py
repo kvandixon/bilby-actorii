@@ -450,9 +450,13 @@ def register_classes(
             c.add_method(
                 "insert",
                 lambda self, elem, idx: (
-                    self.insert(elem, idx)
-                    if hasattr(self, "insert")
-                    else (self.insert(int(idx), elem), elem)[1]
+                    self.insert_actor(elem, idx)
+                    if hasattr(self, "insert_actor")
+                    else (
+                        self.insert(elem, idx)
+                        if hasattr(self, "insert")
+                        else (self.insert(int(idx), elem), elem)[1]
+                    )
                 ),
             )
 
@@ -802,6 +806,11 @@ def register_classes(
     # 15. Concurrency primitives: Future / Channel / Mutex / AtomicCounter / ThreadPool.
     # Instances are capability-gated ActorBridgeObjects bound to the active VM.
     _register_concurrency_classes(hierarchy)
+
+    # 16. Actor 5.0 Standard Library Extensions (Value Tower, String, Stream, Combinators, Math, Json, RegExp, DateTime)
+    from actorii.classes.stdlib import register_stdlib_extensions
+
+    register_stdlib_extensions(hierarchy, actor_dict=actor_dict, global_vars=global_vars)
 
 
 def _register_concurrency_classes(hierarchy: ActorInheritanceHierarchy) -> None:

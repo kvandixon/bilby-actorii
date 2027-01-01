@@ -32,8 +32,12 @@ import time
 import urllib.request
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-import networkx as nx
-from networkx.algorithms import isomorphism as nx_iso
+try:
+    import networkx as nx
+    from networkx.algorithms import isomorphism as nx_iso
+except ImportError:  # pragma: no cover - graceful offline fallback
+    nx = None  # type: ignore[assignment]
+    nx_iso = None  # type: ignore[assignment]
 
 from actorii.bridge import actor_bridge, actor_command, actor_query
 from actorii.classes.collections import ActorArray

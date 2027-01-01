@@ -1,12 +1,12 @@
 {
-  "timestamp": "2026-12-13T03:22:55-0500",
+  "timestamp": "2026-12-30T03:39:21-0500",
   "model": "qwen3.8:latest",
   "humaneval": {
     "n": 6,
-    "single_shot_actor_pass1": "4/6 (66.7%)",
+    "single_shot_actor_pass1": "3/6 (50.0%)",
     "actor_harness_pass": "6/6 (100.0%)",
     "engram_cold_reboot_pass": "6/6 (100.0%)",
-    "self_corrected_count": 2,
+    "self_corrected_count": 3,
     "python_reference_pass1": "0/6 (0.0%)",
     "tasks": [
       {
@@ -18,24 +18,24 @@
         "actor_harness_steps": 2,
         "self_corrected": true,
         "engram_cold_reboot_passed": true,
-        "actor_gas_used": 880,
-        "actor_elapsed_s": 19.2,
+        "actor_gas_used": 856,
+        "actor_elapsed_s": 21.83,
         "python_pass1": false,
-        "python_elapsed_s": 2.14
+        "python_elapsed_s": 2.19
       },
       {
         "task_id": "HumanEval/13",
         "entry_point": "greatest_common_divisor",
-        "single_shot_actor_passed": true,
-        "single_shot_error": null,
+        "single_shot_actor_passed": false,
+        "single_shot_error": "Unit test failed on `assert candidate(3, 7) == 1` (actual returned value was `None`, AssertionError: ). Fix the algorithm or off-by-one condition in `Def greatest_common_divisor(...)` and ensure all local variables are declared after `|`.",
         "actor_harness_passed": true,
-        "actor_harness_steps": 1,
-        "self_corrected": false,
+        "actor_harness_steps": 2,
+        "self_corrected": true,
         "engram_cold_reboot_passed": true,
-        "actor_gas_used": 225,
-        "actor_elapsed_s": 4.33,
+        "actor_gas_used": 307,
+        "actor_elapsed_s": 19.16,
         "python_pass1": false,
-        "python_elapsed_s": 1.57
+        "python_elapsed_s": 2.0
       },
       {
         "task_id": "HumanEval/23",
@@ -47,9 +47,9 @@
         "self_corrected": false,
         "engram_cold_reboot_passed": true,
         "actor_gas_used": 197,
-        "actor_elapsed_s": 9.1,
+        "actor_elapsed_s": 9.46,
         "python_pass1": false,
-        "python_elapsed_s": 0.96
+        "python_elapsed_s": 1.02
       },
       {
         "task_id": "HumanEval/24",
@@ -57,13 +57,13 @@
         "single_shot_actor_passed": false,
         "single_shot_error": "Unit test failed on `assert candidate(3) == 1` (actual returned value was `None`, AssertionError: ). Fix the algorithm or off-by-one condition in `Def largest_divisor(...)` and ensure all local variables are declared after `|`.",
         "actor_harness_passed": true,
-        "actor_harness_steps": 4,
+        "actor_harness_steps": 2,
         "self_corrected": true,
         "engram_cold_reboot_passed": true,
-        "actor_gas_used": 2547,
-        "actor_elapsed_s": 33.95,
+        "actor_gas_used": 285,
+        "actor_elapsed_s": 23.51,
         "python_pass1": false,
-        "python_elapsed_s": 3.4
+        "python_elapsed_s": 3.44
       },
       {
         "task_id": "HumanEval/31",
@@ -74,10 +74,10 @@
         "actor_harness_steps": 1,
         "self_corrected": false,
         "engram_cold_reboot_passed": true,
-        "actor_gas_used": 1666,
-        "actor_elapsed_s": 10.35,
+        "actor_gas_used": 1133,
+        "actor_elapsed_s": 10.62,
         "python_pass1": false,
-        "python_elapsed_s": 2.43
+        "python_elapsed_s": 2.53
       },
       {
         "task_id": "HumanEval/35",
@@ -88,16 +88,16 @@
         "actor_harness_steps": 1,
         "self_corrected": false,
         "engram_cold_reboot_passed": true,
-        "actor_gas_used": 266,
-        "actor_elapsed_s": 9.28,
+        "actor_gas_used": 282,
+        "actor_elapsed_s": 9.96,
         "python_pass1": false,
-        "python_elapsed_s": 1.45
+        "python_elapsed_s": 1.55
       }
     ]
   },
   "gsm8k": {
     "n": 4,
-    "single_shot_actor_pass1": "4/4 (100.0%)",
+    "single_shot_actor_pass1": "3/4 (75.0%)",
     "actor_harness_pass": "4/4 (100.0%)",
     "tasks": [
       {
@@ -107,9 +107,9 @@
         "single_shot_actor_passed": true,
         "actor_harness_passed": true,
         "self_corrected": false,
-        "steps": 4,
-        "gas_used": 94,
-        "elapsed_s": 16.7
+        "steps": 2,
+        "gas_used": 36,
+        "elapsed_s": 7.32
       },
       {
         "task_id": "GSM8K/1",
@@ -118,20 +118,20 @@
         "single_shot_actor_passed": true,
         "actor_harness_passed": true,
         "self_corrected": false,
-        "steps": 4,
-        "gas_used": 84,
-        "elapsed_s": 6.76
+        "steps": 2,
+        "gas_used": 34,
+        "elapsed_s": 4.86
       },
       {
         "task_id": "GSM8K/2",
         "gold": 70000,
         "predicted": 70000,
-        "single_shot_actor_passed": true,
+        "single_shot_actor_passed": false,
         "actor_harness_passed": true,
-        "self_corrected": false,
-        "steps": 2,
-        "gas_used": 42,
-        "elapsed_s": 9.23
+        "self_corrected": true,
+        "steps": 3,
+        "gas_used": 47,
+        "elapsed_s": 11.81
       },
       {
         "task_id": "GSM8K/3",
@@ -140,9 +140,9 @@
         "single_shot_actor_passed": true,
         "actor_harness_passed": true,
         "self_corrected": false,
-        "steps": 2,
-        "gas_used": 33,
-        "elapsed_s": 3.11
+        "steps": 3,
+        "gas_used": 81,
+        "elapsed_s": 6.73
       }
     ]
   }
