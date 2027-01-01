@@ -21,6 +21,11 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from actorii.harness import bootstrap_agent_harness
+from actorii.harness.friction_ledger import (
+    FrictionLedger,
+    classify_guardrail_strike,
+    format_friction_summary_markdown,
+)
 from actorii.harness.knobs import get_harness_knob
 from actorii.harness.telemetry import (
     format_last_turn_trace,
@@ -107,6 +112,8 @@ class BilbyTelegramGateway:
         active_state_dir = resolve_actorii_state_dir()
         self.state_path = state_path or (active_state_dir / "telegram_gateway_state.json")
         self.inbox_path = active_state_dir / "supervisor_inbox.jsonl"
+        self.friction_ledger = FrictionLedger(self.state_path.parent / "logs" / "friction_ledger.jsonl")
+        self._active_goal_started_at: Optional[float] = None
         self._api = api_caller or telegram_api_request
 
         # Enforce production host-lockdown by default when running as the standalone daemon
@@ -456,6 +463,13 @@ class BilbyTelegramGateway:
                 res = self._call_api_with_retry("sendMessage", cur_payload, 15.0)
 
             if not res.get("ok"):
+                self.friction_ledger.record(
+                    "delivery_fail",
+                    chat_id=str(cid),
+                    thread_id=thread_id,
+                    error_code=res.get("error_code"),
+                    description=str(res.get("description") or ""),
+                )
                 print(
                     f"[bilby-telegram] ERROR: sendMessage failed for chat={cid} thread={thread_id}: {res}",
                     flush=True,
@@ -564,6 +578,16 @@ class BilbyTelegramGateway:
         steps_now = int(self.session.harness._fields.get("stepCount", 0) or 0)
         self._cancel_requested = True
         self.session.harness._fields["status"] = Symbol("halted")
+        if was_busy:
+            started_at = self._active_goal_started_at
+            el_ms = round((time.time() - started_at) * 1000.0, 2) if started_at else 0.0
+            self.friction_ledger.record(
+                "stop_interrupt",
+                topic=self._active_topic_key,
+                step_at_interrupt=steps_now,
+                elapsed_ms=el_ms,
+                goal_preview=str(self.session.harness._fields.get("goal", "") or "")[:160],
+            )
         cancelled_fu = self._cancel_active_topic_followups()
         fu_note = f" Cancelled {cancelled_fu} scheduled follow-up(s)." if cancelled_fu else ""
         if was_busy:
@@ -605,6 +629,7 @@ class BilbyTelegramGateway:
             "/lockdown",
             "/security",
             "/status",
+            "/friction",
             "/last",
             "/verbose",
             "/think",
@@ -673,6 +698,12 @@ class BilbyTelegramGateway:
 
             if cmd_lower in ("/controls", "/lockdown", "/security"):
                 return self.format_security_controls()
+
+            if cmd_lower == "/friction":
+                days = 7.0
+                if arg_str and arg_str.replace(".", "", 1).isdigit():
+                    days = max(0.25, min(90.0, float(arg_str)))
+                return format_friction_summary_markdown(self.friction_ledger.summarize(days=days))
 
             if cmd_lower == "/last":
                 turns = self.session.sandbox.getChatHistory(self.session.harness)
@@ -849,7 +880,7 @@ class BilbyTelegramGateway:
                 known_cmds = [
                     "/new", "/clear", "/reset", "/clearscratch", "/compact", "/context",
                     "/engine", "/model", "/think", "/thinking",
-                    "/last", "/verbose", "/status", "/stop", "/cancel", "/controls", "/twins",
+                    "/last", "/verbose", "/status", "/friction", "/stop", "/cancel", "/controls", "/twins",
                     "/protocols", "/network", "/proxy", "/engrams", "/scratch", "/history",
                     "/eval", "/freeze", "/unlock", "/help", "/bench",
                 ]
@@ -863,8 +894,27 @@ class BilbyTelegramGateway:
         # Execute via Bilby's multi-turn conversational + Actor 4.1 bytecode ReAct loop
         before_turns = len(self.session.sandbox.getChatHistory(self.session.harness))
         t0 = time.time()
-        self.session.handle_input(f"/chat {clean}")
+        self._active_goal_started_at = t0
+        try:
+            self.session.handle_input(f"/chat {clean}")
+        finally:
+            self._active_goal_started_at = None
         elapsed = time.time() - t0
+        elapsed_ms = round(elapsed * 1000.0, 2)
+
+        # Record any mid-turn guardrail/syntax strikes into the passive friction ledger
+        raw_step_log = list(self.session.harness._fields.get("stepLog") or [])
+        for st_entry in raw_step_log:
+            if isinstance(st_entry, dict) and st_entry.get("status") == "error":
+                err_s = str(st_entry.get("error") or "").strip()
+                if err_s:
+                    self.friction_ledger.record(
+                        "guardrail_strike",
+                        topic=self._active_topic_key,
+                        step=int(st_entry.get("step") or 0),
+                        strike_category=classify_guardrail_strike(err_s),
+                        error=err_s,
+                    )
 
         # Extract final human answer + guaranteed completion status footer (code in logs & `/last`, or inline when `/verbose on`)
         turns = self.session.sandbox.getChatHistory(self.session.harness)
@@ -888,6 +938,16 @@ class BilbyTelegramGateway:
                 self.total_turns += 1
                 self.total_steps += steps
                 self.total_gas += gas
+                est_tokens = max(1, (len(clean) + len(reply) + sum(len(str(a)) for a in actions)) // 4)
+                self.friction_ledger.record(
+                    "turn_ok",
+                    topic=self._active_topic_key,
+                    elapsed_ms=elapsed_ms,
+                    steps=steps,
+                    actions_cnt=len(actions),
+                    gas_used=gas,
+                    est_tokens=est_tokens,
+                )
                 self._save_offset(self.offset)
                 step_word = "step" if steps == 1 else "steps"
                 if self._verbose_output and actions:
@@ -907,6 +967,14 @@ class BilbyTelegramGateway:
         self._cancel_requested = False
         if h_status in ("blocked", "halted") or last_err:
             err_first = last_err.splitlines()[0][:200] if last_err else ""
+            self.friction_ledger.record(
+                "turn_halt",
+                topic=self._active_topic_key,
+                elapsed_ms=elapsed_ms,
+                steps=steps_used,
+                status=h_status or "halted",
+                reason=err_first,
+            )
             detail = f"\nReason: `{err_first}`" if err_first else ""
             return (
                 f"⚠️ I paused after **{steps_used} step(s)** ({elapsed:.1f}s) before reaching a verified answer.{detail}\n\n"

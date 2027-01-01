@@ -99,6 +99,51 @@ def _run_dreaming_cycle_engram(vm: ActorVM, namespace: str, dry_run: bool) -> di
         }
 
 
+def _has_active_smoke_overlay(tx_url: str) -> tuple[bool, str]:
+    """Skip consolidation cleanly if a `smoke_*` overlay run is currently active (lockfile or Neo4j nodes)."""
+    import urllib.request
+
+    lock_file = resolve_actorii_state_dir() / "smoke_active.lock"
+    if lock_file.is_file():
+        try:
+            meta = json.loads(lock_file.read_text(encoding="utf-8"))
+            pid = int(meta.get("pid") or 0)
+            age_s = time.time() - float(meta.get("started_at") or 0.0)
+            if pid > 0 and age_s < 3600:
+                try:
+                    os.kill(pid, 0)
+                    return True, f"smoke_active.lock held by live PID {pid} ({age_s:.0f}s old)"
+                except OSError:
+                    pass
+        except Exception:
+            pass
+    try:
+        payload = json.dumps(
+            {
+                "statements": [
+                    {
+                        "statement": "MATCH (n) WHERE n.namespace STARTS WITH 'smoke_' RETURN count(n) AS cnt",
+                        "parameters": {},
+                    }
+                ]
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            tx_url,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=3.0) as resp:
+            body = json.loads(resp.read().decode("utf-8", errors="replace"))
+        cnt = int((((body.get("results") or [{}])[0].get("data") or [{}])[0].get("row") or [0])[0] or 0)
+        if cnt > 0:
+            return True, f"{cnt} active `smoke_*` node(s) present in Neo4j"
+    except Exception:
+        pass
+    return False, ""
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run Bilby wake-sleep consolidation + DreamingCycle (0 MB GPU VRAM).")
     parser.add_argument("--max-episodes", type=int, default=40)
@@ -106,6 +151,22 @@ def main() -> int:
     parser.add_argument("--skip-dreaming", action="store_true", help="Skip hydrating/executing the DreamingCycle engram.")
     parser.add_argument("--namespace", default="default")
     args = parser.parse_args()
+
+    tx_url = os.environ.get("ACTORII_NEO4J_HTTP_URL", "http://127.0.0.1:7474/db/neo4j/tx/commit")
+    smoke_busy, smoke_reason = _has_active_smoke_overlay(tx_url)
+    if smoke_busy and args.namespace == "default":
+        skip_rec = {
+            "timestamp": round(time.time(), 3),
+            "namespace": args.namespace,
+            "skipped": True,
+            "reason": f"Skipped wake-sleep consolidation: {smoke_reason}",
+        }
+        log_dir = resolve_actorii_state_dir() / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        with (log_dir / "wake_sleep.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(skip_rec) + "\n")
+        print(json.dumps(skip_rec, indent=2))
+        return 0
 
     t0 = time.perf_counter()
     vm = ActorVM()
