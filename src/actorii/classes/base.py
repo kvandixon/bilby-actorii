@@ -213,6 +213,8 @@ def object_as_string(obj: Any) -> str:
 
     Source: historical_actor_41_source/actcls/OBJECT.CLS:418 Def asString(self | strm)
     """
+    if obj is None:
+        return "nil"
     if hasattr(obj, "asString") and callable(getattr(obj, "asString")):
         return obj.asString()
     if hasattr(obj, "class_name"):
@@ -226,10 +228,16 @@ def object_as_string(obj: Any) -> str:
 
 
 def object_clone(obj: Any) -> Any:
-    """Return shallow copy of object.
+    """Return shallow copy of object with isolated instance fields and fresh obj_id.
 
     Source: historical_actor_41_source/actcls/OBJECT.CLS:127 Prim copy(self):Object!!
     """
+    from actorii.core import ActorClass, ActorObject
+
+    if isinstance(obj, ActorClass):
+        return obj
+    if isinstance(obj, ActorObject) and hasattr(obj, "clone") and callable(obj.clone):
+        return obj.clone()
     return copy.copy(obj)
 
 

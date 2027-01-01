@@ -431,11 +431,11 @@ def make_live_provider(
             "chat_template_kwargs": {"enable_thinking": bool(use_repair_thinking)},
         }
         if use_repair_thinking:
+            payload["top_p"] = 0.95
             payload["reasoning_budget_tokens"] = 512
-            payload["reasoning_effort"] = "medium"
         else:
             payload["force_no_think"] = True
-            payload["reasoning_effort"] = "low"
+            payload["reasoning_effort"] = "none"
         req = urllib.request.Request(
             url,
             data=json.dumps(payload).encode("utf-8"),
@@ -490,7 +490,7 @@ def make_live_provider(
                 "stream": False,
                 "chat_template_kwargs": {"enable_thinking": False},
                 "force_no_think": True,
-                "reasoning_effort": "low",
+                "reasoning_effort": "none",
             }
             cont_req = urllib.request.Request(
                 url,

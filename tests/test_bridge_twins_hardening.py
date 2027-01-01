@@ -29,6 +29,7 @@ from actorii.harness.host_bridge import (
     validate_safe_shell_command,
 )
 from actorii.harness.twins import (
+    GreenboneTwin,
     JetsonEdgeTwin,
     NetTransportBridge,
     NetworkTopologyBridge,
@@ -369,3 +370,79 @@ def test_web_protocols_mjpeg_python_blueprint_imports_time():
         """
     )
     assert "import subprocess, threading, time" in str(bp)
+
+
+def test_greenbone_twin_target_scoping_and_xml_tag_guardrails(tmp_path: Path):
+    env_file = tmp_path / "greenbone.env"
+    env_file.write_text("GREENBONE_GMP_USER=admin\nGREENBONE_GMP_PASSWORD=secretpw\n", encoding="utf-8")
+    gb = GreenboneTwin(env_path=str(env_file))
+
+    # Public IPs, public domains, link-local, and broad /16 subnets are blocked by default
+    assert "BLOCKED:" in gb.createTarget("ext-ip", "8.8.8.8")
+    assert "BLOCKED:" in gb.createTarget("ext-dom", "example.com")
+    assert "BLOCKED:" in gb.createTarget("broad-cidr", "192.168.0.0/16")
+    assert "BLOCKED:" in gb.createTarget("link-local", "169.254.169.254")
+
+    # GREENBONE_ALLOW_EXTERNAL_TARGETS=1 in greenbone.env unlocks external targets (and os.environ still overrides)
+    ext_env_file = tmp_path / "greenbone_ext.env"
+    ext_env_file.write_text(
+        "GREENBONE_GMP_USER=admin\nGREENBONE_GMP_PASSWORD=secretpw\nGREENBONE_ALLOW_EXTERNAL_TARGETS=1\n",
+        encoding="utf-8",
+    )
+    gb_ext = GreenboneTwin(env_path=str(ext_env_file))
+    assert gb_ext._load_config()["GREENBONE_ALLOW_EXTERNAL_TARGETS"] == "1"
+
+    # Local aliases, RFC1918 LAN, and Tailscale CGNAT normalize cleanly
+    norm_v, err_v, note_v = gb._validate_and_normalize_hosts("valkyrie, 192.168.68.55, 100.124.50.33, jetson.local")
+    assert err_v is None
+    assert norm_v == "192.168.68.56, 192.168.68.55, 100.124.50.33, jetson.local"
+    assert note_v == ""
+
+    # Loopback warns about Docker bridge namespace
+    norm_lo, err_lo, note_lo = gb._validate_and_normalize_hosts("127.0.0.1")
+    assert err_lo is None and norm_lo == "127.0.0.1"
+    assert "Docker bridge" in note_lo
+
+    # queryXml rejects mutating or user/credential tags; commandXml blocks user/credential & external hosts
+    assert "BLOCKED:" in gb.queryXml("<start_task task_id='08b69003-5fc2-4037-a479-93b440211c73'/>")
+    assert "BLOCKED:" in gb.queryXml("<get_users/>")
+    assert "BLOCKED:" in gb.commandXml("<create_user><name>evil</name></create_user>")
+    assert "BLOCKED:" in gb.commandXml("<create_credential><name>c</name></create_credential>")
+    assert "BLOCKED:" in gb.commandXml("<create_target><name>t</name><hosts>1.1.1.1</hosts></create_target>")
+
+    # End-to-end launchScan workflow via mocked GMP XML responses
+    canned = {
+        '<get_port_lists filter="rows=100"/>': (
+            '<get_port_lists_response status="200">'
+            '<port_list id="33d0cd82-57c6-11e1-8ed1-406186ea4fc5"><name>All IANA assigned TCP</name></port_list>'
+            "</get_port_lists_response>"
+        ),
+        '<get_targets filter="rows=100"/>': '<get_targets_response status="200"/>',
+        '<get_configs filter="rows=100"/>': (
+            '<get_configs_response status="200">'
+            '<config id="daba56c8-73ec-11df-a475-002264764cea"><name>Full and fast</name><nvt_count>95000</nvt_count></config>'
+            "</get_configs_response>"
+        ),
+        '<get_scanners filter="rows=100"/>': (
+            '<get_scanners_response status="200">'
+            '<scanner id="08b69003-5fc2-4037-a479-93b440211c73"><name>OpenVAS Default</name></scanner>'
+            "</get_scanners_response>"
+        ),
+    }
+
+    def _fake_exec(xml_cmd: str, timeout_sec: float = 25.0):
+        if xml_cmd in canned:
+            return True, canned[xml_cmd]
+        if xml_cmd.startswith("<create_target>"):
+            return True, '<create_target_response status="201" status_text="OK, resource created" id="11111111-1111-1111-1111-111111111111"/>'
+        if xml_cmd.startswith("<create_task>"):
+            return True, '<create_task_response status="201" status_text="OK, resource created" id="22222222-2222-2222-2222-222222222222"/>'
+        if xml_cmd.startswith("<start_task "):
+            return True, '<start_task_response status="202" status_text="OK, request submitted"><report_id>33333333-3333-3333-3333-333333333333</report_id></start_task_response>'
+        raise AssertionError(f"Unexpected XML: {xml_cmd}")
+
+    with mock.patch.object(gb, "_exec_gmp_xml", side_effect=_fake_exec):
+        res = gb.launchScan("valkyrie-discovery", "valkyrie", "Full and fast")
+        assert "Scan launched:" in res
+        assert "task_id=22222222-2222-2222-2222-222222222222" in res
+        assert "report_id=33333333-3333-3333-3333-333333333333" in res

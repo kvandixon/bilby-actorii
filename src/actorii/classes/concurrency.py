@@ -474,6 +474,30 @@ class ActorChannel:
         _ok, val = self.get(0.0)
         return val
 
+    @actor_command(shadow_safe=True)
+    def receiveStatus(self, timeoutMs: Any = None) -> Any:
+        """receiveStatus(ch[, timeoutMs])!! -> Dictionary(#status: #value|#timeout|#closed, #value: val) (disambiguates `nil` payloads!)."""
+        from actorii.classes.dictionary import Dictionary
+        from actorii.core import Symbol
+
+        ok, val = self.get(_timeout_seconds(timeoutMs))
+        d = Dictionary(4)
+        if ok:
+            d.atPut(Symbol("status"), Symbol("value"))
+            d.atPut(Symbol("value"), val)
+        elif self.isClosed():
+            d.atPut(Symbol("status"), Symbol("closed"))
+            d.atPut(Symbol("value"), None)
+        else:
+            d.atPut(Symbol("status"), Symbol("timeout"))
+            d.atPut(Symbol("value"), None)
+        return d
+
+    @actor_command(shadow_safe=True)
+    def tryReceiveStatus(self) -> Any:
+        """tryReceiveStatus(ch)!! -> non-blocking Dictionary(#status: #value|#timeout|#closed, #value: val)."""
+        return self.receiveStatus(0)
+
     @actor_query
     def size(self) -> int:
         """size(ch)!! — number of buffered messages."""

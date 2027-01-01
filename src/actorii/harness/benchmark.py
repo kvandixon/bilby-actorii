@@ -126,44 +126,11 @@ class ActorBenchSuite:
 
     @actor_query
     def scoreboard(self) -> str:
-        """Return ActorII / Bilby's official verified benchmark results from `benchmarks/BENCHMARK_RESULTS.md` and `scoreboard.json`."""
-        import json
-        from pathlib import Path
-
-        bench_dir = Path(__file__).resolve().parents[3] / "benchmarks"
-        out_lines: List[str] = []
-        md_path = bench_dir / "BENCHMARK_RESULTS.md"
-        sb_path = bench_dir / "scoreboard.json"
-
-        if md_path.is_file():
-            try:
-                md_text = md_path.read_text(encoding="utf-8", errors="replace").strip()
-                out_lines.append(md_text[:3500])
-            except Exception:
-                pass
-
-        if sb_path.is_file():
-            try:
-                sb_data = json.loads(sb_path.read_text(encoding="utf-8", errors="replace"))
-                runs = sb_data.get("runs") if isinstance(sb_data, dict) else sb_data
-                if isinstance(runs, list) and runs:
-                    out_lines.append("\nRecent Recorded Scoreboard Runs (`scoreboard.json`):")
-                    for r in runs[-8:]:
-                        if isinstance(r, dict):
-                            suite = r.get("suite") or r.get("benchmark") or "suite"
-                            model = r.get("model") or ""
-                            score = r.get("score_pct") or r.get("pass_rate") or r.get("accuracy") or r.get("summary") or ""
-                            ts = r.get("timestamp") or r.get("date") or ""
-                            out_lines.append(f"  - {suite} ({model}) [{ts}]: {score}")
-            except Exception:
-                pass
-
+        """Return in-VM ActorII Benchmark Kata & Self-Evolution diagnostic status."""
+        header = "=== ActorII In-VM Benchmark & Diagnostic Katas (`Actor[#Bench]`) ==="
         if self.results:
-            out_lines.append("\n" + self.scoreReport())
-
-        if not out_lines:
-            return self.listTasks()
-        return "\n".join(out_lines)
+            return f"{header}\n{self.scoreReport()}"
+        return f"{header}\n{self.listTasks()}"
 
     @actor_query
     def officialResults(self) -> str:

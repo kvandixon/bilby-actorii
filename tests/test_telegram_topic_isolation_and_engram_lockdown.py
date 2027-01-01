@@ -349,3 +349,71 @@ def test_compacted_ledger_marks_truncation_and_preserves_newest_turns_in_prompt(
     assert "recallEpisodes" in rendered
     assert "T12 (s12):" in rendered
     assert "chars in Neo4j]" in rendered
+
+
+def test_format_scratchpad_bounds_huge_values_without_mutating_stored_values() -> None:
+    """Verify formatScratchpad caps per-value and total prompt size while preserving full values for readScratch."""
+    from actorii.harness import bootstrap_agent_harness
+
+    vm, harness, sandbox = bootstrap_agent_harness(
+        endpoint="http://127.0.0.1:1/unused",
+        model="fake-model",
+        enable_memory_graph=False,
+        enable_engrams=False,
+    )
+    for i in range(10):
+        huge = f"VAL_{i}_" + ("X" * 20000)
+        harness._fields["scratchpad"].atPut(Symbol(f"k{i}"), huge)
+
+    formatted = sandbox.formatScratchpad(harness)
+    assert len(formatted) <= 2600
+    assert "k9" in formatted
+    assert "readScratch(Actor[#Harness], #k9)" in formatted
+    assert "_omitted_older_keys" in formatted
+
+    # Full unclipped value must still be returned by readScratch in Actor 4.1
+    full_val = vm.eval_chunk("readScratch(Actor[#Harness], #k0)!!")
+    assert len(full_val) == len("VAL_0_") + 20000
+    assert full_val.startswith("VAL_0_XXX")
+
+
+def test_llm_context_overflow_auto_trims_and_surfaces_real_http_errors(monkeypatch) -> None:
+    """Verify HTTP 400 context overflow auto-trims once and persistent HTTP errors never fake 'Goal processed'."""
+    from actorii.harness import ValkyrieLLMClient, bootstrap_agent_harness
+
+    vm, harness, sandbox = bootstrap_agent_harness(
+        endpoint="http://127.0.0.1:8080/v1/chat/completions",
+        model="qwen4-35b-a3b:latest",
+        enable_memory_graph=False,
+        enable_engrams=False,
+    )
+    harness._fields["goal"] = "Run self review"
+    harness._fields["stepCount"] = 3
+    harness._fields["stepLog"].add({"step": 1, "action": "x := 1!!", "status": "ok", "result": "A" * 8000, "gas_used": 2})
+    harness._fields["stepLog"].add({"step": 2, "action": "y := 2!!", "status": "ok", "result": "B" * 8000, "gas_used": 2})
+
+    calls = []
+
+    def _fail_once_then_ok(self, msgs, **kwargs):
+        calls.append(msgs)
+        if len(calls) == 1:
+            raise RuntimeError("HTTP Error 400: request (74153 tokens) exceeds the available context size (65536 tokens)")
+        self.last_call_stats = {"prompt_tokens": 900, "completion_tokens": 12, "latency_ms": 42.0, "message_count": len(msgs)}
+        return "COMPLETE: Recovered cleanly after trim."
+
+    monkeypatch.setattr(ValkyrieLLMClient, "complete_messages", _fail_once_then_ok)
+    llm_ref = vm.global_vars["Actor"]["LLM"]
+    llm_bridge = getattr(llm_ref, "_target", llm_ref)
+    out_ok = llm_bridge.complete("GOAL: Run self review", harness)
+    assert out_ok == "COMPLETE: Recovered cleanly after trim."
+    assert len(calls) == 2
+    assert len(calls[1]) < len(calls[0]) or sum(len(m["content"]) for m in calls[1]) < sum(len(m["content"]) for m in calls[0])
+
+    # Persistent HTTP 500 must surface honest error, NEVER fake 'COMPLETE: Goal processed (...)'
+    def _always_500(self, msgs, **kwargs):
+        raise RuntimeError("HTTP Error 500: Internal Server Error")
+
+    monkeypatch.setattr(ValkyrieLLMClient, "complete_messages", _always_500)
+    out_err = llm_bridge.complete("GOAL: Run self review", harness)
+    assert "LLM Error at Step 3" in out_err
+    assert "Goal processed" not in out_err

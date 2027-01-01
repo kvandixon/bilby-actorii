@@ -602,7 +602,7 @@ def test_make_live_provider_sends_no_think_flags_and_recovers_reasoning_only_rep
     assert out == "now(SensorWindow)!! Def median(self) { ^5; }!!"
     assert len(sent_payloads) == 2
     assert sent_payloads[0]["force_no_think"] is True
-    assert sent_payloads[0]["reasoning_effort"] == "low"
+    assert sent_payloads[0]["reasoning_effort"] == "none"
     assert sent_payloads[0]["chat_template_kwargs"] == {"enable_thinking": False}
     assert sent_payloads[1]["force_no_think"] is True
     assert stats["llm_calls"] == 2

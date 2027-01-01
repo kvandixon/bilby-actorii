@@ -407,9 +407,10 @@ class ActorOrderedCollection(ActorIndexedCollection):
         return self.pop(0)
 
     def remove(self, item_or_index: Any, by_index: bool = False) -> Any:
-        """Remove item by value or index. Raises IndexError if empty or not found.
+        """Remove item by value (or by index only when `by_index=True`).
 
-        Source: ORDEREDC.CLS:229 Def remove(self, idx)
+        Never falls back to popping by integer index when a value is absent!
+        Use `removeAt(idx)` for 0-based index removal.
         """
         self.hasElements()
         if by_index:
@@ -417,9 +418,7 @@ class ActorOrderedCollection(ActorIndexedCollection):
         if item_or_index in self:
             super().remove(item_or_index)
             return item_or_index
-        elif _is_int(item_or_index) and 0 <= item_or_index < len(self):
-            return self.pop(item_or_index)
-        raise IndexError(f"Item not found or index out of range: {item_or_index}")
+        raise IndexError(f"Item not found in {self._class_name}: {item_or_index!r}")
 
     def removeAt(self, index: int) -> Any:
         """Remove and return element at index. Raises IndexError if out of bounds."""
@@ -428,6 +427,20 @@ class ActorOrderedCollection(ActorIndexedCollection):
         if 0 <= idx < len(self):
             return self.pop(idx)
         raise IndexError(f"Index out of range: {index}")
+
+    def insertAt(self, index: int, elem: Any) -> Any:
+        """Insert `elem` at 0-based `index` (unambiguous index-first signature)."""
+        if not _is_int(index):
+            raise IndexError(f"insertAt requires integer index, got {index!r}")
+        idx = int(index)
+        if idx < 0 or idx > len(self):
+            raise IndexError(f"Insert range error at {idx} (size: {len(self)})")
+        super().insert(idx, elem)
+        return elem
+
+    def insert_actor(self, elem: Any, index: int) -> Any:
+        """Authentic 1993 Actor signature: `insert(self, elem, idx)` (ORDEREDC.CLS:195)."""
+        return self.insertAt(index, elem)
 
     def insert(self, *args: Any, **kwargs: Any) -> Any:
         """Insert element at index.

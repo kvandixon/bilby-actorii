@@ -38,10 +38,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from actorii.bridge import actor_bridge, actor_command, actor_query
+from actorii.classes.collections import ActorArray
 from actorii.classes.dictionary import Dictionary
 from actorii.core import Symbol
 
 DEFAULT_ANSIBLE_DIR = Path(os.environ.get("ACTORII_ANSIBLE_DIR", "/srv/ansible"))
+DEFAULT_LOGSM_DIR = Path(os.environ.get("ACTORII_LOGSM_DIR", "/home/skippy/projects/valkyrie-logsm"))
 DEFAULT_ANSIBLE_CFG = DEFAULT_ANSIBLE_DIR / "ansible-bilby.cfg"
 DEFAULT_PLAYBOOK_DIR = DEFAULT_ANSIBLE_DIR / "playbooks" / "bilby"
 DEFAULT_FACTS_DIR = DEFAULT_ANSIBLE_DIR / "facts"
@@ -113,17 +115,26 @@ _SECRET_PATTERNS: Tuple[Tuple[re.Pattern[str], str], ...] = (
 
 _SAFE_UNIT_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9@._:-]{0,95}$")
 _SAFE_SINCE_RE = re.compile(r"^[A-Za-z0-9 :._+-]{1,48}$")
+_SAFE_JOURNAL_CURSOR_RE = re.compile(
+    r"^s=[0-9a-fA-F]+;i=[0-9a-fA-F]+;b=[0-9a-fA-F]+;m=[0-9a-fA-F]+;t=[0-9a-fA-F]+;x=[0-9a-fA-F]+$"
+)
 _SAFE_SSH_USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 _SAFE_SSH_HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_ALLOWED_LOGSM_SUFFIXES = frozenset({".json", ".jsonl", ".md"})
+
+
+def _to_actor_val(val: Any) -> Any:
+    if isinstance(val, dict):
+        return _to_actor_dict(val)
+    if isinstance(val, (list, tuple)):
+        return ActorArray([_to_actor_val(x) for x in val])
+    return val
 
 
 def _to_actor_dict(d: Dict[str, Any]) -> Dictionary:
     out = Dictionary()
     for k, v in d.items():
-        if isinstance(v, dict):
-            out.atPut(Symbol(str(k)), _to_actor_dict(v))
-        else:
-            out.atPut(Symbol(str(k)), v)
+        out.atPut(Symbol(str(k)), _to_actor_val(v))
     return out
 
 
@@ -161,8 +172,12 @@ class AnsibleOpsBridge:
         ansible_dir: Optional[Path] = None,
         audit_log: Optional[Path] = None,
         plan_ttl_s: float = 300.0,
+        logsm_dir: Optional[Path] = None,
     ) -> None:
         self.ansible_dir = Path(ansible_dir) if ansible_dir else DEFAULT_ANSIBLE_DIR
+        self.logsm_dir = Path(logsm_dir) if logsm_dir else Path(
+            os.environ.get("ACTORII_LOGSM_DIR", str(DEFAULT_LOGSM_DIR))
+        )
         self.ansible_cfg = self.ansible_dir / "ansible-bilby.cfg"
         self.playbook_dir = self.ansible_dir / "playbooks" / "bilby"
         self.facts_dir = self.ansible_dir / "facts"
@@ -319,6 +334,204 @@ class AnsibleOpsBridge:
             "linesReturned": len(out_lines[-n_lines:]),
             "logs": clipped,
             "stderr": res.get("stderr", "")[:400],
+        })
+
+    @actor_query
+    def readJournalBatch(
+        self,
+        host: str = "valkyrie",
+        after_cursor: str = "",
+        max_entries: int = 200,
+        units_csv: str = "",
+        since: str = "15m",
+        user_scope: bool = False,
+    ) -> Any:
+        """Cursor-addressed, secret-redacted `journalctl -o json` collector for deterministic LogSM ingestion (`max_entries <= 500`)."""
+        cursor_s = str(after_cursor or "").strip()
+        if cursor_s and not _SAFE_JOURNAL_CURSOR_RE.match(cursor_s):
+            return _to_actor_dict({
+                "ok": False,
+                "error": f"Invalid journald cursor format {cursor_s[:48]!r}.",
+                "entries": [],
+                "count": 0,
+                "hasMore": False,
+                "nextCursor": "",
+            })
+
+        units: List[str] = []
+        raw_units = str(units_csv or "").strip()
+        if raw_units:
+            for u in raw_units.split(","):
+                us = u.strip()
+                if not us:
+                    continue
+                if not _SAFE_UNIT_RE.match(us):
+                    return _to_actor_dict({
+                        "ok": False,
+                        "error": f"Invalid unit name {us!r} in units_csv.",
+                        "entries": [],
+                        "count": 0,
+                        "hasMore": False,
+                        "nextCursor": cursor_s,
+                    })
+                units.append(us)
+
+        since_s = str(since or "").strip()
+        if since_s and since_s.lower() != "tail" and not _SAFE_SINCE_RE.match(since_s):
+            return _to_actor_dict({
+                "ok": False,
+                "error": f"Invalid since window {since_s!r}.",
+                "entries": [],
+                "count": 0,
+                "hasMore": False,
+                "nextCursor": cursor_s,
+            })
+
+        n_max = max(1, min(500, int(max_entries or 200)))
+        fetch_limit = n_max + 1 if (cursor_s or (since_s and since_s.lower() != "tail")) else n_max
+
+        argv: List[str] = ["journalctl", "-o", "json", "--no-pager"]
+        if bool(user_scope) and str(host or "valkyrie").strip().lower() in ("valkyrie", "localhost", "local"):
+            argv.append("--user")
+        for us in units:
+            argv.extend(["-u", us])
+        if cursor_s:
+            argv.append(f"--after-cursor={cursor_s}")
+        elif since_s and since_s.lower() != "tail":
+            argv.extend(["--since", f"-{since_s}" if re.match(r"^\d+[smhd]$", since_s) else since_s])
+        argv.extend(["-n", str(fetch_limit)])
+
+        res = self._run_host_argv(host, argv, timeout_s=10.0)
+        raw_lines = [ln for ln in (res.get("stdout") or "").splitlines() if ln.strip()]
+        parsed_rows: List[Dict[str, Any]] = []
+        for ln in raw_lines:
+            try:
+                obj = json.loads(ln)
+            except Exception:
+                continue
+            if not isinstance(obj, dict):
+                continue
+            raw_msg = obj.get("MESSAGE", "")
+            if isinstance(raw_msg, list):
+                try:
+                    raw_msg = bytes(int(b) & 0xFF for b in raw_msg[:2048]).decode("utf-8", errors="replace")
+                except Exception:
+                    raw_msg = str(raw_msg)
+            msg_clean = _scrub_secrets(str(raw_msg or ""))[:1024]
+            try:
+                ts_us = int(obj.get("__REALTIME_TIMESTAMP") or 0)
+            except Exception:
+                ts_us = 0
+            try:
+                prio = int(obj.get("PRIORITY") if obj.get("PRIORITY") is not None else 6)
+            except Exception:
+                prio = 6
+            try:
+                pid_i = int(obj.get("_PID") or obj.get("SYSLOG_PID") or 0)
+            except Exception:
+                pid_i = 0
+            try:
+                uid_i = int(obj.get("_UID") if obj.get("_UID") is not None else -1)
+            except Exception:
+                uid_i = -1
+
+            unit_val = str(
+                obj.get("_SYSTEMD_USER_UNIT")
+                or obj.get("_SYSTEMD_UNIT")
+                or obj.get("UNIT")
+                or obj.get("USER_UNIT")
+                or ""
+            )
+            ident_val = str(obj.get("SYSLOG_IDENTIFIER") or obj.get("_COMM") or "")
+            parsed_rows.append({
+                "cursor": str(obj.get("__CURSOR") or ""),
+                "ts_us": ts_us,
+                "ts_sec": ts_us // 1_000_000 if ts_us > 0 else 0,
+                "host": str(obj.get("_HOSTNAME") or res.get("host") or "valkyrie"),
+                "unit": unit_val,
+                "ident": ident_val,
+                "priority": prio,
+                "pid": pid_i,
+                "uid": uid_i,
+                "audit_type": str(obj.get("_AUDIT_TYPE_NAME") or ""),
+                "message": msg_clean,
+            })
+
+        has_more = len(parsed_rows) > n_max
+        kept = parsed_rows[:n_max]
+        next_cur = kept[-1]["cursor"] if kept and kept[-1]["cursor"] else cursor_s
+        return _to_actor_dict({
+            "ok": bool(res["ok"]),
+            "host": res["host"],
+            "offline": bool(res.get("offline", False)),
+            "userScope": bool(user_scope),
+            "units": units,
+            "count": len(kept),
+            "hasMore": has_more,
+            "nextCursor": next_cur,
+            "entries": kept,
+            "stderr": res.get("stderr", "")[:400],
+        })
+
+    @actor_query
+    def listLogsmAssets(self, category: str = "") -> Any:
+        """List Skippy-maintained LogSM specs, parser tables, taxonomy, schemas, and golden tapes in `valkyrie-logsm`."""
+        root = self.logsm_dir.expanduser().resolve()
+        if not root.is_dir():
+            return _to_actor_dict({"ok": False, "root": str(root), "assets": [], "error": f"LogSM directory not found at {root}"})
+        cat_s = str(category or "").strip().strip("/")
+        if cat_s and (".." in cat_s or not re.match(r"^[A-Za-z0-9_/-]{1,64}$", cat_s)):
+            return _to_actor_dict({"ok": False, "root": str(root), "assets": [], "error": f"Invalid category {category!r}."})
+        scan_dir = (root / cat_s).resolve() if cat_s else root
+        if scan_dir != root and root not in scan_dir.parents:
+            return _to_actor_dict({"ok": False, "root": str(root), "assets": [], "error": "Category escapes LogSM root."})
+        if not scan_dir.exists():
+            return _to_actor_dict({"ok": True, "root": str(root), "assets": [], "count": 0})
+
+        items: List[Dict[str, Any]] = []
+        for p in sorted(scan_dir.rglob("*")):
+            if not p.is_file() or p.suffix.lower() not in _ALLOWED_LOGSM_SUFFIXES:
+                continue
+            resolved_p = p.resolve()
+            if root not in resolved_p.parents:
+                continue
+            rel = str(resolved_p.relative_to(root))
+            raw_bytes = resolved_p.read_bytes()
+            items.append({
+                "path": rel,
+                "category": rel.split("/", 1)[0] if "/" in rel else "",
+                "sizeBytes": len(raw_bytes),
+                "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+            })
+        return _to_actor_dict({
+            "ok": True,
+            "root": str(root),
+            "count": len(items),
+            "assets": items,
+        })
+
+    @actor_query
+    def readLogsmAsset(self, rel_path: str) -> Any:
+        """Read a Skippy-maintained LogSM JSON spec, taxonomy, parser table, markdown doc, or `.jsonl` golden tape."""
+        root = self.logsm_dir.expanduser().resolve()
+        rel_s = str(rel_path or "").strip().lstrip("/")
+        if not rel_s or ".." in rel_s:
+            return _to_actor_dict({"ok": False, "path": rel_s, "error": f"Invalid asset path {rel_path!r}."})
+        target = (root / rel_s).resolve()
+        if root not in target.parents or not target.is_file():
+            return _to_actor_dict({"ok": False, "path": rel_s, "error": f"LogSM asset not found: {rel_s!r}."})
+        if target.suffix.lower() not in _ALLOWED_LOGSM_SUFFIXES:
+            return _to_actor_dict({"ok": False, "path": rel_s, "error": f"Disallowed asset suffix {target.suffix!r}."})
+        raw_bytes = target.read_bytes()
+        if len(raw_bytes) > 2 * 1024 * 1024:
+            return _to_actor_dict({"ok": False, "path": rel_s, "error": "Asset exceeds 2 MiB safety cap."})
+        content = raw_bytes.decode("utf-8", errors="replace")
+        return _to_actor_dict({
+            "ok": True,
+            "path": str(target.relative_to(root)),
+            "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+            "sizeBytes": len(raw_bytes),
+            "content": content,
         })
 
     @actor_query

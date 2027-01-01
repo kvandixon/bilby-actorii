@@ -431,10 +431,14 @@ class TestParserCompilerHardening:
     """Adversarial tests for unrecognized operator rejection in compiler."""
 
     def test_unrecognized_binary_operator_raises_not_implemented(self):
-        """Verify unrecognized binary operator raises explicit NotImplementedError."""
+        """Verify unrecognized binary operator raises explicit NotImplementedError while `in` works."""
+        from actorii.parser import BinaryOp, BytecodeCompiler, Integer
+
         vm = ActorVM()
+        assert vm.eval_expression("3 in #(1 2 3)!!") is True
+        compiler = BytecodeCompiler()
         with pytest.raises(NotImplementedError) as exc_info:
-            vm.eval_expression("3 in #(1 2 3)!!")
+            compiler.compile_expr(BinaryOp(left=Integer(3), op="???", right=Integer(4)))
         assert "Unsupported binary operator" in str(exc_info.value)
 
     def test_supported_binary_operators_still_work(self):

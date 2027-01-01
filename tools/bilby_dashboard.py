@@ -16,11 +16,13 @@ Features:
 from __future__ import annotations
 
 import argparse
-from collections import deque
+from collections import Counter, deque
+from datetime import datetime, timezone
 import json
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -30,10 +32,16 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urlparse
 
+ACTORII_ROOT = Path(__file__).resolve().parents[1]
 ACTORII_DIR = Path.home() / ".actorii"
 TRACE_LOG_PATH = ACTORII_DIR / "logs" / "agent_trace.jsonl"
 GATEWAY_STATE_PATH = ACTORII_DIR / "telegram_gateway_state.json"
 ENGINE_MODE_PATH = ACTORII_DIR / "engine_mode.json"
+PROGRAM_DIR = ACTORII_DIR / "eval_archives" / "program_sweeps"
+PROGRAM_STATE_PATH = PROGRAM_DIR / "program_state.json"
+KNOB_LEDGER_PATH = PROGRAM_DIR / "KNOB_LEDGER.jsonl"
+KNOB_CENSUS_PATH = PROGRAM_DIR / "knob_census.json"
+TRACE_PARETO_PATH = PROGRAM_DIR / "trace_failure_pareto.json"
 NEO4J_HTTP_TX_URL = os.environ.get(
     "ACTORII_NEO4J_HTTP_URL",
     "http://127.0.0.1:7474/db/neo4j/tx/commit",
@@ -771,6 +779,124 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
     transition: opacity 0.2s;
   }
   .toast.show { opacity: 1; }
+
+  .prog-summary-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    margin-bottom: 12px;
+  }
+  .prog-section-title {
+    margin: 16px 0 8px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .sp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .sp-card {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sp-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .sp-title { font-weight: 600; font-size: 13px; color: var(--text); }
+  .sp-tier {
+    display: inline-block;
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: rgba(129,140,248,0.14);
+    color: var(--accent-2);
+    border: 1px solid rgba(129,140,248,0.28);
+  }
+  .sp-desc { font-size: 12px; color: var(--muted); }
+  .sp-notes {
+    font-size: 11.5px;
+    color: #cbd5e1;
+    background: rgba(56,189,248,0.07);
+    border-left: 2px solid var(--accent);
+    padding: 4px 8px;
+    border-radius: 4px;
+  }
+  .b-promoted, .b-wired { background: rgba(52,211,153,0.16); color: var(--green); }
+  .b-baseline, .b-catalog { background: rgba(139,155,180,0.16); color: var(--muted); }
+  .b-rejected, .b-failed { background: rgba(248,113,113,0.16); color: var(--red); }
+  .b-envset { background: rgba(251,191,36,0.16); color: var(--amber); }
+  .block-hdr td {
+    background: rgba(56,189,248,0.08);
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 11.5px;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+  }
+  .pareto-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  @media (max-width: 960px) {
+    .pareto-split { grid-template-columns: 1fr; }
+  }
+  .pareto-panel {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 12px;
+  }
+  .pareto-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+  .pareto-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .pareto-bar-wrap {
+    width: 100%;
+    height: 8px;
+    background: #0c1220;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .pareto-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--red), var(--amber));
+    border-radius: 999px;
+  }
+  .pareto-bar.live {
+    background: linear-gradient(90deg, var(--accent), var(--purple));
+  }
+  .table-scroll { overflow-x: auto; }
 </style>
 </head>
 <body>
@@ -843,11 +969,12 @@ DASHBOARD_HTML = r"""<!DOCTYPE html>
   <!-- Bottom Full: Memory & Cypher Explorer -->
   <section class="card full">
     <div class="card-head">
-      <h2>Memory Graph Explorer (Engrams · Episodes · Read-Only Cypher)</h2>
+      <h2>Memory Graph &amp; Knob Lab Explorer</h2>
       <div class="tabs">
         <button class="tab active" onclick="switchExplorer('engrams', this)">Engrams</button>
         <button class="tab" onclick="switchExplorer('episodes', this)">Recent Episodes</button>
         <button class="tab" onclick="switchExplorer('cypher', this)">Cypher Query</button>
+        <button class="tab" onclick="switchExplorer('program', this)">Knob Lab &amp; Program</button>
       </div>
     </div>
     <div id="explorerBody" class="card-body">Loading…</div>
@@ -862,6 +989,7 @@ let traceFilter = 'all';
 let explorerTab = 'engrams';
 let cachedEngrams = [];
 let cachedEpisodes = [];
+let cachedProgram = null;
 
 function esc(s) {
   return String(s ?? '')
@@ -1115,6 +1243,10 @@ async function loadExplorer() {
     const d = await r.json();
     cachedEpisodes = d.episodes || [];
     renderExplorer();
+  } else if (explorerTab === 'program') {
+    const r = await fetch('/api/program');
+    cachedProgram = await r.json();
+    renderExplorer();
   } else {
     renderExplorer();
   }
@@ -1161,6 +1293,174 @@ function renderExplorer() {
           `).join('')}
         </tbody>
       </table>
+    `;
+  } else if (explorerTab === 'program') {
+    if (!cachedProgram) {
+      el.innerHTML = '<div style="color:var(--muted)">Loading Knob Lab &amp; Program telemetry…</div>';
+      return;
+    }
+    const prog = cachedProgram.program || {};
+    const summary = prog.summary || {};
+    const subs = prog.subprojects || [];
+    const ledger = cachedProgram.ledger || [];
+    const census = cachedProgram.knob_census || [];
+    const wiredKnobs = cachedProgram.knobs || [];
+    const histPareto = cachedProgram.historical_pareto || {};
+    const livePareto = cachedProgram.trace_pareto || {};
+
+    const blockOrder = ['A_gates', 'B_context', 'C_decoding', 'D_memory', 'E_ux'];
+    const blockLabels = {
+      A_gates: 'Block A · Turn & Safety Gates (incl. Ring-0 HARNESS_KNOB_SPECS)',
+      B_context: 'Block B · Context & Compaction Budgets',
+      C_decoding: 'Block C · Decoding, Thinking & Timeouts',
+      D_memory: 'Block D · Memory Recall & Consolidation',
+      E_ux: 'Block E · Gateway & UX Responsiveness',
+    };
+    const byBlock = {};
+    census.forEach(k => {
+      const b = k.block || 'A_gates';
+      if (!byBlock[b]) byBlock[b] = [];
+      byBlock[b].push(k);
+    });
+    Object.keys(byBlock).forEach(b => {
+      if (!blockOrder.includes(b)) blockOrder.push(b);
+    });
+
+    const knobRowsHtml = blockOrder.filter(b => (byBlock[b] || []).length).map(b => {
+      const items = byBlock[b];
+      return `
+        <tr class="block-hdr"><td colspan="6">${esc(blockLabels[b] || b)} (${items.length})</td></tr>
+        ${items.map(k => {
+          const isWired = !!k.wired;
+          const defVal = k.default !== undefined && k.default !== null ? k.default : (k.current_default ?? '—');
+          const effVal = k.effective !== undefined && k.effective !== null ? k.effective : defVal;
+          const boundsStr = Array.isArray(k.bounds) && k.bounds.length
+            ? `[${k.bounds.join(', ')}]`
+            : (k.suggested_bounds || '—');
+          const loc = k.file ? `${k.file}${k.line_approx ? ':' + k.line_approx : ''}` : (k.source || 'actorii.harness');
+          return `
+            <tr>
+              <td class="mono"><strong>${esc(k.name)}</strong>${k.doc ? `<div style="color:var(--muted);font-family:inherit;font-size:11px;margin-top:2px;">${esc(k.doc)}</div>` : ''}</td>
+              <td><span class="badge ${isWired ? 'b-wired' : 'b-catalog'}">${isWired ? 'WIRED' : 'CATALOG'}</span></td>
+              <td class="mono">${esc(defVal)}</td>
+              <td class="mono"><strong>${esc(effVal)}</strong>${k.env_set ? ' <span class="badge b-envset">ENV</span>' : ''}</td>
+              <td class="mono">${esc(boundsStr)}</td>
+              <td class="mono" style="font-size:11px;color:var(--muted)">${k.env ? esc(k.env) : esc(loc)}</td>
+            </tr>
+          `;
+        }).join('')}
+      `;
+    }).join('');
+
+    const histBuckets = histPareto.buckets || [];
+    const histMax = histBuckets.length ? Math.max(...histBuckets.map(b => Number(b.count || 0)), 1) : 1;
+    const liveBuckets = livePareto.buckets || [];
+    const liveMax = liveBuckets.length ? Math.max(...liveBuckets.map(b => Number(b.count || 0)), 1) : 1;
+
+    el.innerHTML = `
+      <div class="prog-summary-bar">
+        <div>
+          <strong style="font-size:14px;">${esc(prog.title || 'Project Stabilize Bilby')}</strong>
+          <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">
+            Program ID: <span class="mono">${esc(prog.program_id || '—')}</span> · Orchestrator: <strong>${esc(prog.orchestrator || 'Skippy')}</strong> · Wired Ring-0 Knobs: <strong>${wiredKnobs.length}</strong> · Cataloged Knobs: <strong>${census.length}</strong>
+          </div>
+        </div>
+        <div style="text-align:right;min-width:210px;">
+          <div style="font-size:12px;margin-bottom:4px;">
+            Done: <strong>${esc(summary.done ?? 0)}/${esc(summary.total ?? subs.length)}</strong> (${esc(summary.pct_done ?? 0)}%) · Active: <strong>${esc(summary.in_progress ?? 0)}</strong>
+          </div>
+          <div class="progress-wrap" style="margin-bottom:0;"><div class="progress-bar" style="width:${Number(summary.pct_done || 0)}%"></div></div>
+        </div>
+      </div>
+
+      <div class="prog-section-title"><span>Sub-Projects (SP-1 .. SP-6)</span><span class="mono">Updated: ${esc(cachedProgram.updated_at || prog.updated_at || '—')}</span></div>
+      <div class="sp-grid">
+        ${subs.map(sp => `
+          <div class="sp-card">
+            <div class="sp-head">
+              <div class="sp-title">${esc(sp.name || sp.id)}</div>
+              <span class="badge b-${esc(sp.status || 'pending')}">${esc(sp.status || 'pending')}</span>
+            </div>
+            <div><span class="sp-tier">${esc(sp.tier || '—')}</span></div>
+            <div class="sp-desc">${esc(sp.desc || '')}</div>
+            ${sp.notes ? `<div class="sp-notes">${esc(sp.notes)}</div>` : ''}
+          </div>
+        `).join('') || '<div style="color:var(--muted)">No sub-projects loaded.</div>'}
+      </div>
+
+      <div class="prog-section-title"><span>Experiment Leaderboard · KNOB_LEDGER.jsonl (newest first)</span><span class="mono">${ledger.length} trial(s)</span></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Trial</th><th>SP</th><th>Model Target</th><th>Eval Tier</th><th>Metrics</th><th>Knobs</th><th>Hash</th><th>Status</th></tr></thead>
+          <tbody>
+            ${ledger.map(tr => {
+              const m = tr.metrics || {};
+              const metricParts = [];
+              if (m.premature_stops_caught != null) metricParts.push(`${m.premature_stops_caught}/${(m.premature_stops_caught || 0) + (m.premature_stops_missed || 0)} caught`);
+              if (m.precision != null) metricParts.push(`P=${Number(m.precision).toFixed(2)}`);
+              if (m.recall != null) metricParts.push(`R=${Number(m.recall).toFixed(3)}`);
+              if (m.false_positives != null) metricParts.push(`FP=${m.false_positives}`);
+              if (m.pytest_passed != null) metricParts.push(`pytest=${m.pytest_passed}`);
+              const knobSummary = Object.entries(tr.knobs || {}).map(([k, v]) => `${k}=${v}`).join(', ');
+              return `
+                <tr>
+                  <td class="mono"><strong>${esc(tr.trial_id)}</strong><div style="font-size:10.5px;color:var(--muted)">${esc(tr.ts || '')}</div></td>
+                  <td class="mono">${esc(tr.subproject || '—')}</td>
+                  <td class="mono">${esc(tr.model_target || '—')}</td>
+                  <td class="mono" style="font-size:11px;">${esc(tr.eval_tier || '—')}</td>
+                  <td class="mono" style="font-size:11.5px;">${esc(tr.bench_score || metricParts.join(' · ') || '—')}</td>
+                  <td class="mono" style="font-size:11px;color:var(--muted);max-width:280px;">${esc(knobSummary || '—')}</td>
+                  <td class="mono" style="font-size:11px;color:var(--muted)">${esc(tr.src_hash || '—')}</td>
+                  <td><span class="badge b-${esc(tr.status || 'baseline')}">${esc(tr.status || '—')}</span></td>
+                </tr>
+              `;
+            }).join('') || '<tr><td colspan="8" style="color:var(--muted)">No ledger trials recorded yet.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="prog-section-title"><span>Live Ring-0 Knobs &amp; 23-Knob Census (Blocks A–E)</span><span class="mono">${wiredKnobs.length} wired · ${census.length} total</span></div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Knob</th><th>State</th><th>Default</th><th>Effective</th><th>Bounds</th><th>Env / Source Location</th></tr></thead>
+          <tbody>
+            ${knobRowsHtml || '<tr><td colspan="6" style="color:var(--muted)">No knobs discovered.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="prog-section-title"><span>Trace Failure Pareto</span><span class="mono">Historical + Live Tail</span></div>
+      <div class="pareto-split">
+        <div class="pareto-panel">
+          <div style="font-size:12.5px;font-weight:600;margin-bottom:8px;">
+            Historical Pareto (<span class="mono">${esc(histPareto.totals?.step_exec_error_count ?? 0)}</span> errors / <span class="mono">${esc(histPareto.totals?.total_events ?? 0)}</span> events)
+          </div>
+          ${histBuckets.map(b => `
+            <div class="pareto-row">
+              <div class="pareto-meta">
+                <span class="mono">${esc(b.category)}</span>
+                <span class="mono">${esc(b.count)} (${esc(b.pct)}% · cum ${esc(b.cum_pct)}%)</span>
+              </div>
+              <div class="pareto-bar-wrap"><div class="pareto-bar" style="width:${Math.max(2, Math.round((Number(b.count || 0) / histMax) * 100))}%"></div></div>
+            </div>
+          `).join('') || '<div style="color:var(--muted);font-size:12px;">No historical pareto file found.</div>'}
+        </div>
+        <div class="pareto-panel">
+          <div style="font-size:12.5px;font-weight:600;margin-bottom:8px;">
+            Live Trace Tail (<span class="mono">${esc(livePareto.error_events ?? 0)}</span> errors / <span class="mono">${esc(livePareto.window_events ?? 0)}</span> events · ${esc(livePareto.error_rate_pct ?? 0)}%)
+          </div>
+          ${liveBuckets.map(b => `
+            <div class="pareto-row">
+              <div class="pareto-meta">
+                <span class="mono">${esc(b.category)}</span>
+                <span class="mono">${esc(b.count)} (${esc(b.pct)}% · cum ${esc(b.cum_pct)}%)</span>
+              </div>
+              <div class="pareto-bar-wrap"><div class="pareto-bar live" style="width:${Math.max(2, Math.round((Number(b.count || 0) / liveMax) * 100))}%"></div></div>
+              ${b.sample ? `<div class="mono" style="font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(b.sample)}</div>` : ''}
+            </div>
+          `).join('') || '<div style="color:var(--muted);font-size:12px;">No recent error events in agent_trace.jsonl tail.</div>'}
+        </div>
+      </div>
     `;
   } else {
     el.innerHTML = `
@@ -1213,6 +1513,12 @@ function connectSSE() {
       renderTrace();
     } catch (_) {}
   });
+  es.addEventListener('program', ev => {
+    try {
+      cachedProgram = JSON.parse(ev.data);
+      if (explorerTab === 'program') renderExplorer();
+    } catch (_) {}
+  });
   es.onerror = () => {
     pill.className = 'pill warn';
     pill.innerHTML = 'SSE: <strong>reconnecting…</strong>';
@@ -1228,7 +1534,7 @@ connectSSE();
 """
 
 
-BENCH_DIR = Path(__file__).resolve().parents[1] / "benchmarks"
+BENCH_DIR = ACTORII_DIR / "eval_archives" / "legacy_benchmarks"
 
 
 def get_arena_status() -> Dict[str, Any]:
@@ -1585,6 +1891,320 @@ def get_arena_status() -> Dict[str, Any]:
     }
 
 
+_ERROR_TAG_RE = re.compile(r"\[([A-Z0-9_]{3,48})\]")
+_ERROR_CLASS_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*(?:Error|Exception|Warning))\b")
+
+
+def _format_knob_number(val: Any, knob_type: str = "") -> Any:
+    """Format an int or float knob value cleanly without truncating floats to int."""
+    if val is None or isinstance(val, bool):
+        return val
+    if knob_type == "float" or isinstance(val, float):
+        return round(float(val), 6)
+    if knob_type == "int" or isinstance(val, int):
+        return int(val)
+    s = str(val).strip()
+    if not s:
+        return val
+    try:
+        if "." in s or "e" in s.lower():
+            return round(float(s), 6)
+        return int(s)
+    except (TypeError, ValueError):
+        return val
+
+
+def _load_harness_knobs() -> List[Dict[str, Any]]:
+    """Import live Ring-0 HARNESS_KNOB_SPECS & effective values from actorii.harness."""
+    src_dir = str(ACTORII_ROOT / "src")
+    if src_dir not in sys.path:
+        sys.path.insert(0, src_dir)
+    try:
+        from actorii.harness import HARNESS_KNOB_SPECS, get_harness_knob  # type: ignore
+    except Exception:
+        return []
+
+    out: List[Dict[str, Any]] = []
+    for name, spec in sorted(
+        HARNESS_KNOB_SPECS.items(),
+        key=lambda kv: (str(kv[1].get("group", "")), kv[0]),
+    ):
+        env_name = str(spec.get("env") or "")
+        env_set = bool(os.environ.get(env_name, "").strip()) if env_name else False
+        raw_default = spec.get("default")
+        knob_type = str(spec.get("type") or ("float" if isinstance(raw_default, float) else "int"))
+        try:
+            effective = get_harness_knob(name)
+        except Exception:
+            effective = raw_default
+        bounds = spec.get("bounds")
+        group = str(spec.get("group") or "A_gates")
+        block = group if group.startswith(("A_", "B_", "C_", "D_", "E_")) else "A_gates"
+        out.append(
+            {
+                "name": name,
+                "group": group,
+                "block": block,
+                "type": knob_type,
+                "default": _format_knob_number(raw_default, knob_type),
+                "effective": _format_knob_number(effective, knob_type),
+                "bounds": [_format_knob_number(b, knob_type) for b in bounds] if bounds is not None else [],
+                "env": env_name,
+                "env_set": env_set,
+                "doc": spec.get("doc", ""),
+                "tier0_replayable": bool(spec.get("tier0_replayable", False)),
+                "wired": True,
+                "source": "actorii.harness",
+            }
+        )
+    return out
+
+
+def _load_knob_census(wired_knobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Merge live wired Ring-0 knobs with the 28-knob catalog across blocks A..E."""
+    wired_by_name = {k["name"]: k for k in wired_knobs}
+    merged: List[Dict[str, Any]] = [dict(k) for k in wired_knobs]
+    seen = set(wired_by_name.keys())
+
+    if KNOB_CENSUS_PATH.is_file():
+        try:
+            raw = json.loads(KNOB_CENSUS_PATH.read_text(encoding="utf-8"))
+            for item in raw.get("knobs") or []:
+                if not isinstance(item, dict):
+                    continue
+                name = str(item.get("name") or "").strip()
+                if not name:
+                    continue
+                if name in seen:
+                    for existing in merged:
+                        if existing["name"] == name:
+                            existing.setdefault("file", item.get("file"))
+                            existing.setdefault("line_approx", item.get("line_approx"))
+                            existing.setdefault("tier0_replayable", item.get("tier0_replayable"))
+                            break
+                    continue
+                seen.add(name)
+                cur_def = _format_knob_number(item.get("current_default"))
+                knob_type = "float" if isinstance(cur_def, float) else "int"
+                merged.append(
+                    {
+                        "name": name,
+                        "block": item.get("block", "A_gates"),
+                        "group": item.get("block", "catalog"),
+                        "type": knob_type,
+                        "default": cur_def,
+                        "current_default": cur_def,
+                        "effective": cur_def,
+                        "suggested_bounds": item.get("suggested_bounds", ""),
+                        "file": item.get("file", ""),
+                        "line_approx": item.get("line_approx"),
+                        "tier0_replayable": bool(item.get("tier0_replayable", False)),
+                        "wired": False,
+                        "env": "",
+                        "env_set": False,
+                    }
+                )
+        except Exception:
+            pass
+    return merged
+
+
+def _read_program_state() -> Dict[str, Any]:
+    """Read program/program_state.json and compute subproject completion summary."""
+    data: Dict[str, Any] = {}
+    if PROGRAM_STATE_PATH.is_file():
+        try:
+            loaded = json.loads(PROGRAM_STATE_PATH.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                data = loaded
+        except Exception:
+            data = {}
+
+    subprojects = [sp for sp in (data.get("subprojects") or []) if isinstance(sp, dict)]
+    total = len(subprojects)
+    done = sum(1 for sp in subprojects if sp.get("status") == "done")
+    in_progress = sum(1 for sp in subprojects if sp.get("status") == "in_progress")
+    pending = sum(1 for sp in subprojects if sp.get("status") == "pending")
+    pct_done = round((done / total * 100.0), 1) if total else 0.0
+
+    return {
+        "program_id": data.get("program_id", "stabilize-bilby-2026"),
+        "title": data.get("title", "Project Stabilize Bilby"),
+        "orchestrator": data.get("orchestrator", "Skippy"),
+        "updated_at": data.get("updated_at", ""),
+        "subprojects": subprojects,
+        "summary": {
+            "total": total,
+            "done": done,
+            "in_progress": in_progress,
+            "pending": pending,
+            "pct_done": pct_done,
+        },
+    }
+
+
+def _read_knob_ledger() -> List[Dict[str, Any]]:
+    """Read program/KNOB_LEDGER.jsonl safely, ordered newest-first for leaderboard display."""
+    if not KNOB_LEDGER_PATH.is_file():
+        return []
+    entries: List[Dict[str, Any]] = []
+    try:
+        for ln in KNOB_LEDGER_PATH.read_text(encoding="utf-8", errors="replace").splitlines():
+            ln = ln.strip()
+            if not ln:
+                continue
+            try:
+                obj = json.loads(ln)
+            except Exception:
+                continue
+            if isinstance(obj, dict):
+                entries.append(obj)
+    except Exception:
+        return []
+    entries.reverse()
+    return entries
+
+
+def _read_historical_pareto() -> Dict[str, Any]:
+    """Read program/trace_failure_pareto.json and normalize top_error_categories."""
+    if not TRACE_PARETO_PATH.is_file():
+        return {"totals": {}, "highest_roi_targets": [], "buckets": []}
+    try:
+        raw = json.loads(TRACE_PARETO_PATH.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return {"totals": {}, "highest_roi_targets": [], "buckets": []}
+    except Exception:
+        return {"totals": {}, "highest_roi_targets": [], "buckets": []}
+
+    totals = raw.get("totals") or {}
+    items: List[tuple[str, int]] = []
+    for entry in raw.get("top_error_categories") or []:
+        if isinstance(entry, dict):
+            for k, v in entry.items():
+                try:
+                    items.append((str(k).strip("'\""), int(v)))
+                except Exception:
+                    continue
+
+    denom = int(totals.get("step_exec_error_count") or 0) or sum(c for _, c in items) or 1
+    buckets: List[Dict[str, Any]] = []
+    cum = 0
+    for cat, cnt in items:
+        cum += cnt
+        buckets.append(
+            {
+                "category": cat,
+                "count": cnt,
+                "pct": round((cnt / denom) * 100.0, 1),
+                "cum_pct": round((cum / denom) * 100.0, 1),
+            }
+        )
+    return {
+        "totals": totals,
+        "highest_roi_targets": raw.get("highest_roi_targets") or [],
+        "combined_code_complete_stats": raw.get("combined_code_complete_stats") or {},
+        "buckets": buckets,
+    }
+
+
+def _extract_error_category(ev: Dict[str, Any]) -> str:
+    err_text = str(ev.get("error") or ev.get("result") or ev.get("status") or "").strip()
+    m_tag = _ERROR_TAG_RE.search(err_text)
+    if m_tag:
+        return m_tag.group(1)
+    m_cls = _ERROR_CLASS_RE.match(err_text)
+    if m_cls:
+        return m_cls.group(1)
+    status = str(ev.get("status") or "").strip()
+    if status:
+        return status.upper()
+    return "UNKNOWN_ERROR"
+
+
+def compute_trace_failure_pareto(max_lines: int = 2000) -> Dict[str, Any]:
+    """Tail TRACE_LOG_PATH (~1MB) and compute live error Pareto buckets."""
+    if not TRACE_LOG_PATH.is_file():
+        return {"window_events": 0, "error_events": 0, "error_rate_pct": 0.0, "buckets": []}
+    try:
+        with TRACE_LOG_PATH.open("rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            chunk_size = min(size, 1024 * 1024)
+            f.seek(size - chunk_size)
+            raw = f.read().decode("utf-8", errors="replace")
+        lines = [ln for ln in raw.splitlines() if ln.strip()][-max_lines:]
+    except Exception:
+        return {"window_events": 0, "error_events": 0, "error_rate_pct": 0.0, "buckets": []}
+
+    window_events = 0
+    error_events = 0
+    counts: Counter[str] = Counter()
+    samples: Dict[str, str] = {}
+
+    for ln in lines:
+        try:
+            ev = json.loads(ln)
+        except Exception:
+            continue
+        if not isinstance(ev, dict):
+            continue
+        window_events += 1
+        status = str(ev.get("status") or "").lower()
+        err = ev.get("error")
+        if status in ("error", "blocked") or bool(err):
+            error_events += 1
+            cat = _extract_error_category(ev)
+            counts[cat] += 1
+            if cat not in samples:
+                txt = str(err or ev.get("result") or status).replace("\n", " ").strip()
+                samples[cat] = txt[:140] + ("…" if len(txt) > 140 else "")
+
+    buckets: List[Dict[str, Any]] = []
+    if error_events > 0:
+        cum = 0
+        for cat, cnt in counts.most_common(15):
+            cum += cnt
+            buckets.append(
+                {
+                    "category": cat,
+                    "count": cnt,
+                    "pct": round((cnt / error_events) * 100.0, 1),
+                    "cum_pct": round((cum / error_events) * 100.0, 1),
+                    "sample": samples.get(cat, ""),
+                }
+            )
+
+    error_rate_pct = round((error_events / window_events) * 100.0, 1) if window_events else 0.0
+    return {
+        "window_events": window_events,
+        "error_events": error_events,
+        "error_rate_pct": error_rate_pct,
+        "buckets": buckets,
+    }
+
+
+def _program_file_mtimes() -> tuple[float, ...]:
+    paths = (PROGRAM_STATE_PATH, KNOB_LEDGER_PATH, KNOB_CENSUS_PATH, TRACE_PARETO_PATH)
+    return tuple(p.stat().st_mtime if p.is_file() else 0.0 for p in paths)
+
+
+def get_program_status() -> Dict[str, Any]:
+    """Assemble Knob Lab & Program observability payload (0 VRAM, pure stdlib Python)."""
+    knobs = _load_harness_knobs()
+    knob_census = _load_knob_census(knobs)
+    return {
+        "ok": True,
+        "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "program": _read_program_state(),
+        "knobs": knobs,
+        "knob_census": knob_census,
+        "ledger": _read_knob_ledger(),
+        "ledger_order": "newest_first",
+        "trace_pareto": compute_trace_failure_pareto(),
+        "historical_pareto": _read_historical_pareto(),
+    }
+
+
 ARENA_HTML = """<!doctype html>
 <html lang="en">
 <head>
@@ -1900,6 +2520,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": str(exc)}, status=500)
             return
 
+        if path == "/api/program":
+            try:
+                self._send_json(get_program_status())
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=500)
+            return
+
         if path == "/api/health":
             self._send_json({"ok": True, "service": "bilby-dashboard", "port": 8095})
             return
@@ -2084,7 +2711,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
         try:
             self._send_sse("telemetry", get_telemetry_snapshot())
             self._send_sse("trace_init", read_recent_trace_events(40))
+            self._send_sse("program", get_program_status())
             last_tel = time.monotonic()
+            last_prog_push = last_tel
+            last_prog_mtimes = _program_file_mtimes()
 
             while True:
                 time.sleep(0.5)
@@ -2110,6 +2740,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 if now - last_tel >= 2.0:
                     self._send_sse("telemetry", get_telemetry_snapshot())
                     last_tel = now
+                cur_prog_mtimes = _program_file_mtimes()
+                if cur_prog_mtimes != last_prog_mtimes or (now - last_prog_push >= 10.0):
+                    self._send_sse("program", get_program_status())
+                    last_prog_mtimes = cur_prog_mtimes
+                    last_prog_push = now
         except (BrokenPipeError, ConnectionResetError, OSError):
             return
 

@@ -23,6 +23,7 @@ import signal
 import socket
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -336,6 +337,8 @@ class ValkyrieSystemTwin:
             if active_tid and not sub_env.get("ASK_SKIPPY_THREAD_ID"):
                 sub_env["ASK_SKIPPY_THREAD_ID"] = str(active_tid)
             try:
+                if active_cid:
+                    _ACTIVE_TELEGRAM_ROUTE["mid_turn_posts"] = int(_ACTIVE_TELEGRAM_ROUTE.get("mid_turn_posts", 0) or 0) + 1
                 proc = subprocess.run(
                     [ask_bin, q],
                     timeout=wait_s,
@@ -779,6 +782,802 @@ class ReverseEngineeringTwin:
             return f"Sandbox detonation failed: {exc}"
 
 
+_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
+@actor_bridge(name="GreenboneTwin")
+class GreenboneTwin:
+    """Capability-gated Greenbone Community Edition (GMP 22.7) vulnerability scanner twin (`Actor[#Greenbone]` / `Actor[#GVM]`).
+
+    Executes GMP XML commands over the isolated `gvmd` Unix domain socket volume via an air-gapped
+    (`--network none`) `gvm-tools` container, enforcing target scoping (RFC1918 LAN/Tailscale by default,
+    or authorized external hosts/domains when host `GREENBONE_ALLOW_EXTERNAL_TARGETS=1` is set) and blocking
+    credential/user administration tags.
+    """
+
+    _ALLOWED_ALIVE_TESTS: Tuple[str, ...] = (
+        "Scan Config Default",
+        "ICMP Ping",
+        "TCP-ACK Service Ping",
+        "TCP-SYN Service Ping",
+        "ARP Ping",
+        "ICMP & TCP-ACK Service Ping",
+        "ICMP & ARP Ping",
+        "TCP-ACK Service & ARP Ping",
+        "ICMP, TCP-ACK Service & ARP Ping",
+        "Consider Alive",
+    )
+
+    _ALLOWED_COMMAND_TAGS: frozenset[str] = frozenset(
+        {
+            "create_target",
+            "modify_target",
+            "delete_target",
+            "create_task",
+            "modify_task",
+            "start_task",
+            "stop_task",
+            "resume_task",
+            "delete_task",
+            "delete_report",
+            "verify_scanner",
+        }
+    )
+
+    _KNOWN_HOST_ALIASES: Dict[str, str] = {
+        "valkyrie": "192.168.68.56",
+        "valkyrie.local": "192.168.68.56",
+    }
+
+    def __init__(self, env_path: Optional[str] = None) -> None:
+        self._env_path = env_path
+
+    def _load_config(self) -> Dict[str, str]:
+        defaults: Dict[str, str] = {
+            "GREENBONE_GMP_USER": "admin",
+            "GREENBONE_GMP_PASSWORD": "",
+            "GREENBONE_SOCKET_VOLUME": "greenbone-community-edition_gvmd_socket_vol",
+            "GREENBONE_GVM_TOOLS_IMAGE": "registry.community.greenbone.net/community/gvm-tools",
+            "GREENBONE_ALLOW_EXTERNAL_TARGETS": "0",
+        }
+        cfg: Dict[str, str] = {
+            k: os.environ.get(k, "").strip() for k in defaults
+        }
+        explicit_env = self._env_path or os.environ.get("ACTORII_GREENBONE_ENV_FILE")
+        candidates = (
+            [explicit_env]
+            if explicit_env
+            else [
+                os.path.expanduser("~/.actorii/greenbone.env"),
+                os.path.expanduser("~/.hermes/profiles/bilby/.env"),
+                os.path.expanduser("~/.hermes/.env"),
+            ]
+        )
+        for path in candidates:
+            if not path or not os.path.isfile(path):
+                continue
+            try:
+                with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                    for raw_line in fh:
+                        line = raw_line.strip()
+                        if not line or line.startswith("#") or "=" not in line:
+                            continue
+                        k, v = line.split("=", 1)
+                        k = k.strip()
+                        v = v.strip().strip('"').strip("'")
+                        if k in cfg and not cfg[k]:
+                            cfg[k] = v
+            except Exception:
+                continue
+        for k, default_val in defaults.items():
+            if not cfg[k]:
+                cfg[k] = default_val
+        return cfg
+
+    @classmethod
+    def _validate_and_normalize_hosts(cls, hosts_raw: str, allow_external: bool = False) -> Tuple[Optional[str], Optional[str], str]:
+        """Validate comma-separated scan target hosts/CIDRs.
+
+        Returns `(normalized_hosts, error_msg, advisory_note)`.
+        Blocks public internet IPs/domains unless `allow_external=True`, and warns when `127.0.0.1` or
+        `localhost` is targeted (since `ospd-openvas` runs inside a Docker bridge network).
+        """
+        import ipaddress
+
+        raw = str(hosts_raw or "").strip()
+        if not raw:
+            return None, "BLOCKED: Empty target `hosts` specification.", ""
+        tokens = [t.strip() for t in raw.split(",") if t.strip()]
+        if not tokens:
+            return None, "BLOCKED: Empty target `hosts` specification.", ""
+        if len(tokens) > 32:
+            return None, "BLOCKED: Too many target entries (>32) in a single target.", ""
+
+        tailscale_net = ipaddress.ip_network("100.64.0.0/10")
+        norm_tokens: List[str] = []
+        loopback_seen = False
+
+        for tok in tokens:
+            low = tok.lower()
+            if any(ch in tok for ch in (";", "|", "&", "$", "`", "<", ">", "\n", "\r", "'", '"')):
+                return None, f"BLOCKED: Illegal characters in target host {tok!r}.", ""
+            if low in cls._KNOWN_HOST_ALIASES:
+                norm_tokens.append(cls._KNOWN_HOST_ALIASES[low])
+                continue
+            if low == "localhost":
+                loopback_seen = True
+                norm_tokens.append(tok)
+                continue
+
+            # IPv4 / IPv6 single address or CIDR subnet
+            parsed_net = None
+            try:
+                if "/" in tok:
+                    parsed_net = ipaddress.ip_network(tok, strict=False)
+                else:
+                    addr = ipaddress.ip_address(tok)
+                    parsed_net = ipaddress.ip_network(f"{addr}/{addr.max_prefixlen}", strict=False)
+            except ValueError:
+                parsed_net = None
+
+            if parsed_net is not None:
+                if parsed_net.version == 4 and parsed_net.prefixlen < 22:
+                    return (
+                        None,
+                        f"BLOCKED: Subnet {tok!r} is broader than /22 ({parsed_net.num_addresses} hosts). Scope scans to /24../32.",
+                        "",
+                    )
+                if parsed_net.version == 6 and parsed_net.prefixlen < 120:
+                    return None, f"BLOCKED: IPv6 subnet {tok!r} is broader than /120.", ""
+                if parsed_net.is_loopback:
+                    loopback_seen = True
+                is_private_or_ts = (
+                    parsed_net.is_private
+                    or parsed_net.is_loopback
+                    or (
+                        parsed_net.version == 4
+                        and parsed_net.network_address in tailscale_net
+                        and parsed_net.broadcast_address in tailscale_net
+                    )
+                )
+                if parsed_net.is_multicast or parsed_net.is_unspecified or parsed_net.is_link_local:
+                    return None, f"BLOCKED: Link-local, multicast, or unspecified target {tok!r} is not scannable.", ""
+                if not is_private_or_ts and not allow_external:
+                    return (
+                        None,
+                        f"BLOCKED: External/public IP target {tok!r} is disabled by guardrail (only RFC1918 LAN, Tailscale 100.64.0.0/10, and local hosts are permitted).",
+                        "",
+                    )
+                norm_tokens.append(tok)
+                continue
+
+            # Hostname token: permit single-label LAN hostnames or `.local` / `.lan` / `.home` / `.internal` / `.ts.net`
+            if re.match(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$", tok):
+                is_local_domain = (
+                    "." not in low
+                    or low.endswith((".local", ".lan", ".home", ".internal", ".home.arpa", ".ts.net"))
+                )
+                if is_local_domain or allow_external:
+                    norm_tokens.append(tok)
+                    continue
+                return (
+                    None,
+                    f"BLOCKED: External domain target {tok!r} is disabled by guardrail (use LAN IP, `.local`/`.ts.net`, or set GREENBONE_ALLOW_EXTERNAL_TARGETS=1).",
+                    "",
+                )
+            return None, f"BLOCKED: Invalid host or CIDR token {tok!r}.", ""
+
+        note = ""
+        if loopback_seen:
+            note = (
+                " [NOTE: ospd-openvas runs in a Docker bridge container, so 127.0.0.1/localhost scans the scanner "
+                "container itself — target 192.168.68.56 (or 'valkyrie') to scan the valkyrie host]"
+            )
+        return ", ".join(norm_tokens), None, note
+
+    def _exec_gmp_xml(self, xml_cmd: str, timeout_sec: float = 25.0) -> Tuple[bool, str]:
+        """Execute a single GMP XML payload over the isolated `gvmd` Unix socket via `--network none` `gvm-cli`."""
+        cfg = self._load_config()
+        pw = cfg.get("GREENBONE_GMP_PASSWORD", "")
+        user = cfg.get("GREENBONE_GMP_USER", "admin")
+        vol = cfg.get("GREENBONE_SOCKET_VOLUME", "greenbone-community-edition_gvmd_socket_vol")
+        img = cfg.get("GREENBONE_GVM_TOOLS_IMAGE", "registry.community.greenbone.net/community/gvm-tools")
+        if not pw:
+            return False, "ERROR: GREENBONE_GMP_PASSWORD is not configured in ~/.actorii/greenbone.env."
+        docker_bin = shutil.which("docker") or "/usr/bin/docker"
+        if not os.path.isfile(docker_bin):
+            return False, "ERROR: docker CLI not found on host."
+        argv = [
+            docker_bin,
+            "run",
+            "--rm",
+            "-i",
+            "--network",
+            "none",
+            "-v",
+            f"{vol}:/run/gvmd",
+            img,
+            "gvm-cli",
+            "--gmp-username",
+            user,
+            "--gmp-password",
+            pw,
+            "socket",
+            "--socketpath",
+            "/run/gvmd/gvmd.sock",
+            "--xml",
+            xml_cmd,
+        ]
+        try:
+            proc = subprocess.run(
+                argv,
+                timeout=max(5.0, min(120.0, float(timeout_sec))),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            out = (proc.stdout or "").strip()
+            err = (proc.stderr or "").strip()
+            if pw and pw in err:
+                err = err.replace(pw, "***")
+            if proc.returncode != 0 and not out.startswith("<"):
+                detail = (err or out or f"exit {proc.returncode}")[:800]
+                return False, f"GMP CLI error (exit {proc.returncode}): {detail}"
+            return True, out
+        except subprocess.TimeoutExpired:
+            return False, f"GMP CLI timed out after {timeout_sec:.0f}s."
+        except Exception as exc:
+            msg = str(exc)
+            if pw and pw in msg:
+                msg = msg.replace(pw, "***")
+            return False, f"GMP execution failed: {type(exc).__name__}: {msg}"
+
+    def _parse_gmp(self, xml_cmd: str, timeout_sec: float = 25.0) -> Tuple[Optional[Any], str]:
+        import xml.etree.ElementTree as ET
+
+        ok, raw = self._exec_gmp_xml(xml_cmd, timeout_sec=timeout_sec)
+        if not ok:
+            return None, raw
+        try:
+            root = ET.fromstring(raw)
+            return root, raw
+        except Exception as exc:
+            return None, f"GMP XML parse error ({exc}): {raw[:500]}"
+
+    # ------------------------------------------------------------------
+    # Tier 0: Read-Only GMP Telemetry & Result Queries (`@actor_query`)
+    # ------------------------------------------------------------------
+
+    @actor_query
+    def summary(self) -> str:
+        """Return 1-line Greenbone GMP readiness, feed sync status, config count, and scan task summary."""
+        v_root, v_err = self._parse_gmp("<get_version/>", timeout_sec=12.0)
+        if v_root is None:
+            return f"GreenboneTwin OFFLINE ({v_err})"
+        ver = (v_root.findtext("version") or "?").strip()
+
+        f_root, _ = self._parse_gmp("<get_feeds/>", timeout_sec=15.0)
+        syncing: List[str] = []
+        feeds_cnt = 0
+        if f_root is not None:
+            for fd in f_root.findall("feed"):
+                feeds_cnt += 1
+                ftype = (fd.findtext("type") or "?").strip()
+                if fd.find("currently_syncing") is not None:
+                    syncing.append(ftype)
+
+        c_root, _ = self._parse_gmp('<get_configs filter="rows=100"/>', timeout_sec=15.0)
+        cfg_cnt = len(c_root.findall("config")) if c_root is not None else 0
+
+        t_root, _ = self._parse_gmp('<get_tasks filter="rows=100"/>', timeout_sec=15.0)
+        tasks = t_root.findall("task") if t_root is not None else []
+        running = sum(1 for t in tasks if (t.findtext("status") or "") in ("Running", "Requested", "Queued"))
+
+        cfg = self._load_config()
+        allow_ext = cfg.get("GREENBONE_ALLOW_EXTERNAL_TARGETS") == "1"
+        ext_policy = (
+            "ALLOWED(GREENBONE_ALLOW_EXTERNAL_TARGETS=1)"
+            if allow_ext
+            else "LAN_ONLY(GREENBONE_ALLOW_EXTERNAL_TARGETS=0)"
+        )
+        feed_state = f"SYNCING({','.join(syncing)})" if syncing else f"READY({feeds_cnt} feeds)"
+        return (
+            f"GreenboneTwin GMP v{ver} | Feeds={feed_state} | Configs={cfg_cnt} | "
+            f"Tasks={len(tasks)} (active={running}) | ExternalTargets={ext_policy} | "
+            f"Note: target 192.168.68.56 (or 'valkyrie') to scan host from Docker scanner"
+        )
+
+    @actor_query
+    def feedStatus(self) -> str:
+        """Return sync status and version of each Greenbone feed (`NVT`, `SCAP`, `CERT`, `GVMD_DATA`)."""
+        root, err = self._parse_gmp("<get_feeds/>", timeout_sec=15.0)
+        if root is None:
+            return err
+        lines: List[str] = []
+        for fd in root.findall("feed"):
+            ftype = (fd.findtext("type") or "?").strip()
+            ver = (fd.findtext("version") or "?").strip()
+            cs = fd.find("currently_syncing")
+            if cs is not None:
+                ts = (cs.findtext("timestamp") or "in progress").strip()
+                lines.append(f"{ftype}: SYNCING (since {ts}, ver={ver})")
+            else:
+                lines.append(f"{ftype}: READY (ver={ver})")
+        return " | ".join(lines) if lines else "No feeds reported."
+
+    @actor_query
+    def listConfigs(self) -> str:
+        """List available Greenbone scan & policy configurations with UUID, usage_type, and NVT count."""
+        root, err = self._parse_gmp('<get_configs filter="rows=100"/>', timeout_sec=20.0)
+        if root is None:
+            return err
+        rows: List[str] = []
+        for cfg in root.findall("config"):
+            cid = cfg.attrib.get("id", "")
+            name = (cfg.findtext("name") or "").strip()
+            utype = (cfg.findtext("usage_type") or "scan").strip()
+            nvt_el = cfg.find("nvt_count")
+            nvt_txt = "".join((nvt_el.text or "").split()) if nvt_el is not None else "?"
+            rows.append(f"- {name} | id={cid} | type={utype} | nvts={nvt_txt}")
+        return "\n".join(rows) if rows else "No scan configs available yet (feeds still importing)."
+
+    @actor_query
+    def listPortLists(self) -> str:
+        """List available Greenbone port lists with UUID and total/TCP/UDP port counts."""
+        root, err = self._parse_gmp('<get_port_lists filter="rows=100"/>', timeout_sec=15.0)
+        if root is None:
+            return err
+        rows: List[str] = []
+        for pl in root.findall("port_list"):
+            pid = pl.attrib.get("id", "")
+            name = (pl.findtext("name") or "").strip()
+            all_c = (pl.findtext("port_count/all") or "0").strip()
+            tcp_c = (pl.findtext("port_count/tcp") or "0").strip()
+            udp_c = (pl.findtext("port_count/udp") or "0").strip()
+            rows.append(f"- {name} | id={pid} | all={all_c} (tcp={tcp_c}, udp={udp_c})")
+        return "\n".join(rows) if rows else "No port lists found."
+
+    @actor_query
+    def listScanners(self) -> str:
+        """List registered Greenbone scanners with UUID, type, and socket/host."""
+        root, err = self._parse_gmp('<get_scanners filter="rows=100"/>', timeout_sec=15.0)
+        if root is None:
+            return err
+        rows: List[str] = []
+        for sc in root.findall("scanner"):
+            sid = sc.attrib.get("id", "")
+            name = (sc.findtext("name") or "").strip()
+            host = (sc.findtext("host") or "").strip()
+            stype = (sc.findtext("type") or "").strip()
+            rows.append(f"- {name} | id={sid} | type={stype} | host={host or '(builtin)'}")
+        return "\n".join(rows) if rows else "No scanners found."
+
+    @actor_query
+    def listTargets(self) -> str:
+        """List configured Greenbone scan targets with UUID, hosts, port list, and alive_tests."""
+        root, err = self._parse_gmp('<get_targets filter="rows=100"/>', timeout_sec=15.0)
+        if root is None:
+            return err
+        rows: List[str] = []
+        for tgt in root.findall("target"):
+            tid = tgt.attrib.get("id", "")
+            name = (tgt.findtext("name") or "").strip()
+            hosts = (tgt.findtext("hosts") or "").strip()
+            pl_name = (tgt.findtext("port_list/name") or "").strip()
+            alive = (tgt.findtext("alive_tests") or "").strip()
+            rows.append(f"- {name} | id={tid} | hosts={hosts} | ports={pl_name} | alive={alive}")
+        return "\n".join(rows) if rows else "No targets configured yet."
+
+    @actor_query
+    def listTasks(self) -> str:
+        """List all Greenbone scan tasks with UUID, status, progress %, target, config, and latest report ID."""
+        root, err = self._parse_gmp('<get_tasks filter="rows=100"/>', timeout_sec=20.0)
+        if root is None:
+            return err
+        rows: List[str] = []
+        for t in root.findall("task"):
+            tid = t.attrib.get("id", "")
+            name = (t.findtext("name") or "").strip()
+            status = (t.findtext("status") or "?").strip()
+            prog_el = t.find("progress")
+            prog = (prog_el.text or "").strip() if prog_el is not None and prog_el.text else "-1"
+            tgt_name = (t.findtext("target/name") or "").strip()
+            cfg_name = (t.findtext("config/name") or "").strip()
+            rep_el = t.find("last_report/report")
+            if rep_el is None:
+                rep_el = t.find("current_report/report")
+            rep_id = rep_el.attrib.get("id", "none") if rep_el is not None else "none"
+            sev = (rep_el.findtext("severity") or "").strip() if rep_el is not None else ""
+            prog_str = f" ({prog}%)" if status in ("Running", "Requested", "Queued") and prog not in ("-1", "") else ""
+            sev_str = f" | max_cvss={sev}" if sev else ""
+            rows.append(
+                f"- {name} | task_id={tid} | status={status}{prog_str} | target={tgt_name} | config={cfg_name} | report_id={rep_id}{sev_str}"
+            )
+        return "\n".join(rows) if rows else "No scan tasks created yet."
+
+    @actor_query
+    def taskStatus(self, task_id: str) -> str:
+        """Return detailed progress, report ID, and High/Medium/Low/Log counts for `task_id`."""
+        from xml.sax.saxutils import quoteattr
+
+        tid = str(task_id or "").lstrip("#").strip()
+        if not _UUID_RE.match(tid):
+            return f"ERROR: Invalid task UUID {task_id!r}."
+        root, err = self._parse_gmp(f"<get_tasks task_id={quoteattr(tid)} details=\"1\"/>", timeout_sec=20.0)
+        if root is None:
+            return err
+        t = root.find("task")
+        if t is None:
+            return f"Task not found: {tid}"
+        name = (t.findtext("name") or "").strip()
+        status = (t.findtext("status") or "?").strip()
+        prog_el = t.find("progress")
+        prog = (prog_el.text or "").strip() if prog_el is not None and prog_el.text else "-1"
+        rep_el = t.find("current_report/report")
+        if rep_el is None:
+            rep_el = t.find("last_report/report")
+        rep_id = rep_el.attrib.get("id", "none") if rep_el is not None else "none"
+        counts = ""
+        if rep_el is not None:
+            rc = rep_el.find("result_count")
+            if rc is not None:
+                hole = (rc.findtext("hole/full") or rc.findtext("hole") or "0").strip()
+                warn = (rc.findtext("warning/full") or rc.findtext("warning") or "0").strip()
+                info = (rc.findtext("info/full") or rc.findtext("info") or "0").strip()
+                logc = (rc.findtext("log/full") or rc.findtext("log") or "0").strip()
+                counts = f" | High={hole} Medium={warn} Low={info} Log={logc}"
+            sev = (rep_el.findtext("severity") or "").strip()
+            if sev:
+                counts += f" | MaxCVSS={sev}"
+        return f"Task {name!r} ({tid}): Status={status} | Progress={prog}% | ReportID={rep_id}{counts}"
+
+    @actor_query
+    def getResults(self, task_or_report_id: str, min_severity: float = 0.0, max_rows: int = 50) -> str:
+        """Fetch formatted scan findings for a `task_id` or `report_id`, filtered by `min_severity` (use `-1` to include Log/Discovery items)."""
+        from xml.sax.saxutils import quoteattr
+
+        uid = str(task_or_report_id or "").lstrip("#").strip()
+        if not _UUID_RE.match(uid):
+            return f"ERROR: Invalid task or report UUID {task_or_report_id!r}."
+        try:
+            min_sev = float(min_severity if min_severity is not None else 0.0)
+        except (TypeError, ValueError):
+            min_sev = 0.0
+        rows_n = max(1, min(200, int(max_rows or 50)))
+
+        # Try task_id filter first; if 0 results, also check report_id filter in case caller passed report UUID.
+        sev_clause = f"severity>{min_sev:.1f}" if min_sev >= 0.0 else "levels=hmlgf"
+        for id_field in ("task_id", "report_id"):
+            filt = f"{id_field}={uid} {sev_clause} rows={rows_n} sort-reverse=severity"
+            root, err = self._parse_gmp(f"<get_results filter={quoteattr(filt)} details=\"1\"/>", timeout_sec=25.0)
+            if root is None:
+                return err
+            results = root.findall("result")
+            if results or id_field == "report_id":
+                break
+
+        if not results:
+            hint = " (tip: pass min_severity=-1 to include Log/Discovery entries)" if min_sev >= 0.0 else ""
+            return f"No results matching severity>{min_sev:.1f} for {uid}{hint}."
+
+        out_lines: List[str] = [f"Results ({len(results)} shown, filter: {sev_clause}):"]
+        for r in results:
+            sev = (r.findtext("severity") or "0.0").strip()
+            threat = (r.findtext("threat") or "Log").strip()
+            name = (r.findtext("name") or r.findtext("nvt/name") or "Finding").strip()
+            host = (r.findtext("host") or "?").strip()
+            port = (r.findtext("port") or "?").strip()
+            qod = (r.findtext("qod/value") or "?").strip()
+            cves = [
+                ref.attrib.get("id", "")
+                for ref in r.findall("nvt/refs/ref")
+                if ref.attrib.get("type") == "cve" and ref.attrib.get("id")
+            ]
+            cve_str = f" | CVEs={','.join(cves[:6])}" if cves else ""
+            desc = " ".join((r.findtext("description") or "").split())[:220]
+            out_lines.append(
+                f"- [{threat} CVSS={sev} QoD={qod}%] {name} @ {host} ({port}){cve_str}"
+                + (f"\n    {desc}" if desc else "")
+            )
+        return "\n".join(out_lines)[:7500]
+
+    @actor_query
+    def queryXml(self, xml_cmd: str, max_chars: int = 6000) -> str:
+        """Execute a read-only `<get_* .../>` GMP XML query and return raw XML (bounded to `max_chars`)."""
+        import xml.etree.ElementTree as ET
+
+        raw_in = str(xml_cmd or "").strip()
+        if not raw_in:
+            return "ERROR: Empty XML query."
+        try:
+            parsed_in = ET.fromstring(raw_in)
+        except Exception as exc:
+            return f"ERROR: Malformed XML query ({exc})."
+        tag = str(parsed_in.tag or "").strip().lower()
+        if not tag.startswith("get_") or tag in ("get_users", "get_credentials"):
+            return f"BLOCKED: queryXml only permits read-only `<get_*>` tags (excluding users/credentials); got `<{tag}>`."
+        ok, out = self._exec_gmp_xml(raw_in, timeout_sec=25.0)
+        if not ok:
+            return out
+        limit = max(500, min(16000, int(max_chars or 6000)))
+        return out[:limit] + ("...[truncated]" if len(out) > limit else "")
+
+    # ------------------------------------------------------------------
+    # Internal lookup helpers for resolving names -> UUIDs
+    # ------------------------------------------------------------------
+
+    def _resolve_id_by_name(self, get_tag: str, item_tag: str, selector: str) -> Tuple[Optional[str], Optional[str], str]:
+        """Resolve `selector` (UUID or case-insensitive name/substring) to `(uuid, matched_name, err)`."""
+        sel = str(selector or "").lstrip("#").strip()
+        if not sel:
+            return None, None, f"ERROR: Empty {item_tag} selector."
+        if _UUID_RE.match(sel):
+            return sel, sel, ""
+        root, err = self._parse_gmp(f'<{get_tag} filter="rows=100"/>', timeout_sec=20.0)
+        if root is None:
+            return None, None, err
+        items = [(el.attrib.get("id", ""), (el.findtext("name") or "").strip()) for el in root.findall(item_tag)]
+        sel_low = sel.lower()
+        for uid, nm in items:
+            if nm.lower() == sel_low and uid:
+                return uid, nm, ""
+        for uid, nm in items:
+            if sel_low in nm.lower() and uid:
+                return uid, nm, ""
+        avail = ", ".join(nm for _, nm in items if nm)[:400]
+        return None, None, f"ERROR: Unknown {item_tag} {selector!r}. Available: {avail or '(none loaded)'}"
+
+    # ------------------------------------------------------------------
+    # Tier 2: Capability-Scoped GMP Scan Lifecycle Commands (`@actor_command`)
+    # ------------------------------------------------------------------
+
+    @actor_command
+    def createTarget(
+        self,
+        name: str,
+        hosts: str,
+        port_list: str = "All IANA assigned TCP",
+        alive_test: str = "Consider Alive",
+    ) -> str:
+        """Create (or reuse identical existing) Greenbone scan target for local/LAN/Tailscale `hosts` and return `target_id`."""
+        from xml.sax.saxutils import escape, quoteattr
+
+        cfg = self._load_config()
+        allow_ext = cfg.get("GREENBONE_ALLOW_EXTERNAL_TARGETS") == "1"
+        norm_hosts, host_err, note = self._validate_and_normalize_hosts(hosts, allow_external=allow_ext)
+        if host_err or not norm_hosts:
+            return host_err or "BLOCKED: Invalid target hosts."
+
+        tname = str(name or "").strip() or f"bilby-target-{norm_hosts.split(',')[0].strip()}"
+        alive = str(alive_test or "Consider Alive").strip()
+        matched_alive = next((a for a in self._ALLOWED_ALIVE_TESTS if a.lower() == alive.lower()), None)
+        if not matched_alive:
+            return f"ERROR: Invalid alive_test {alive_test!r}. Allowed: {', '.join(self._ALLOWED_ALIVE_TESTS)}"
+
+        pl_id, pl_name, pl_err = self._resolve_id_by_name("get_port_lists", "port_list", port_list)
+        if pl_err or not pl_id:
+            return pl_err
+
+        # Reuse existing target if name (or exact hosts + port_list + alive_tests) already exists
+        existing_root, _ = self._parse_gmp('<get_targets filter="rows=100"/>', timeout_sec=15.0)
+        if existing_root is not None:
+            for tgt in existing_root.findall("target"):
+                ex_id = tgt.attrib.get("id", "")
+                ex_name = (tgt.findtext("name") or "").strip()
+                ex_hosts = (tgt.findtext("hosts") or "").strip()
+                ex_pl = (tgt.find("port_list").attrib.get("id", "") if tgt.find("port_list") is not None else "")
+                ex_alive = (tgt.findtext("alive_tests") or "").strip()
+                if ex_id and ex_name == tname and ex_hosts == norm_hosts:
+                    return f"Target reused: id={ex_id} | name={ex_name!r} | hosts={ex_hosts} | ports={pl_name}{note}"
+                if ex_id and ex_name == tname:
+                    tname = f"{tname}-{int(time.time()) % 10000}"
+                elif ex_id and ex_hosts == norm_hosts and ex_pl == pl_id and ex_alive == matched_alive:
+                    return f"Target reused: id={ex_id} | name={ex_name!r} | hosts={ex_hosts} | ports={pl_name}{note}"
+
+        xml_payload = (
+            f"<create_target>"
+            f"<name>{escape(tname)}</name>"
+            f"<hosts>{escape(norm_hosts)}</hosts>"
+            f"<port_list id={quoteattr(pl_id)}/>"
+            f"<alive_tests>{escape(matched_alive)}</alive_tests>"
+            f"</create_target>"
+        )
+        root, err = self._parse_gmp(xml_payload, timeout_sec=20.0)
+        if root is None:
+            return err
+        status = root.attrib.get("status", "")
+        st_txt = root.attrib.get("status_text", "")
+        tid = root.attrib.get("id", "")
+        if not status.startswith("2") or not tid:
+            return f"GMP create_target failed (status={status}): {st_txt}"
+        return f"Target created: id={tid} | name={tname!r} | hosts={norm_hosts} | ports={pl_name} | alive={matched_alive}{note}"
+
+    @actor_command
+    def createTask(
+        self,
+        name: str,
+        target_id: str,
+        config: str = "Full and fast",
+        scanner: str = "OpenVAS Default",
+    ) -> str:
+        """Create a Greenbone scan task for `target_id` with `config` (name or UUID) and `scanner` (name or UUID)."""
+        from xml.sax.saxutils import escape, quoteattr
+
+        tid = str(target_id or "").lstrip("#").strip()
+        if not _UUID_RE.match(tid):
+            return f"ERROR: Invalid target_id UUID {target_id!r}."
+        cfg_id, cfg_name, cfg_err = self._resolve_id_by_name("get_configs", "config", config)
+        if cfg_err or not cfg_id:
+            return cfg_err
+        sc_id, sc_name, sc_err = self._resolve_id_by_name("get_scanners", "scanner", scanner)
+        if sc_err or not sc_id:
+            return sc_err
+
+        task_name = str(name or "").strip() or f"bilby-scan-{int(time.time())}"
+        xml_payload = (
+            f"<create_task>"
+            f"<name>{escape(task_name)}</name>"
+            f"<config id={quoteattr(cfg_id)}/>"
+            f"<target id={quoteattr(tid)}/>"
+            f"<scanner id={quoteattr(sc_id)}/>"
+            f"</create_task>"
+        )
+        root, err = self._parse_gmp(xml_payload, timeout_sec=20.0)
+        if root is None:
+            return err
+        status = root.attrib.get("status", "")
+        st_txt = root.attrib.get("status_text", "")
+        new_id = root.attrib.get("id", "")
+        if not status.startswith("2") or not new_id:
+            return f"GMP create_task failed (status={status}): {st_txt}"
+        return f"Task created: task_id={new_id} | name={task_name!r} | config={cfg_name} | target_id={tid} | scanner={sc_name}"
+
+    @actor_command
+    def startTask(self, task_id: str) -> str:
+        """Start an existing Greenbone scan task (`task_id`) and return its `report_id`."""
+        from xml.sax.saxutils import quoteattr
+
+        tid = str(task_id or "").lstrip("#").strip()
+        if not _UUID_RE.match(tid):
+            return f"ERROR: Invalid task_id UUID {task_id!r}."
+        root, err = self._parse_gmp(f"<start_task task_id={quoteattr(tid)}/>", timeout_sec=20.0)
+        if root is None:
+            return err
+        status = root.attrib.get("status", "")
+        st_txt = root.attrib.get("status_text", "")
+        rep_id = (root.findtext("report_id") or "").strip()
+        if not status.startswith("2"):
+            return f"GMP start_task failed (status={status}): {st_txt}"
+        return f"Task started: task_id={tid} | report_id={rep_id} | status={st_txt}"
+
+    @actor_command
+    def stopTask(self, task_id: str) -> str:
+        """Stop an active Greenbone scan task (`task_id`)."""
+        from xml.sax.saxutils import quoteattr
+
+        tid = str(task_id or "").lstrip("#").strip()
+        if not _UUID_RE.match(tid):
+            return f"ERROR: Invalid task_id UUID {task_id!r}."
+        root, err = self._parse_gmp(f"<stop_task task_id={quoteattr(tid)}/>", timeout_sec=20.0)
+        if root is None:
+            return err
+        return f"stop_task({tid}): status={root.attrib.get('status')} ({root.attrib.get('status_text')})"
+
+    @actor_command
+    def resumeTask(self, task_id: str) -> str:
+        """Resume a stopped Greenbone scan task (`task_id`)."""
+        from xml.sax.saxutils import quoteattr
+
+        tid = str(task_id or "").lstrip("#").strip()
+        if not _UUID_RE.match(tid):
+            return f"ERROR: Invalid task_id UUID {task_id!r}."
+        root, err = self._parse_gmp(f"<resume_task task_id={quoteattr(tid)}/>", timeout_sec=20.0)
+        if root is None:
+            return err
+        rep_id = (root.findtext("report_id") or "").strip()
+        return f"resume_task({tid}): status={root.attrib.get('status')} ({root.attrib.get('status_text')}) | report_id={rep_id}"
+
+    @actor_command
+    def deleteTask(self, task_id: str) -> str:
+        """Delete a Greenbone scan task (`task_id`)."""
+        from xml.sax.saxutils import quoteattr
+
+        tid = str(task_id or "").lstrip("#").strip()
+        if not _UUID_RE.match(tid):
+            return f"ERROR: Invalid task_id UUID {task_id!r}."
+        root, err = self._parse_gmp(f"<delete_task task_id={quoteattr(tid)} ultimate=\"1\"/>", timeout_sec=20.0)
+        if root is None:
+            return err
+        return f"delete_task({tid}): status={root.attrib.get('status')} ({root.attrib.get('status_text')})"
+
+    @actor_command
+    def deleteTarget(self, target_id: str) -> str:
+        """Delete an unused Greenbone target (`target_id`)."""
+        from xml.sax.saxutils import quoteattr
+
+        tid = str(target_id or "").lstrip("#").strip()
+        if not _UUID_RE.match(tid):
+            return f"ERROR: Invalid target_id UUID {target_id!r}."
+        root, err = self._parse_gmp(f"<delete_target target_id={quoteattr(tid)} ultimate=\"1\"/>", timeout_sec=20.0)
+        if root is None:
+            return err
+        return f"delete_target({tid}): status={root.attrib.get('status')} ({root.attrib.get('status_text')})"
+
+    @actor_command
+    def launchScan(
+        self,
+        name: str,
+        hosts: str,
+        config: str = "Full and fast",
+        port_list: str = "All IANA assigned TCP",
+        alive_test: str = "Consider Alive",
+    ) -> str:
+        """One-shot workflow: create/reuse target -> create task -> start scan asynchronously -> return `task_id` & `report_id`."""
+        tgt_res = self.createTarget(name=f"{name}-target", hosts=hosts, port_list=port_list, alive_test=alive_test)
+        if tgt_res.startswith(("BLOCKED:", "ERROR:", "GMP ")):
+            return tgt_res
+        m_tgt = re.search(r"id=([0-9a-fA-F-]{36})", tgt_res)
+        if not m_tgt:
+            return f"ERROR: Could not extract target_id from: {tgt_res}"
+        target_id = m_tgt.group(1)
+
+        # Pick matching scanner automatically (`CVE` scanner only if CVE config, otherwise `OpenVAS Default`)
+        task_res = self.createTask(name=name, target_id=target_id, config=config, scanner="OpenVAS Default")
+        if task_res.startswith(("BLOCKED:", "ERROR:", "GMP ")):
+            return task_res
+        m_task = re.search(r"task_id=([0-9a-fA-F-]{36})", task_res)
+        if not m_task:
+            return f"ERROR: Could not extract task_id from: {task_res}"
+        task_id = m_task.group(1)
+
+        start_res = self.startTask(task_id)
+        if start_res.startswith(("BLOCKED:", "ERROR:", "GMP ")):
+            return f"{task_res} | {start_res}"
+        m_rep = re.search(r"report_id=([0-9a-fA-F-]{36})", start_res)
+        rep_id = m_rep.group(1) if m_rep else "pending"
+        note = ""
+        if "[NOTE:" in tgt_res:
+            note = " " + tgt_res[tgt_res.index("[NOTE:") :]
+        return (
+            f"Scan launched: task_id={task_id} | report_id={rep_id} | target_id={target_id} | "
+            f"name={name!r} | hosts={hosts} | config={config}{note}"
+        )
+
+    @actor_command
+    def commandXml(self, xml_cmd: str, max_chars: int = 6000) -> str:
+        """Execute a guarded GMP scan-lifecycle XML command (`create_target`, `create_task`, `start_task`, `stop_task`, `get_*`, etc.)."""
+        import xml.etree.ElementTree as ET
+
+        raw_in = str(xml_cmd or "").strip()
+        if not raw_in:
+            return "ERROR: Empty XML command."
+        try:
+            parsed_in = ET.fromstring(raw_in)
+        except Exception as exc:
+            return f"ERROR: Malformed XML command ({exc})."
+        tag = str(parsed_in.tag or "").strip().lower()
+        if tag in ("get_users", "get_credentials"):
+            return f"BLOCKED: Tag `<{tag}>` is restricted."
+        if not (tag.startswith("get_") or tag in self._ALLOWED_COMMAND_TAGS):
+            return (
+                f"BLOCKED: GMP tag `<{tag}>` is outside allowed scan-lifecycle commands "
+                f"({', '.join(sorted(self._ALLOWED_COMMAND_TAGS))}, get_*)."
+            )
+        if tag in ("create_target", "modify_target"):
+            hosts_el = parsed_in.find("hosts")
+            if hosts_el is not None and (hosts_el.text or "").strip():
+                cfg = self._load_config()
+                allow_ext = cfg.get("GREENBONE_ALLOW_EXTERNAL_TARGETS") == "1"
+                _, host_err, _ = self._validate_and_normalize_hosts(hosts_el.text or "", allow_external=allow_ext)
+                if host_err:
+                    return host_err
+        ok, out = self._exec_gmp_xml(raw_in, timeout_sec=30.0)
+        if not ok:
+            return out
+        limit = max(500, min(16000, int(max_chars or 6000)))
+        return out[:limit] + ("...[truncated]" if len(out) > limit else "")
+
+
 _TELEGRAM_SEED_IPS = ("149.154.166.110", "149.154.167.220")
 
 
@@ -927,7 +1726,59 @@ TELEGRAM_MEDIA_STAGE_DIR = "/tmp/actorii_media"
 TELEGRAM_MAX_PHOTO_BYTES = 10 * 1024 * 1024
 TELEGRAM_MAX_DOCUMENT_BYTES = 50 * 1024 * 1024
 
-_ACTIVE_TELEGRAM_ROUTE: Dict[str, Any] = {"chat_id": None, "thread_id": None}
+_ACTIVE_TELEGRAM_ROUTE: Dict[str, Any] = {"chat_id": None, "thread_id": None, "mid_turn_posts": 0}
+
+
+def is_transient_telegram_api_error(res: Dict[str, Any]) -> bool:
+    """Return True when a Telegram Bot API response failed due to a retryable network, 429, or 5xx error."""
+    if not isinstance(res, dict) or res.get("ok"):
+        return False
+    code = int(res.get("error_code") or 0)
+    if code in (408, 429) or code >= 500:
+        return True
+    desc = str(res.get("description") or "").lower()
+    if code == 0 and desc:
+        return True
+    return any(
+        tok in desc
+        for tok in (
+            "timed out",
+            "timeout",
+            "bad gateway",
+            "service unavailable",
+            "gateway timeout",
+            "network is unreachable",
+            "no route to host",
+            "connection reset",
+            "temporarily unavailable",
+            "try again",
+            "too many requests",
+            "remote end closed",
+            "eof occurred",
+            "ssl",
+        )
+    )
+
+
+def is_telegram_topic_thread_error(res: Dict[str, Any]) -> bool:
+    """Return True ONLY when Telegram explicitly rejects `message_thread_id` (closed/deleted/missing forum topic)."""
+    if not isinstance(res, dict) or res.get("ok"):
+        return False
+    code = int(res.get("error_code") or 0)
+    if code != 400:
+        return False
+    desc = str(res.get("description") or "").lower()
+    return any(
+        tok in desc
+        for tok in (
+            "message thread not found",
+            "topic_closed",
+            "topic_deleted",
+            "forum topic",
+            "thread_id_invalid",
+            "message_thread_id",
+        )
+    )
 
 _SENSITIVE_UPLOAD_BASENAMES = (
     ".env",
@@ -1040,6 +1891,92 @@ class TelegramBotTwin:
         self._sent_log: Deque[Dict[str, Any]] = deque(maxlen=200)
         self._api = api_caller or telegram_api_request
         self._multipart_api = multipart_caller or telegram_multipart_request
+        self._followup_lock = threading.Lock()
+        self._scheduled_followups: List[Dict[str, Any]] = []
+        self._followup_state_path: Optional[Path] = None
+        self._followup_chain_depth: int = 0
+        self._max_pending_followups: int = 8
+        self._max_followup_chain_depth: int = 6
+
+    def bind_followup_state_path(self, path: Optional[Path]) -> None:
+        """Bind an atomic JSON persistence path for scheduled follow-up status checks and reload pending items."""
+        with self._followup_lock:
+            self._followup_state_path = path
+            if path is not None and path.is_file():
+                try:
+                    raw = json.loads(path.read_text(encoding="utf-8"))
+                    if isinstance(raw, list):
+                        self._scheduled_followups = [
+                            dict(item)
+                            for item in raw
+                            if isinstance(item, dict) and str(item.get("prompt") or "").strip()
+                        ][: self._max_pending_followups]
+                except Exception:
+                    pass
+
+    def _persist_followups_unlocked(self) -> None:
+        path = self._followup_state_path
+        if path is None:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            tmp.write_text(json.dumps(self._scheduled_followups, indent=2), encoding="utf-8")
+            os.replace(str(tmp), str(path))
+        except Exception:
+            pass
+
+    def next_followup_due_epoch(self) -> Optional[float]:
+        """Return earliest `due_epoch` among pending scheduled follow-ups, or None."""
+        with self._followup_lock:
+            if not self._scheduled_followups:
+                return None
+            return min(float(item.get("due_epoch") or 0.0) for item in self._scheduled_followups)
+
+    def pop_due_followup(self, now_epoch: Optional[float] = None) -> Optional[Dict[str, Any]]:
+        """Atomically pop and return the earliest due follow-up item (`due_epoch <= now_epoch`), or None."""
+        now_val = time.time() if now_epoch is None else float(now_epoch)
+        with self._followup_lock:
+            if not self._scheduled_followups:
+                return None
+            due_indices = [
+                idx
+                for idx, item in enumerate(self._scheduled_followups)
+                if float(item.get("due_epoch") or 0.0) <= now_val
+            ]
+            if not due_indices:
+                return None
+            best_idx = min(
+                due_indices,
+                key=lambda i: float(self._scheduled_followups[i].get("due_epoch") or 0.0),
+            )
+            popped = self._scheduled_followups.pop(best_idx)
+            self._persist_followups_unlocked()
+            return popped
+
+    def cancel_topic_followups(self, chat_id: Any = None, thread_id: Optional[int] = None, *, all_topics: bool = False) -> int:
+        """Cancel pending scheduled follow-ups for `(chat_id, thread_id)` (or all topics when `all_topics=True`)."""
+        with self._followup_lock:
+            before = len(self._scheduled_followups)
+            if not before:
+                return 0
+            if all_topics:
+                self._scheduled_followups.clear()
+            else:
+                cid_s = str(chat_id or "").strip()
+                tid_i = int(thread_id or 0) if thread_id is not None and str(thread_id).lstrip("-").isdigit() else 0
+                self._scheduled_followups = [
+                    item
+                    for item in self._scheduled_followups
+                    if not (
+                        str(item.get("chat_id") or "") == cid_s
+                        and int(item.get("thread_id") or 0) == tid_i
+                    )
+                ]
+            removed = before - len(self._scheduled_followups)
+            if removed > 0:
+                self._persist_followups_unlocked()
+            return removed
 
     def _set_active_route(self, chat_id: Any, thread_id: Optional[int] = None) -> None:
         """Update the active inbound conversation `(chat_id, thread_id)` from `BilbyTelegramGateway`."""
@@ -1139,7 +2076,9 @@ class TelegramBotTwin:
         return (
             f"TelegramBotTwin(@{uname} | token={masked} | "
             f"home_chat={self._chat_id or 'none'} | active_chat={eff_cid or 'none'} | thread={eff_tid} | "
-            f"methods=[sendMessage, sendToChat, sendPhoto, sendDocument] | allowed_users={self._allowed_users})"
+            f"pending_followups={len(self._scheduled_followups)} | "
+            f"methods=[sendMessage, sendToChat, sendPhoto, sendDocument, scheduleFollowup, listFollowups, cancelFollowups] | "
+            f"allowed_users={self._allowed_users})"
         )
 
     @actor_query
@@ -1181,12 +2120,16 @@ class TelegramBotTwin:
             payload["message_thread_id"] = tid
 
         res = self._api(self._token, "sendMessage", payload, 12.0)
-        if not res.get("ok") and "message_thread_id" in payload:
+        if not res.get("ok") and is_transient_telegram_api_error(res):
+            time.sleep(0.4)
+            res = self._api(self._token, "sendMessage", payload, 12.0)
+        if not res.get("ok") and "message_thread_id" in payload and is_telegram_topic_thread_error(res):
             fallback_payload = {k: v for k, v in payload.items() if k != "message_thread_id"}
             res = self._api(self._token, "sendMessage", fallback_payload, 12.0)
         if res.get("ok") and isinstance(res.get("result"), dict):
             msg_id = res["result"].get("message_id")
             self._sent_log.append({"type": "text", "chat_id": cid, "thread_id": tid, "message_id": msg_id, "text": msg})
+            _ACTIVE_TELEGRAM_ROUTE["mid_turn_posts"] = int(_ACTIVE_TELEGRAM_ROUTE.get("mid_turn_posts", 0) or 0) + 1
             return f"Sent Telegram message #{msg_id} to chat {cid}"
         return f"Telegram send failed: {res.get('description', 'unknown')}"
 
@@ -1256,7 +2199,19 @@ class TelegramBotTwin:
             None,
             40.0,
         )
-        if not res.get("ok") and "message_thread_id" in fields:
+        if not res.get("ok") and is_transient_telegram_api_error(res):
+            time.sleep(0.5)
+            res = self._multipart_api(
+                self._token,
+                api_method,
+                fields,
+                file_field,
+                fname,
+                file_bytes,
+                None,
+                40.0,
+            )
+        if not res.get("ok") and "message_thread_id" in fields and is_telegram_topic_thread_error(res):
             fallback_fields = {k: v for k, v in fields.items() if k != "message_thread_id"}
             res = self._multipart_api(
                 self._token,
@@ -1328,6 +2283,108 @@ class TelegramBotTwin:
     def sendFile(self, file_path: str, caption: str = "", chat_id: Any = None, thread_id: int = 0) -> str:
         """Alias for `sendDocument(Actor[#Telegram], file_path, caption)`."""
         return self.sendDocument(file_path=file_path, caption=caption, chat_id=chat_id, thread_id=thread_id)
+
+    @actor_command
+    def scheduleFollowup(self, delay_seconds: int, prompt: str, label: str = "") -> str:
+        """Schedule a bounded background follow-up turn (`5..3600` seconds) to check an async job and post status to the active Telegram topic."""
+        cid, tid = self._resolve_route()
+        if not cid:
+            return "Telegram follow-up error: missing chat_id"
+        if self._allowed_users:
+            allowed_str = {str(u) for u in self._allowed_users}
+            if self._chat_id:
+                allowed_str.add(str(self._chat_id))
+            if self._active_chat_id:
+                allowed_str.add(str(self._active_chat_id))
+            if str(cid) not in allowed_str:
+                raise PermissionError(
+                    f"Telegram scheduleFollowup blocked: chat_id '{cid}' is not in TELEGRAM_ALLOWED_USERS."
+                )
+        clean_prompt = str(prompt or "").strip()
+        if not clean_prompt:
+            return "Telegram follow-up error: prompt cannot be empty"
+        try:
+            delay_s = max(5, min(3600, int(delay_seconds or 30)))
+        except (TypeError, ValueError):
+            delay_s = 30
+        clean_label = (str(label or "").strip() or "status-check")[:64]
+
+        with self._followup_lock:
+            if self._followup_chain_depth >= self._max_followup_chain_depth:
+                return (
+                    f"Telegram follow-up limit reached: max {self._max_followup_chain_depth} chained status checks "
+                    "without a new user message. Report current status to the user instead."
+                )
+            if len(self._scheduled_followups) >= self._max_pending_followups:
+                return (
+                    f"Telegram follow-up queue full ({self._max_pending_followups} pending items). "
+                    "Call listFollowups(Actor[#Telegram])!! or cancelFollowups(Actor[#Telegram], \"\")!! first."
+                )
+            now_ep = time.time()
+            fu_id = f"fu_{int(now_ep * 1000)}_{len(self._scheduled_followups) + 1}"
+            entry = {
+                "id": fu_id,
+                "label": clean_label,
+                "prompt": clean_prompt[:600],
+                "delay_s": delay_s,
+                "created_epoch": now_ep,
+                "due_epoch": now_ep + delay_s,
+                "chat_id": cid,
+                "thread_id": tid,
+                "chain_depth": int(self._followup_chain_depth) + 1,
+            }
+            self._scheduled_followups.append(entry)
+            self._persist_followups_unlocked()
+        return (
+            f"Scheduled follow-up '{clean_label}' ({fu_id}) in {delay_s}s for chat {cid}"
+            + (f" (topic thread {tid})" if tid > 0 else "")
+        )
+
+    @actor_query
+    def listFollowups(self) -> str:
+        """List pending scheduled follow-up status checks queued in `Actor[#Telegram]`."""
+        with self._followup_lock:
+            if not self._scheduled_followups:
+                return "No scheduled Telegram follow-ups pending."
+            now_ep = time.time()
+            lines = [f"Pending Telegram follow-ups ({len(self._scheduled_followups)}):"]
+            for item in sorted(self._scheduled_followups, key=lambda x: float(x.get("due_epoch") or 0.0)):
+                rem = max(0, int(round(float(item.get("due_epoch") or 0.0) - now_ep)))
+                tid = int(item.get("thread_id") or 0)
+                t_tag = f":{tid}" if tid > 0 else ""
+                lines.append(
+                    f"- {item.get('id')} [{item.get('label')}] due in {rem}s "
+                    f"(route={item.get('chat_id')}{t_tag}, chain={item.get('chain_depth', 1)}/{self._max_followup_chain_depth}): "
+                    f"{str(item.get('prompt') or '')[:100]}"
+                )
+            return "\n".join(lines)
+
+    @actor_command
+    def cancelFollowups(self, label: str = "") -> str:
+        """Cancel pending scheduled follow-ups matching `label` (or all in active topic when `label` is empty)."""
+        cid, tid = self._resolve_route()
+        clean_label = str(label or "").strip().lower()
+        with self._followup_lock:
+            before = len(self._scheduled_followups)
+            if not before:
+                return "No scheduled Telegram follow-ups to cancel."
+            kept: List[Dict[str, Any]] = []
+            for item in self._scheduled_followups:
+                same_route = (
+                    str(item.get("chat_id") or "") == str(cid)
+                    and int(item.get("thread_id") or 0) == int(tid or 0)
+                )
+                if clean_label:
+                    match = clean_label in str(item.get("label") or "").lower() or clean_label == str(item.get("id") or "").lower()
+                else:
+                    match = same_route
+                if not match:
+                    kept.append(item)
+            self._scheduled_followups = kept
+            removed = before - len(self._scheduled_followups)
+            if removed > 0:
+                self._persist_followups_unlocked()
+        return f"Cancelled {removed} scheduled Telegram follow-up(s)."
 
 
 def _to_actor_dict(mapping: Dict[str, Any]) -> Any:
@@ -4959,6 +6016,7 @@ class NetworkTopologyBridge:
 
 
 __all__ = [
+    "GreenboneTwin",
     "JetsonEdgeTwin",
     "NetTransportBridge",
     "NetworkTopologyBridge",

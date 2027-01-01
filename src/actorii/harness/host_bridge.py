@@ -31,6 +31,7 @@ import re
 import signal
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -63,6 +64,7 @@ RING_1_CLASSES: Set[str] = {
     "PantryGraphTwin",
     "ThermoProTwin",
     "ThermometerUI",
+    "GreenboneTwin",
     "ReverseEngineeringTwin",
     "ReverseProxyTwin",
     "JetsonEdgeTwin",
@@ -334,13 +336,25 @@ class HostWorkspaceBridge:
         self._ws_root: Path = Path("/workspace").resolve() if Path("/workspace").exists() else Path("/workspace")
         self.max_output_chars = int(max_output_chars)
         self.max_read_bytes = 8 * 1024 * 1024  # 8 MiB file read safety cap
-        # In-memory Copy-on-Write VFS overlay used during `vm._in_shadow_run` (`shadow_only=True`)
-        self._shadow_vfs: Dict[str, str] = {}
+        # Per-thread Copy-on-Write VFS overlay used during `vm._in_shadow_run` (`shadow_only=True`)
+        self._shadow_vfs_tls = threading.local()
         self._last_file_backup: Dict[str, str] = {}
         self._best_pass_count: Dict[str, int] = {}
 
+    @property
+    def _shadow_vfs(self) -> Dict[str, str]:
+        vfs = getattr(self._shadow_vfs_tls, "vfs", None)
+        if vfs is None:
+            vfs = {}
+            self._shadow_vfs_tls.vfs = vfs
+        return vfs
+
+    @_shadow_vfs.setter
+    def _shadow_vfs(self, val: Dict[str, str]) -> None:
+        self._shadow_vfs_tls.vfs = dict(val)
+
     def clear_shadow_vfs(self) -> None:
-        """Discard all uncommitted Copy-on-Write VFS overlay buffers."""
+        """Discard all uncommitted Copy-on-Write VFS overlay buffers for the current execution fiber/thread."""
         self._shadow_vfs.clear()
 
     def _resolve_safe_path(
@@ -551,6 +565,26 @@ class HostWorkspaceBridge:
             except subprocess.TimeoutExpired:
                 return f"[{target}: directory search timed out after 10s for {pat_str!r}]"
             raw_hits = [ln for ln in (proc.stdout or "").splitlines() if ln.strip()]
+            # Overlay any staged Copy-on-Write Shadow VFS files under `target` during shadow runs
+            if getattr(self.vm, "_in_shadow_run", False) and self._shadow_vfs:
+                t_prefix = str(target).rstrip("/") + "/"
+                staged_under = {
+                    k: v for k, v in self._shadow_vfs.items() if k.startswith(t_prefix)
+                }
+                if staged_under:
+                    staged_rels = {"./" + k[len(t_prefix):] for k in staged_under}
+                    raw_hits = [
+                        ln for ln in raw_hits if ln.split(":", 1)[0] not in staged_rels
+                    ]
+                    try:
+                        rx_d = _re.compile(pat_str)
+                    except Exception:
+                        rx_d = _re.compile(_re.escape(pat_str), _re.IGNORECASE)
+                    for full_k, v_txt in staged_under.items():
+                        rel_k = "./" + full_k[len(t_prefix):]
+                        for l_i, l_txt in enumerate(v_txt.splitlines(), start=1):
+                            if rx_d.search(l_txt) or pat_str.lower() in l_txt.lower():
+                                raw_hits.append(f"{rel_k}:{l_i}:{l_txt}")
             if not raw_hits:
                 return f"[{target}: 0 directory matches for {pat_str!r}]"
 

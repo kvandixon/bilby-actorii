@@ -447,6 +447,49 @@ def test_telegram_live_step_status_in_place_edit(tmp_path: Path, monkeypatch: py
     assert "<b>67°F</b>" in edit_msgs[-1]["text"]
 
 
+def test_telegram_deletes_status_and_posts_at_bottom_when_mid_turn_post_occurs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: when `askSkippy` posts a consult card mid-turn, delete `status_mid` and post the final reply at the bottom via `sendMessage`."""
+    from actorii.harness.twins import _ACTIVE_TELEGRAM_ROUTE
+
+    monkeypatch.setenv("ACTORII_MEMORY_NAMESPACE", "pytest_polish")
+    session = ActorTUISession(use_color=False)
+    step_state = {"calls": 0}
+
+    def consult_brain(prompt: str, system_prompt: str = "", metadata: dict = None) -> str:
+        step_state["calls"] += 1
+        if step_state["calls"] == 1:
+            _ACTIVE_TELEGRAM_ROUTE["mid_turn_posts"] = int(_ACTIVE_TELEGRAM_ROUTE.get("mid_turn_posts", 0) or 0) + 1
+            return "storeScratch(Actor[#Bilby], #preflight, true)!!"
+        return "COMPLETE: MemoryMaintenancePipeline **v8** selfTest fix — done and verified."
+
+    session.harness.custom_provider = consult_brain
+    api_events: List[tuple[str, dict]] = []
+
+    def fake_tg_api(token: str, method: str, payload: dict | None = None, timeout: float = 10.0) -> dict:
+        p = dict(payload or {})
+        api_events.append((method, p))
+        if method == "sendMessage":
+            return {"ok": True, "result": {"message_id": 888 + len(api_events)}}
+        return {"ok": True, "result": True}
+
+    gw = BilbyTelegramGateway(
+        token="123:LIVE",
+        allowed_users=[8492834492],
+        default_chat_id="8492834492",
+        state_path=tmp_path / "live_gw_bottom.json",
+        session=session,
+        api_caller=fake_tg_api,
+    )
+    out = gw._run_update_sync(2, 8492834492, 16712, 90, "Fix selfTest", keep_typing=False, live_progress=True)
+    assert "done and verified" in out
+    methods = [m for m, _ in api_events]
+    assert "deleteMessage" in methods
+    assert methods[-1] == "sendMessage"
+    assert api_events[-1][1].get("message_thread_id") == 16712
+
+
 def test_telegram_bot_twin_multipart_media_and_lockdown_guards(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -765,7 +808,7 @@ def test_ask_skippy_cheapest_model_cascade_and_active_route_env(
     mod = importlib.util.module_from_spec(spec)
     loader.exec_module(mod)
 
-    # 1. Routine Q&A + multimodal vision -> gemini-3.8-flash-low first, with cross-pool failover
+    # 1. Routine Q&A + multimodal vision -> Gemini 4 Hydrogen (Low) first, with cross-pool failover
     t_low, c_low = mod.select_model_cascade(
         "Inspect /tmp/actorii_media/julia_hd.jpg and describe colors",
         exec_mode=False,
@@ -773,10 +816,10 @@ def test_ask_skippy_cheapest_model_cascade_and_active_route_env(
         explicit_model=None,
     )
     assert t_low == "low"
-    assert c_low[0] == "gemini-3.8-flash-low"
-    assert "claude-sonnet-5-5-low" in c_low
+    assert c_low[0] == "Gemini 4 Hydrogen (Low)"
+    assert "Claude Sonnet 5.5 (Low)" in c_low
 
-    # 2. Deep root-cause / deadlock query -> gemini-3.8-flash-medium first
+    # 2. Deep root-cause / deadlock query -> Gemini 4 Neon (Low) first
     t_med, c_med = mod.select_model_cascade(
         "Diagnose deadlock root cause in ExecutionFiber stack",
         exec_mode=False,
@@ -784,9 +827,9 @@ def test_ask_skippy_cheapest_model_cascade_and_active_route_env(
         explicit_model=None,
     )
     assert t_med == "medium"
-    assert c_med[0] == "gemini-3.8-flash-medium"
+    assert c_med[0] == "Gemini 4 Neon (Low)"
 
-    # 3. Tool-execution escalation -> gemini-3.8-flash-high first
+    # 3. Tool-execution escalation -> Gemini 4 Neon (Medium) first
     t_high, c_high = mod.select_model_cascade(
         "Apply hotfix",
         exec_mode=True,
@@ -794,7 +837,7 @@ def test_ask_skippy_cheapest_model_cascade_and_active_route_env(
         explicit_model=None,
     )
     assert t_high == "high"
-    assert c_high[0] == "gemini-3.8-flash-high"
+    assert c_high[0] == "Gemini 4 Neon (Medium)"
 
     # 4. Active Telegram `(chat_id, thread_id)` propagates into `ValkyrieSystemTwin.askSkippy` subprocess env
     monkeypatch.delenv("ASK_SKIPPY_CHAT_ID", raising=False)
@@ -982,5 +1025,108 @@ def test_thinking_mode_tuning_across_ai_telegram_and_tui(
 
     # Reset back to off for subsequent tests
     set_thinking_mode("off")
+
+
+def test_telegram_delivery_retries_topic_preservation_status_footer_and_followups(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Verify transient retry, forum topic preservation, guaranteed status footer, deque sync, and `scheduleFollowup`."""
+    from actorii.telegram_gateway import BilbyTelegramGateway
+
+    monkeypatch.setenv("ACTORII_MEMORY_NAMESPACE", "pytest_delivery_hardening")
+    session = ActorTUISession(use_color=False)
+
+    # 1. 0-action turn AND empty-COMPLETE fallback always include a non-empty reply + `_✅ Done · ..._` footer
+    turn_mode = {"mode": "zero_action"}
+
+    def status_brain(prompt: str, system_prompt: str = "", metadata: dict = None) -> str:
+        if turn_mode["mode"] == "zero_action":
+            return "COMPLETE: Quick memory answer."
+        if turn_mode["mode"] == "schedule_bg":
+            return (
+                'scheduleFollowup(Actor[#Telegram], 5, "Check local build completion and report status", "local-build")!!\n'
+                "COMPLETE: Started local build; scheduled a status check."
+            )
+        return "COMPLETE: Local build finished cleanly with 0 warnings."
+
+    session.harness.custom_provider = status_brain
+    api_calls: List[tuple[str, Dict[str, Any]]] = []
+    fail_mode = {"kind": "transient_502_then_bad_reply_id", "attempts": 0}
+
+    def resilient_api(token: str, method: str, payload: dict | None = None, timeout: float = 15.0) -> dict:
+        p = dict(payload or {})
+        api_calls.append((method, p))
+        if method == "sendMessage":
+            fail_mode["attempts"] += 1
+            if fail_mode["kind"] == "transient_502_then_bad_reply_id":
+                if fail_mode["attempts"] == 1:
+                    return {"ok": False, "error_code": 502, "description": "Bad Gateway"}
+                if fail_mode["attempts"] == 2 and "reply_to_message_id" in p:
+                    return {
+                        "ok": False,
+                        "error_code": 400,
+                        "description": "Bad Request: message to be replied not found",
+                    }
+            return {"ok": True, "result": {"message_id": 500 + len(api_calls)}}
+        return {"ok": True, "result": True}
+
+    gw = BilbyTelegramGateway(
+        token="123:RESILIENT",
+        allowed_users=[8492834492],
+        default_chat_id="8492834492",
+        default_thread_id=16977,
+        state_path=tmp_path / "resilient_gw.json",
+        session=session,
+        api_caller=resilient_api,
+    )
+    gw._retry_delays = (0.01, 0.02)
+
+    # Verify transient 502 + deleted reply_to_message_id recovers WITHOUT stripping `message_thread_id=16977`!
+    res = gw.send_message(8492834492, "Topic-safe reply", thread_id=16977, reply_to_message_id=9999)
+    assert res[0]["ok"] is True
+    send_payloads = [p for m, p in api_calls if m == "sendMessage"]
+    assert len(send_payloads) == 3
+    assert send_payloads[-1].get("message_thread_id") == 16977
+    assert "reply_to_message_id" not in send_payloads[-1]
+
+    # Verify 0-action turn still appends the `_✅ Done · 1 step · ..._` status footer
+    fail_mode["kind"] = "none"
+    zero_reply = gw.handle_text_command_or_goal("Quick check")
+    assert "Quick memory answer." in zero_reply
+    assert "✅ Done · 1 step ·" in zero_reply
+
+    # Verify `_sync_telegram_twin_route` accurately reads `deque` length on `_sent_log`
+    tg_twin = gw._get_telegram_twin()
+    assert tg_twin is not None
+    tg_twin._sent_log.append({"type": "text", "message_id": 1})
+    assert gw._sync_telegram_twin_route(8492834492, 16977) == len(tg_twin._sent_log)
+
+    # 2. Verify `scheduleFollowup` queues, persists, drains when due, and posts into topic `16977`
+    api_calls.clear()
+    turn_mode["mode"] = "schedule_bg"
+    sched_out = gw._run_update_sync(10, 8492834492, 16977, 77, "Run local build", keep_typing=False, live_progress=False)
+    assert "Started local build" in sched_out
+    assert "✅ Done · ⚡ 1 step ·" in sched_out
+    assert "local-build" in tg_twin.listFollowups()
+
+    # Fast-forward due_epoch so `_drain_due_followups()` fires immediately
+    tg_twin._scheduled_followups[0]["due_epoch"] = 0.0
+    turn_mode["mode"] = "followup_done"
+    api_calls.clear()
+    fired = gw._drain_due_followups()
+    assert fired is True
+    followup_sends = [p for m, p in api_calls if m == "sendMessage"]
+    assert len(followup_sends) == 1
+    assert followup_sends[0].get("message_thread_id") == 16977
+    assert "0 warnings" in followup_sends[0]["text"]
+    assert "Done" in followup_sends[0]["text"]
+
+    # Verify `/stop` cancels any remaining scheduled follow-ups for the active topic
+    tg_twin.scheduleFollowup(60, "Check again", "later-job")
+    assert "later-job" in tg_twin.listFollowups()
+    stop_msg = gw.stop_active_goal()
+    assert "Cancelled 1 scheduled follow-up" in stop_msg
+    assert "No scheduled Telegram follow-ups" in tg_twin.listFollowups()
+
 
 
