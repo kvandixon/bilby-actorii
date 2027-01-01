@@ -10,7 +10,7 @@ Usage:
 
   # Re-parse an already-archived tape directory locally (no GitHub download):
   python3 deploy/arena_adapters/archive_agentbeats_tapes.py \
-      --reparse-local /home/skippy/projects/ActorII/benchmarks/agentbeats_tapes/terminal-bench-leaderboard_run_46206277615 \
+      --reparse-local /home/skippy/.actorii/eval_archives/agentbeats_tapes/terminal-bench-leaderboard_run_46206277615 \
       --tunnel-log /path/to/cloudflared_tunnel.log
 """
 
@@ -580,7 +580,7 @@ def main() -> int:
         out_dir = (
             Path(args.out_dir)
             if args.out_dir
-            else Path("/home/skippy/projects/ActorII/benchmarks/agentbeats_tapes") / f"{repo_slug}_run_{args.run_id}"
+            else Path.home() / ".actorii" / "eval_archives" / "agentbeats_tapes" / f"{repo_slug}_run_{args.run_id}"
         )
         summary = archive_run(args.repo, args.run_id, out_dir, tunnel_log=tunnel_log)
 

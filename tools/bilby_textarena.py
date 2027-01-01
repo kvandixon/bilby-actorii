@@ -53,7 +53,7 @@ NEO4J_HTTP_TX_URL = os.environ.get(
     "http://127.0.0.1:7474/db/neo4j/tx/commit",
 )
 DEFAULT_STRATEGY_NAMESPACE = "textarena_bilby"
-DEFAULT_SPARRING_RESULTS_PATH = REPO_ROOT / "benchmarks" / "SPARRING_RESULTS.json"
+DEFAULT_SPARRING_RESULTS_PATH = Path.home() / ".actorii" / "eval_archives" / "legacy_benchmarks" / "SPARRING_RESULTS.json"
 
 
 class LocalOpenAIAgent:

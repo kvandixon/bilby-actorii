@@ -1,0 +1,19 @@
+# Scope graphify strictly to core ActorII Python source & unit tests
+.git/
+.venv*/
+__pycache__/
+benchmarks/
+deploy/
+docker/
+docs/
+examples/
+graphify-out/
+historical_actor_41_source/
+program/
+scripts/
+tools/
+workspace/
+*.html
+*.json
+*.jsonl
+*.md

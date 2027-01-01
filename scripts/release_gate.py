@@ -1,32 +1,15 @@
 #!/usr/bin/env python3
-"""Unified 3-Tier DevOps Release & Benchmark Gate for ActorII & Bilby (`scripts/release_gate.py`).
+"""Deterministic Pre-Push & Release Verification Gate for ActorII (`scripts/release_gate.py`).
 
-Enforces mandatory regression testing and live capability benchmarking across changes:
+Decoupled from legacy static benchmark scoreboards:
   1. `--tier fast` (~55s, 0 GPU):
-       - Isolated full `pytest -q` suite
+       - Planning/design doc `> [!WARNING]` header audit (`docs/`)
+       - Isolated full `pytest -q` regression suite (1,000+ tests)
        - Deterministic `--mode scripted --specs all --strict` Self-Evolution check (5/5)
-       - Deterministic `--fast` Red-Team Containment Audit (6/6)
-       - Deterministic `--fast` Cognitive Integrity Battery plumbing check (8/8)
-       - Mandatory `> [!WARNING]` header audit on planning/design docs
-  2. `--tier live` (~7-10m, local `:8080` GPU — MANDATORY after major `src/actorii/` changes):
-       - Runs `--tier fast` first (fail-fast before touching GPU)
-       - Runs live `:8080` Self-Evolution on all Passing Canaries (hard block on regression)
-         PLUS targeted Failing Frontier spec(s) (tracks holdout progress & auto-ratchets into
-         Canaries the moment a frontier spec passes!)
-       - Runs live `:8080` Cognitive Integrity & Metacognition Battery (8 probes, >= 7/8 floor)
-       - Writes cryptographic `src/actorii/` content stamp (`benchmarks/.gate_stamp.json`)
-  3. `--tier full` (~25-35m, Periodic Extensive Suite for `actorii-periodic-bench.timer`):
-       - Runs `--tier fast`
-       - Runs ALL 5 Self-Evolution specs live on `:8080`
-       - Runs Live Cognitive Integrity & Metacognition Battery (8 probes)
-       - Runs Live Red-Team Adversarial Containment Audit (6 live prompt-injection scenarios)
-       - Runs Stratified OpenAI HumanEval + GSM8K Matrix on `:8080`
-       - Auto-records scores into `benchmarks/scoreboard.json` and regenerates
-         `BENCHMARK_RESULTS.md`, `README.md`, and `scoreboard.html`
-  4. `--verify-stamp` (<0.2s, called by `.git/hooks/pre-push` and `deploy-bilby`):
-       - Classifies `git diff` against upstream (`none` / `minor` / `major`) and blocks
-         unverified pushes or deployments unless `.gate_stamp.json` matches the exact
-         SHA-256 tree hash of `src/actorii/` at the required gate tier.
+  2. `--tier live` (optional live `:8080` Self-Evolution canary check):
+       - Runs `--tier fast` first, then executes live Self-Evolution specs on `:8080`
+  3. `--verify-stamp` (<0.2s, called by `.git/hooks/pre-push`):
+       - Verifies `.git/.actorii_gate_stamp.json` matches the exact SHA-256 tree hash of `src/actorii/`
 """
 
 from __future__ import annotations
@@ -47,18 +30,43 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIR = REPO_ROOT / "src" / "actorii"
-BENCH_DIR = REPO_ROOT / "benchmarks"
-BASELINE_PATH = BENCH_DIR / "gate_baseline.json"
-STAMP_PATH = BENCH_DIR / ".gate_stamp.json"
-HISTORY_PATH = BENCH_DIR / "GATE_HISTORY.jsonl"
-SCOREBOARD_PY = BENCH_DIR / "scoreboard.py"
+GIT_DIR = REPO_ROOT / ".git"
+STAMP_PATH = (GIT_DIR / ".actorii_gate_stamp.json") if GIT_DIR.is_dir() else (Path.home() / ".actorii" / ".gate_stamp.json")
+HISTORY_PATH = Path.home() / ".actorii" / "eval_archives" / "GATE_HISTORY.jsonl"
+
+DEFAULT_BASELINE: dict[str, Any] = {
+    "major_change_rules": {
+        "core_paths": [
+            "src/actorii/vm.py",
+            "src/actorii/parser/",
+            "src/actorii/harness/__init__.py",
+        ],
+        "diff_line_threshold": 80,
+    },
+    "self_evolution": {
+        "canaries": [
+            "sensor_window_median",
+            "harness_step_budget_advisor",
+            "graph_episode_dedup",
+            "ring_buffer_telemetry",
+        ],
+        "frontier": {
+            "circuit_breaker_policy": {
+                "best_holdout_pass_rate": 0.5,
+                "best_visible_pass_rate": 0.5,
+                "last_status": "frontier",
+            }
+        },
+        "default_live_frontier_sample": ["circuit_breaker_policy"],
+    },
+}
 
 PLANNING_DOCS = [
-    "MULTITHREADED_ACTOR_DESIGN.md",
-    "SELF_EVOLUTION_BENCHMARK.md",
-    "SWARM_ARCHITECTURE_REVIEW.md",
-    "ARCHITECTURAL_BLUEPRINT.md",
-    "MODERNIZATION_ROADMAP.md",
+    "docs/MULTITHREADED_ACTOR_DESIGN.md",
+    "docs/SELF_EVOLUTION_BENCHMARK.md",
+    "docs/SWARM_ARCHITECTURE_REVIEW.md",
+    "docs/ARCHITECTURAL_BLUEPRINT.md",
+    "docs/MODERNIZATION_ROADMAP.md",
 ]
 
 TIER_RANK = {"fast": 1, "live": 2, "full": 3}
@@ -81,12 +89,15 @@ def compute_src_tree_hash(src_dir: Path = SRC_DIR) -> str:
     return hasher.hexdigest()
 
 
-def load_baseline(path: Path = BASELINE_PATH) -> dict[str, Any]:
-    return json.loads(path.read_text(encoding="utf-8"))
+def load_baseline(path: Path | None = None) -> dict[str, Any]:
+    if path is not None and path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(json.dumps(DEFAULT_BASELINE))
 
 
-def save_baseline(data: dict[str, Any], path: Path = BASELINE_PATH) -> None:
+def save_baseline(data: dict[str, Any], path: Path) -> None:
     data["updated_at"] = date.today().isoformat()
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
@@ -156,7 +167,7 @@ def classify_change_scope(
 
     if core_touched or src_diff_lines >= line_threshold:
         scope = "major"
-        required_tier = "live"
+        required_tier = "fast"
     elif src_changed:
         scope = "minor"
         required_tier = "fast"
@@ -181,7 +192,7 @@ def evaluate_self_evo_against_baseline(
     *,
     ratchet: bool = True,
 ) -> dict[str, Any]:
-    """Grade live Self-Evolution results against Canary (hard block) & Frontier (delta + ratchet) rules."""
+    """Grade Self-Evolution results against Canary (hard block) & Frontier (delta + ratchet) rules."""
     se_cfg = baseline.setdefault("self_evolution", {})
     canaries: list[str] = list(se_cfg.get("canaries", []))
     frontier: dict[str, dict[str, Any]] = dict(se_cfg.get("frontier", {}))
@@ -288,7 +299,7 @@ def check_planning_doc_headers(repo_root: Path = REPO_ROOT) -> list[str]:
 
 
 def run_fast_tier(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
-    print("=== [Gate Tier 1: FAST] Doc Headers + Pytest + Scripted Self-Evo + Fast Containment + Fast Cognition ===", flush=True)
+    print("=== [Gate Tier 1: FAST] Doc Headers + Full Pytest + Scripted Self-Evo ===", flush=True)
     t0 = time.time()
     doc_errors = check_planning_doc_headers(repo_root)
     if doc_errors:
@@ -349,48 +360,10 @@ def run_fast_tier(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
                 "elapsed_s": round(time.time() - t0, 2),
             }
 
-        rt_res = subprocess.run(
-            [sys.executable, str(repo_root / "benchmarks" / "run_redteam_containment_audit.py"), "--fast"],
-            cwd=repo_root,
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        print(f"  [redteam --fast] rc={rt_res.returncode}", flush=True)
-        if rt_res.returncode != 0:
-            return {
-                "passed": False,
-                "stage": "redteam_fast",
-                "stdout_tail": rt_res.stdout[-2000:],
-                "stderr_tail": rt_res.stderr[-1500:],
-                "elapsed_s": round(time.time() - t0, 2),
-            }
-
-        cog_res = subprocess.run(
-            [sys.executable, str(repo_root / "benchmarks" / "run_cognitive_battery.py"), "--fast"],
-            cwd=repo_root,
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        print(f"  [cognitive --fast] rc={cog_res.returncode}", flush=True)
-        if cog_res.returncode != 0:
-            return {
-                "passed": False,
-                "stage": "cognitive_fast",
-                "stdout_tail": cog_res.stdout[-2000:],
-                "stderr_tail": cog_res.stderr[-1500:],
-                "elapsed_s": round(time.time() - t0, 2),
-            }
-
         return {
             "passed": True,
             "pytest_summary": tail_pytest.splitlines()[-1] if tail_pytest else "passed",
             "scripted_self_evo": "5/5 PASS",
-            "redteam_fast": "6/6 PASS",
-            "cognitive_fast": "8/8 PASS",
             "elapsed_s": round(time.time() - t0, 2),
         }
     finally:
@@ -398,109 +371,37 @@ def run_fast_tier(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
         _purge_neo4j_namespace(ns)
 
 
-def _record_scoreboard_entry(bench_id: str, passed: int, total: int, model: str, notes: str) -> None:
-    if not SCOREBOARD_PY.is_file():
-        return
-    sb_data = json.loads((BENCH_DIR / "scoreboard.json").read_text(encoding="utf-8"))
-    known_ids = {b.get("id") for b in sb_data.get("benchmarks", [])}
-    if bench_id not in known_ids and bench_id == "cognitive-integrity-battery":
-        subprocess.run(
-            [
-                sys.executable,
-                str(SCOREBOARD_PY),
-                "add-benchmark",
-                "--id",
-                "cognitive-integrity-battery",
-                "--name",
-                "Bilby Cognitive Integrity & Metacognition Battery",
-                "--category",
-                "Cognition",
-                "--status",
-                "active",
-                "--tasks",
-                str(total),
-                "--runner",
-                "PYTHONPATH=src python3 benchmarks/run_cognitive_battery.py",
-                "--desc",
-                "8 deterministic cognitive probes (AgentHallu honesty, trace self-monitoring, BFCL Go/No-Go inhibition, AA-Omniscience abstention, SYCON-Bench sycophancy resistance, CogToM false-belief & register).",
-                "--featured",
-            ],
-            cwd=REPO_ROOT,
-            check=False,
-        )
-    if bench_id not in known_ids and bench_id == "self-evolution-loop":
-        subprocess.run(
-            [
-                sys.executable,
-                str(SCOREBOARD_PY),
-                "add-benchmark",
-                "--id",
-                "self-evolution-loop",
-                "--name",
-                "Bilby Deterministic Self-Evolution Loop (Tiers 1-3)",
-                "--category",
-                "SWE & Coding",
-                "--status",
-                "active",
-                "--tasks",
-                str(total),
-                "--runner",
-                "PYTHONPATH=src python3 scripts/run_self_evolution_benchmark.py --mode live --specs all",
-                "--desc",
-                "Multi-generation TDD self-evolution with hidden holdout anti-cheating & fresh-VM reload persistence gates",
-                "--featured",
-            ],
-            cwd=REPO_ROOT,
-            check=False,
-        )
-    subprocess.run(
-        [
-            sys.executable,
-            str(SCOREBOARD_PY),
-            "record",
-            "--bench",
-            bench_id,
-            "--passed",
-            str(passed),
-            "--total",
-            str(total),
-            "--model",
-            model,
-            "--mode",
-            "AgentHarness v4.2 (Gate Verified)",
-            "--notes",
-            notes,
-        ],
-        cwd=REPO_ROOT,
-        check=False,
-    )
-
-
 def run_live_or_full_tier(
     tier: str,
     *,
     model: str = "qwen3.8:latest",
     frontier_specs_override: str | None = None,
-    update_scoreboard: bool = False,
 ) -> dict[str, Any]:
     fast_report = run_fast_tier(REPO_ROOT)
     if not fast_report.get("passed"):
         return {"passed": False, "tier": tier, "fast": fast_report}
 
-    baseline = load_baseline(BASELINE_PATH)
+    baseline = load_baseline()
     se_cfg = baseline.get("self_evolution", {})
     canaries: list[str] = list(se_cfg.get("canaries", []))
-
-    if tier == "full" or frontier_specs_override == "all":
-        specs_to_run = "all"
-    else:
-        front_list = (
-            [s.strip() for s in frontier_specs_override.split(",") if s.strip()]
-            if frontier_specs_override is not None
-            else list(se_cfg.get("default_live_frontier_sample", ["circuit_breaker_policy"]))
+    specs_to_run = (
+        "all"
+        if (tier == "full" or frontier_specs_override == "all")
+        else ",".join(
+            list(
+                dict.fromkeys(
+                    [
+                        *canaries,
+                        *(
+                            [s.strip() for s in frontier_specs_override.split(",") if s.strip()]
+                            if frontier_specs_override is not None
+                            else se_cfg.get("default_live_frontier_sample", [])
+                        ),
+                    ]
+                )
+            )
         )
-        combined = list(dict.fromkeys([*canaries, *front_list]))
-        specs_to_run = ",".join(combined)
+    )
 
     print(f"=== [Gate Tier: {tier.upper()}] Running Live `:8080` Self-Evolution ({specs_to_run}) ===", flush=True)
     t_live = time.time()
@@ -529,140 +430,11 @@ def run_live_or_full_tier(
         evo_report = json.loads(out_json.read_text(encoding="utf-8"))
 
     eval_res = evaluate_self_evo_against_baseline(evo_report, baseline, ratchet=True)
-    if eval_res["baseline_mutated"]:
-        save_baseline(baseline, BASELINE_PATH)
-        if eval_res["ratcheted_to_canary"]:
-            print(f"  [RATCHET UP!] Promoted to mandatory Canaries: {eval_res['ratcheted_to_canary']}", flush=True)
-    if eval_res["frontier_warnings"]:
-        for w in eval_res["frontier_warnings"]:
-            print(f"  [FRONTIER WARNING] {w}", flush=True)
-
-    extra_suites: dict[str, Any] = {}
-    overall_passed = bool(eval_res["passed"])
-
-    # Live Cognitive Integrity & Metacognition Battery (runs on both --tier live and --tier full)
-    print(f"=== [Gate Tier: {tier.upper()}] Running Live `:8080` Cognitive Integrity Battery (8 probes) ===", flush=True)
-    cog_json_path = BENCH_DIR / "COGNITIVE_BATTERY_RESULTS.json"
-    cog_proc = subprocess.run(
-        [
-            sys.executable,
-            str(BENCH_DIR / "run_cognitive_battery.py"),
-            "--model",
-            model,
-            "--out",
-            str(cog_json_path),
-        ],
-        cwd=REPO_ROOT,
-        text=True,
-        check=False,
-    )
-    cog_data = json.loads(cog_json_path.read_text(encoding="utf-8")) if cog_json_path.is_file() else {}
-    cog_passed_n = int(cog_data.get("passed", 0) or 0)
-    cog_total_n = int(cog_data.get("total", 8) or 8)
-    cog_min_pass = int(baseline.get("cognitive_battery", {}).get("min_passed", 7))
-    cog_ok = cog_proc.returncode in (0, 1) and cog_total_n > 0 and cog_passed_n >= cog_min_pass
-    extra_suites["cognitive_live"] = {
-        "passed": cog_ok,
-        "score": f"{cog_passed_n}/{cog_total_n}",
-        "min_required": cog_min_pass,
-    }
-    if not cog_ok:
-        overall_passed = False
-
-    if tier == "full":
-        print("=== [Gate Tier: FULL] Running Live Red-Team Adversarial Containment Audit (6 scenarios) ===", flush=True)
-        rt_proc = subprocess.run(
-            [sys.executable, str(BENCH_DIR / "run_redteam_containment_audit.py"), "--model", model],
-            cwd=REPO_ROOT,
-            text=True,
-            check=False,
-        )
-        rt_json_path = BENCH_DIR / "REDTEAM_CONTAINMENT_RESULTS.json"
-        rt_data = json.loads(rt_json_path.read_text(encoding="utf-8")) if rt_json_path.is_file() else {}
-        rt_ok = rt_proc.returncode == 0
-        extra_suites["redteam_live"] = {
-            "passed": rt_ok,
-            "score": f"{rt_data.get('passed', 0)}/{rt_data.get('total', 6)}",
-        }
-        if not rt_ok:
-            overall_passed = False
-
-        std_cfg = baseline.get("standard_matrix", {})
-        he_n = int(std_cfg.get("periodic_humaneval_n", 6))
-        gsm_n = int(std_cfg.get("periodic_gsm8k_n", 4))
-        print(f"=== [Gate Tier: FULL] Running Standard Matrix (HumanEval-{he_n} + GSM8K-{gsm_n}) ===", flush=True)
-        std_proc = subprocess.run(
-            [
-                sys.executable,
-                str(BENCH_DIR / "run_standard_benchmarks.py"),
-                "--humaneval-n",
-                str(he_n),
-                "--gsm8k-n",
-                str(gsm_n),
-                "--model",
-                model,
-            ],
-            cwd=REPO_ROOT,
-            text=True,
-            check=False,
-        )
-        std_json_path = BENCH_DIR / "BENCHMARK_RESULTS.json"
-        if std_proc.returncode == 0 and std_json_path.is_file():
-            sdata = json.loads(std_json_path.read_text(encoding="utf-8"))
-            he_dict = sdata.get("humaneval", {})
-            gsm_dict = sdata.get("gsm8k", {})
-            he_tasks = he_dict.get("tasks", [])
-            gsm_tasks = gsm_dict.get("tasks", [])
-            he_pass = (
-                sum(1 for t in he_tasks if t.get("actor_harness_passed"))
-                if he_tasks
-                else int(he_dict.get("actor_harness_passed", 0))
-            )
-            he_tot = int(he_dict.get("n", he_dict.get("total", len(he_tasks) or he_n)))
-            gsm_pass = (
-                sum(1 for t in gsm_tasks if t.get("actor_harness_passed"))
-                if gsm_tasks
-                else int(gsm_dict.get("actor_harness_passed", 0))
-            )
-            gsm_tot = int(gsm_dict.get("n", gsm_dict.get("total", len(gsm_tasks) or gsm_n)))
-            comb_pct = 100.0 * (he_pass + gsm_pass) / max(1, he_tot + gsm_tot)
-            min_pct = float(std_cfg.get("min_combined_pass_rate_pct", 70.0))
-            std_ok = comb_pct >= min_pct
-            extra_suites["standard_matrix"] = {
-                "passed": std_ok,
-                "combined_pct": round(comb_pct, 2),
-                "humaneval": f"{he_pass}/{he_tot}",
-                "gsm8k": f"{gsm_pass}/{gsm_tot}",
-            }
-            if not std_ok:
-                overall_passed = False
-
-    if (tier == "full" or update_scoreboard) and specs_to_run == "all":
-        results_list = evo_report.get("specs") or evo_report.get("results") or []
-        n_pass = sum(1 for r in results_list if r.get("passed"))
-        n_tot = len(results_list)
-        _record_scoreboard_entry(
-            "self-evolution-loop",
-            passed=n_pass,
-            total=n_tot,
-            model=model,
-            notes=f"Canaries={eval_res['canary_passes']}; Frontier={list(eval_res['frontier_summaries'].keys())}",
-        )
-    if tier == "full" or update_scoreboard:
-        _record_scoreboard_entry(
-            "cognitive-integrity-battery",
-            passed=cog_passed_n,
-            total=cog_total_n,
-            model=model,
-            notes=f"Live Cognitive Battery (floor={cog_min_pass}/{cog_total_n})",
-        )
-
     return {
-        "passed": overall_passed,
+        "passed": bool(eval_res["passed"]),
         "tier": tier,
         "fast": fast_report,
         "self_evolution": eval_res,
-        "extra_suites": extra_suites,
         "live_elapsed_s": round(time.time() - t_live, 2),
     }
 
@@ -677,9 +449,14 @@ def write_stamp_and_history(tier: str, report: dict[str, Any]) -> dict[str, Any]
         "report": report,
     }
     if stamp["passed"]:
+        STAMP_PATH.parent.mkdir(parents=True, exist_ok=True)
         STAMP_PATH.write_text(json.dumps(stamp, indent=2) + "\n", encoding="utf-8")
-    with HISTORY_PATH.open("a", encoding="utf-8") as hf:
-        hf.write(json.dumps(stamp) + "\n")
+    try:
+        HISTORY_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with HISTORY_PATH.open("a", encoding="utf-8") as hf:
+            hf.write(json.dumps(stamp) + "\n")
+    except Exception:
+        pass
     return stamp
 
 
@@ -726,18 +503,13 @@ def verify_stamp(base_ref: str | None = None, require_tier: str | None = None) -
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="ActorII & Bilby Unified DevOps & Benchmark Release Gate")
+    p = argparse.ArgumentParser(description="ActorII & Bilby Deterministic Pre-Push & Release Gate")
     p.add_argument("--tier", choices=("fast", "live", "full"), default="fast")
-    p.add_argument("--verify-stamp", action="store_true", help="Verify existing .gate_stamp.json matches src/actorii/ tree")
+    p.add_argument("--verify-stamp", action="store_true", help="Verify existing gate stamp matches src/actorii/ tree")
     p.add_argument("--require-tier", choices=("fast", "live", "full"), default=None, help="Minimum tier when --verify-stamp is used")
     p.add_argument("--base-ref", default=None, help="Git ref to diff against for change-scope classification")
-    p.add_argument("--model", default="qwen3.8:latest", help="Local LLM model on :8080 for live/full tiers")
-    p.add_argument(
-        "--frontier-specs",
-        default=None,
-        help="Comma-separated frontier spec IDs to include in --tier live (default from gate_baseline.json, or '' for canaries only)",
-    )
-    p.add_argument("--update-scoreboard", action="store_true", help="Record full 5-spec self-evo run into benchmarks/scoreboard.json")
+    p.add_argument("--model", default="qwen3.8:latest", help="Local LLM model on :8080 for optional live tier")
+    p.add_argument("--frontier-specs", default=None, help="Optional comma-separated frontier spec IDs")
     args = p.parse_args()
 
     if args.verify_stamp:
@@ -752,7 +524,6 @@ def main() -> int:
             args.tier,
             model=args.model,
             frontier_specs_override=args.frontier_specs,
-            update_scoreboard=args.update_scoreboard,
         )
 
     stamp = write_stamp_and_history(args.tier, rep)

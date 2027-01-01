@@ -992,36 +992,9 @@ class ActorTUISession:
                 self._emit(
                     self._c(
                         GRAY,
-                        "Run `/bench setup <task_id>`, `/bench run <task_id>`, `/bench run all`, `/bench humaneval [n]`, or `/bench gsm8k [n]`.",
+                        "Run `/bench setup <task_id>`, `/bench run <task_id>`, `/bench run all`, or `/bench report`.",
                     )
                 )
-                return True
-            if action in ("humaneval", "gsm8k"):
-                limit = int(sub[1]) if (len(sub) >= 2 and sub[1].isdigit()) else (5 if action == "humaneval" else 5)
-                bench_dir = Path(__file__).resolve().parents[2] / "benchmarks"
-                if str(bench_dir) not in sys.path:
-                    sys.path.insert(0, str(bench_dir))
-                from run_standard_benchmarks import run_benchmark_suite
-
-                he_lim = limit if action == "humaneval" else 0
-                gsm_lim = limit if action == "gsm8k" else 0
-                self._emit(self._c(MAGENTA + BOLD, f"\n▶ Running Official OpenAI {action.upper()} (N={limit})..."))
-                summary = run_benchmark_suite(humaneval_limit=he_lim, gsm8k_limit=gsm_lim, model=self.harness.model)
-                if action == "humaneval":
-                    he = summary["humaneval"]
-                    self._emit(
-                        f"{self._c(GREEN + BOLD, '✔ HumanEval Summary:')} "
-                        f"1-Shot Actor={he['single_shot_actor_pass1']} │ "
-                        f"ActorHarness={he['actor_harness_pass']} (+{he['self_corrected_count']} self-corrected) │ "
-                        f"Python Pass@1={he['python_reference_pass1']}\n"
-                    )
-                else:
-                    gsm = summary["gsm8k"]
-                    self._emit(
-                        f"{self._c(GREEN + BOLD, '✔ GSM8K Summary:')} "
-                        f"1-Shot Actor={gsm['single_shot_actor_pass1']} │ "
-                        f"ActorHarness={gsm['actor_harness_pass']}\n"
-                    )
                 return True
             if action == "setup" and len(sub) >= 2:
                 tid = sub[1].lstrip("#")

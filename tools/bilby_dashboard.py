@@ -37,7 +37,7 @@ ACTORII_DIR = Path.home() / ".actorii"
 TRACE_LOG_PATH = ACTORII_DIR / "logs" / "agent_trace.jsonl"
 GATEWAY_STATE_PATH = ACTORII_DIR / "telegram_gateway_state.json"
 ENGINE_MODE_PATH = ACTORII_DIR / "engine_mode.json"
-PROGRAM_DIR = ACTORII_ROOT / "program"
+PROGRAM_DIR = ACTORII_DIR / "eval_archives" / "program_sweeps"
 PROGRAM_STATE_PATH = PROGRAM_DIR / "program_state.json"
 KNOB_LEDGER_PATH = PROGRAM_DIR / "KNOB_LEDGER.jsonl"
 KNOB_CENSUS_PATH = PROGRAM_DIR / "knob_census.json"
@@ -1534,7 +1534,7 @@ connectSSE();
 """
 
 
-BENCH_DIR = Path(__file__).resolve().parents[1] / "benchmarks"
+BENCH_DIR = ACTORII_DIR / "eval_archives" / "legacy_benchmarks"
 
 
 def get_arena_status() -> Dict[str, Any]:
