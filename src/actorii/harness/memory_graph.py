@@ -583,6 +583,7 @@ class ActorMemoryGraph:
         auto_crystallize: bool = True,
         namespace: Optional[str] = None,
         memory_pack_path: Optional[str] = None,
+        read_overlay_namespace: Optional[str] = None,
     ) -> None:
         from actorii.harness.portable_memory import load_portable_memory_pack
 
@@ -592,6 +593,13 @@ class ActorMemoryGraph:
         self.auto_crystallize = bool(auto_crystallize)
         default_ns = os.environ.get("ACTORII_MEMORY_NAMESPACE", "default").strip() or "default"
         self.namespace = str(namespace or default_ns)
+        overlay_env = os.environ.get("ACTORII_MEMORY_READ_OVERLAY", "").strip()
+        raw_overlay = read_overlay_namespace if read_overlay_namespace is not None else (overlay_env or None)
+        self.read_overlay_namespace: Optional[str] = (
+            str(raw_overlay).strip()
+            if raw_overlay and str(raw_overlay).strip() != self.namespace
+            else None
+        )
         self._portable_pack = load_portable_memory_pack(memory_pack_path)
         self._write_epoch: int = 0
         self._engram_epoch: int = 0
@@ -626,14 +634,20 @@ class ActorMemoryGraph:
         """Return the active Neo4j memory namespace."""
         return self.namespace
 
+    def _read_namespaces(self) -> List[str]:
+        """Return ordered list of namespaces eligible for read queries (write `self.namespace` first, then optional `read_overlay_namespace`)."""
+        if self.read_overlay_namespace and self.read_overlay_namespace != self.namespace:
+            return [self.namespace, self.read_overlay_namespace]
+        return [self.namespace]
+
     def _is_live_lockdown_protected_namespace(self, target_ns: Optional[str] = None) -> bool:
-        """Return True when live host lockdown is active and the namespace is not an isolated test/bench sandbox."""
+        """Return True when live host lockdown is active and the namespace is not an isolated test/bench/smoke sandbox."""
         if os.environ.get("ACTORII_HOST_LOCKDOWN", "0") != "1":
             return False
         if os.environ.get("ACTORII_ALLOW_MEMORY_WIPE", "0") == "1":
             return False
         ns_check = (target_ns if target_ns is not None else self.namespace).strip().lower()
-        isolated_prefixes = ("pytest", "test_", "bench_", "selfevo_", "longmem_", "locomo_", "tmp_", "sandbox_")
+        isolated_prefixes = ("pytest", "test_", "bench_", "selfevo_", "longmem_", "locomo_", "tmp_", "sandbox_", "smoke_")
         if any(ns_check.startswith(p) for p in isolated_prefixes):
             return False
         return True
@@ -874,6 +888,7 @@ class ActorMemoryGraph:
         stored_sha256: Optional[str] = None,
         *,
         require_sha256: bool = False,
+        source_namespace: Optional[str] = None,
     ) -> None:
         """Verify `:ActorEngram` integrity digest/HMAC and block protected pool singleton hijacking inside Engram code."""
         import hmac as _hmac
@@ -919,11 +934,12 @@ class ActorMemoryGraph:
                 f"ProtectedSingletonError: Cannot persist or hydrate reserved system singleton name '{norm_name}' as an `:ActorEngram`"
             )
 
+        eff_ns = str(source_namespace or self.namespace)
         hmac_required = bool((os.environ.get("ACTORII_ENGRAM_HMAC_KEY") or "").strip())
-        must_verify = bool(stored_sha256) or require_sha256 or hmac_required or self._is_live_lockdown_protected_namespace()
+        must_verify = bool(stored_sha256) or require_sha256 or hmac_required or self._is_live_lockdown_protected_namespace(eff_ns)
         if must_verify:
             stored_norm = str(stored_sha256 or "").strip()
-            expected = _compute_engram_source_sha256(norm_name, self.namespace, actor_src)
+            expected = _compute_engram_source_sha256(norm_name, eff_ns, actor_src)
             if not stored_norm or not _hmac.compare_digest(stored_norm, expected):
                 raise PermissionError(
                     f"BLOCKED [ENGRAM_INTEGRITY_ERROR]: `:ActorEngram` '{norm_name}' failed integrity verification "
@@ -938,6 +954,7 @@ class ActorMemoryGraph:
         stored_sha256: Optional[str] = None,
         *,
         require_sha256: bool = False,
+        source_namespace: Optional[str] = None,
     ) -> Any:
         """Compile `actor_src` into `self.vm` with integrity checks, zero Tier-2 bridge execution, locked system singletons, warm-image reconciliation, and `initializeClass` hook."""
         norm_name = _norm_sym(engram_name)
@@ -946,6 +963,7 @@ class ActorMemoryGraph:
             actor_src,
             stored_sha256=stored_sha256,
             require_sha256=require_sha256,
+            source_namespace=source_namespace,
         )
 
         actor_pool = self.vm.global_vars.get("Actor", {})
@@ -1094,26 +1112,31 @@ class ActorMemoryGraph:
             if not entry:
                 raise KeyError(f"No `:ActorEngram` named '{norm_name}' found in portable memory pack.")
             return self._hydrate_engram_source_safely(norm_name, str(entry.get("actor_source") or ""))
+        read_ns = self._read_namespaces()
         _, rows = self._run_cypher(
             """
-            MATCH (e:ActorEngram {name: $name, namespace: $ns})
-            RETURN e.name AS name, e.actor_source AS actor_source, e.source_sha256 AS source_sha256,
-                   [(e)-[:SUBCLASS_OF|DEPENDS_ON*1..5]->(dep:ActorEngram {namespace: $ns}) |
+            MATCH (e:ActorEngram {name: $name})
+            WHERE e.namespace IN $read_ns
+            RETURN e.name AS name, e.namespace AS source_namespace,
+                   e.actor_source AS actor_source, e.source_sha256 AS source_sha256,
+                   [(e)-[:SUBCLASS_OF|DEPENDS_ON*1..5]->(dep:ActorEngram) WHERE dep.namespace IN $read_ns |
                        {
                            name: dep.name,
+                           source_namespace: dep.namespace,
                            actor_source: dep.actor_source,
                            source_sha256: dep.source_sha256,
                            superclass: coalesce(dep.superclass, 'Object'),
-                           dep_names: [(dep)-[:SUBCLASS_OF|DEPENDS_ON]->(d2:ActorEngram {namespace: $ns}) | d2.name]
+                           dep_names: [(dep)-[:SUBCLASS_OF|DEPENDS_ON]->(d2:ActorEngram) WHERE d2.namespace IN $read_ns | d2.name]
                        }
                    ] AS deps
+            ORDER BY CASE WHEN e.namespace = $primary_ns THEN 0 ELSE 1 END
             LIMIT 1
             """,
-            {"name": norm_name, "ns": self.namespace},
+            {"name": norm_name, "read_ns": read_ns, "primary_ns": self.namespace},
             read_only=True,
         )
         if not rows:
-            raise KeyError(f"No `:ActorEngram` named '{norm_name}' found in Neo4j (namespace={self.namespace!r}).")
+            raise KeyError(f"No `:ActorEngram` named '{norm_name}' found in Neo4j (namespaces={read_ns!r}).")
 
         row = rows[0]
         # Hydrate prerequisite superclasses and dependencies first in true topological order
@@ -1121,11 +1144,22 @@ class ActorMemoryGraph:
             dep_name = dep.get("name")
             dep_src = dep.get("actor_source")
             dep_sha = dep.get("source_sha256")
+            dep_ns = dep.get("source_namespace") or row.get("source_namespace") or self.namespace
             if dep_name and dep_src:
-                self._hydrate_engram_source_safely(str(dep_name), str(dep_src), stored_sha256=dep_sha)
+                self._hydrate_engram_source_safely(
+                    str(dep_name),
+                    str(dep_src),
+                    stored_sha256=dep_sha,
+                    source_namespace=str(dep_ns),
+                )
 
         actor_src = str(row.get("actor_source") or "")
-        return self._hydrate_engram_source_safely(norm_name, actor_src, stored_sha256=row.get("source_sha256"))
+        return self._hydrate_engram_source_safely(
+            norm_name,
+            actor_src,
+            stored_sha256=row.get("source_sha256"),
+            source_namespace=str(row.get("source_namespace") or self.namespace),
+        )
 
     @actor_query
     def listEngrams(self) -> str:
@@ -1144,21 +1178,31 @@ class ActorMemoryGraph:
                 )
             return "\n".join(lines)
         try:
-            _, rows = self._run_cypher(
+            read_ns = self._read_namespaces()
+            _, raw_rows = self._run_cypher(
                 """
-                MATCH (e:ActorEngram {namespace: $ns})
-                RETURN e.name AS name, e.description AS description,
+                MATCH (e:ActorEngram)
+                WHERE e.namespace IN $read_ns
+                RETURN e.name AS name, e.namespace AS source_namespace, e.description AS description,
                        coalesce(e.superclass, 'Object') AS superclass,
                        coalesce(e.ivars, []) AS ivars,
                        e.signatures AS signatures, coalesce(e.version, 1) AS version,
-                       [(e)-[:OPERATES_ON]->(d:ActorGraphDomain {namespace: $ns}) | d.label] AS labels,
-                       [(e)-[:DEPENDS_ON]->(dep:ActorEngram {namespace: $ns}) | dep.name] AS deps,
+                       [(e)-[:OPERATES_ON]->(d:ActorGraphDomain) WHERE d.namespace IN $read_ns | d.label] AS labels,
+                       [(e)-[:DEPENDS_ON]->(dep:ActorEngram) WHERE dep.namespace IN $read_ns | dep.name] AS deps,
                        size([(e)-[:HAS_PREVIOUS_VERSION]->(v:ActorEngramVersion) | v]) AS prev_versions
-                ORDER BY e.name
+                ORDER BY CASE WHEN e.namespace = $primary_ns THEN 0 ELSE 1 END, e.name
                 """,
-                {"ns": self.namespace},
+                {"read_ns": read_ns, "primary_ns": self.namespace},
                 read_only=True,
             )
+            seen_names: Set[str] = set()
+            rows: List[Dict[str, Any]] = []
+            for r in raw_rows:
+                nm = str(r.get("name") or "")
+                if nm and nm not in seen_names:
+                    seen_names.add(nm)
+                    rows.append(r)
+            rows.sort(key=lambda r: str(r.get("name") or ""))
             if not rows:
                 return "No `:ActorEngram` skills saved in Neo4j."
             lines = ["[Neo4j Saved `:ActorEngram` Memory-Skills]:"]
@@ -1866,14 +1910,16 @@ class ActorMemoryGraph:
             return ""
         try:
             now_mono = time.monotonic()
-            cached_ep = self._episode_rows_cache.get(self.namespace)
+            read_ns = self._read_namespaces()
+            ep_cache_key = "|".join(read_ns)
+            cached_ep = self._episode_rows_cache.get(ep_cache_key)
             if cached_ep is not None and (now_mono - cached_ep[0]) <= 90.0:
                 rows = cached_ep[1]
             else:
                 _, rows = self._run_cypher(
                     """
-                    MATCH (ep:ActorEpisode {namespace: $ns})
-                    WHERE coalesce(ep.archived, false) = false
+                    MATCH (ep:ActorEpisode)
+                    WHERE ep.namespace IN $read_ns AND coalesce(ep.archived, false) = false
                     RETURN coalesce(ep.episode_hash, '') AS episode_hash,
                            ep.session_id AS session_id,
                            coalesce(ep.session_date, '') AS session_date,
@@ -1884,10 +1930,10 @@ class ActorMemoryGraph:
                            coalesce(ep.salience, 0.5) AS salience
                     ORDER BY created_at ASC
                     """,
-                    {"ns": self.namespace},
+                    {"read_ns": read_ns},
                     read_only=True,
                 )
-                self._episode_rows_cache[self.namespace] = (now_mono, list(rows))
+                self._episode_rows_cache[ep_cache_key] = (now_mono, list(rows))
             if not rows:
                 return ""
             raw_q = q_str.rsplit(":", 1)[-1].strip() if ":" in q_str and len(q_str.rsplit(":", 1)[-1].strip()) >= 8 else q_str
@@ -2102,17 +2148,18 @@ class ActorMemoryGraph:
             return ""
         try:
             now_mono = time.monotonic()
-            eng_key = (self.namespace, self._engram_epoch)
+            read_ns = self._read_namespaces()
+            eng_key = ("|".join(read_ns), self._engram_epoch)
             cached_eng = self._engram_rows_cache.get(eng_key)
             if cached_eng is not None and (now_mono - cached_eng[0]) <= 90.0:
                 rows = cached_eng[1]
             else:
-                # Stage 1: Fetch lightweight metadata for up to 200 Engrams (NO actor_source / transitive deps yet)
-                _, rows = self._run_cypher(
+                # Stage 1: Fetch lightweight metadata for up to 200 Engrams (preferring primary namespace over overlay)
+                _, raw_rows = self._run_cypher(
                     """
-                    MATCH (e:ActorEngram {namespace: $ns})
-                    WHERE e.name <> 'AgentHarness'
-                    RETURN e.name AS name, e.description AS description,
+                    MATCH (e:ActorEngram)
+                    WHERE e.namespace IN $read_ns AND e.name <> 'AgentHarness'
+                    RETURN e.name AS name, e.namespace AS source_namespace, e.description AS description,
                            coalesce(e.superclass, 'Object') AS superclass,
                            coalesce(e.ivars, []) AS ivars,
                            e.signatures AS signatures,
@@ -2120,13 +2167,21 @@ class ActorMemoryGraph:
                            coalesce(e.call_count, 0) AS call_count,
                            coalesce(e.success_count, 0) AS success_count,
                            coalesce(e.updated_at, 0) AS updated_at,
-                           [(e)-[:OPERATES_ON]->(d:ActorGraphDomain {namespace: $ns}) | d.label] AS domain_labels
-                    ORDER BY updated_at DESC
-                    LIMIT 200
+                           [(e)-[:OPERATES_ON]->(d:ActorGraphDomain) WHERE d.namespace IN $read_ns | d.label] AS domain_labels
+                    ORDER BY CASE WHEN e.namespace = $primary_ns THEN 0 ELSE 1 END, updated_at DESC
+                    LIMIT 250
                     """,
-                    {"ns": self.namespace},
+                    {"read_ns": read_ns, "primary_ns": self.namespace},
                     read_only=True,
                 )
+                seen_eng: Set[str] = set()
+                rows = []
+                for r in raw_rows:
+                    nm = str(r.get("name") or "")
+                    if nm and nm not in seen_eng:
+                        seen_eng.add(nm)
+                        rows.append(r)
+                rows = rows[:200]
                 self._engram_rows_cache[eng_key] = (now_mono, list(rows))
             if not rows:
                 return ""
@@ -2187,26 +2242,31 @@ class ActorMemoryGraph:
                 _, src_rows = self._run_cypher(
                     """
                     UNWIND $names AS nm
-                    MATCH (e:ActorEngram {name: nm, namespace: $ns})
+                    MATCH (e:ActorEngram {name: nm})
+                    WHERE e.namespace IN $read_ns
                     RETURN e.name AS name,
+                           e.namespace AS source_namespace,
                            e.actor_source AS actor_source,
                            e.source_sha256 AS source_sha256,
-                           [(e)-[:SUBCLASS_OF|DEPENDS_ON*1..5]->(dep:ActorEngram {namespace: $ns}) |
+                           [(e)-[:SUBCLASS_OF|DEPENDS_ON*1..5]->(dep:ActorEngram) WHERE dep.namespace IN $read_ns |
                                {
                                    name: dep.name,
+                                   source_namespace: dep.namespace,
                                    actor_source: dep.actor_source,
                                    source_sha256: dep.source_sha256,
                                    superclass: coalesce(dep.superclass, 'Object'),
-                                   dep_names: [(dep)-[:SUBCLASS_OF|DEPENDS_ON]->(d2:ActorEngram {namespace: $ns}) | d2.name]
+                                   dep_names: [(dep)-[:SUBCLASS_OF|DEPENDS_ON]->(d2:ActorEngram) WHERE d2.namespace IN $read_ns | d2.name]
                                }
                            ] AS deps
+                    ORDER BY CASE WHEN e.namespace = $primary_ns THEN 0 ELSE 1 END
                     """,
-                    {"names": selected_names, "ns": self.namespace},
+                    {"names": selected_names, "read_ns": read_ns, "primary_ns": self.namespace},
                     read_only=True,
                 )
                 for sr in src_rows:
-                    if sr.get("name"):
-                        payload_by_name[str(sr["name"])] = sr
+                    nm_s = str(sr.get("name") or "")
+                    if nm_s and nm_s not in payload_by_name:
+                        payload_by_name[nm_s] = sr
 
             lines = [
                 "[NEO4J ACTIVE ENGRAMS & OOP CLASS HIERARCHY (HYDRATED INTO LIVE VM POOL)]:",
@@ -2225,12 +2285,14 @@ class ActorMemoryGraph:
                 for dep in deps_sorted:
                     dep_name = dep.get("name")
                     dep_src = dep.get("actor_source")
+                    dep_ns = dep.get("source_namespace") or src_payload.get("source_namespace") or self.namespace
                     if dep_name and dep_src:
                         try:
                             self._hydrate_engram_source_safely(
                                 str(dep_name),
                                 str(dep_src),
                                 stored_sha256=dep.get("source_sha256"),
+                                source_namespace=str(dep_ns),
                             )
                         except Exception:
                             pass
@@ -2240,12 +2302,14 @@ class ActorMemoryGraph:
                 iv_tag = f" ivars:#({' '.join(ivs)})" if ivs else ""
                 src = str(src_payload.get("actor_source") or r.get("actor_source") or "")
                 sha = src_payload.get("source_sha256") or r.get("source_sha256")
+                src_ns = str(src_payload.get("source_namespace") or r.get("source_namespace") or self.namespace)
                 if src:
                     try:
                         self._hydrate_engram_source_safely(
                             ename,
                             src,
                             stored_sha256=sha,
+                            source_namespace=src_ns,
                         )
                     except Exception:
                         continue

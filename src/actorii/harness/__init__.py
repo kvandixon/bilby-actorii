@@ -4300,6 +4300,7 @@ def bootstrap_agent_harness(
     enable_memory_graph: bool = True,
     enable_engrams: bool = True,
     memory_namespace: Optional[str] = None,
+    read_overlay_namespace: Optional[str] = None,
 ) -> Tuple[ActorVM, Agent, VMSandboxBridge]:
     """Load `agent_harness.act` into `vm` and instantiate `Actor[#Harness]` / `Actor[#Bilby]` and `Actor[#Sandbox]`."""
     model = model or os.environ.get("ACTORII_LLM_MODEL", "qwen3.8:latest").strip() or "qwen3.8:latest"
@@ -4333,6 +4334,7 @@ def bootstrap_agent_harness(
             active_vm,
             enable_engrams=enable_engrams,
             namespace=memory_namespace,
+            read_overlay_namespace=read_overlay_namespace,
         )
         active_vm.expose_object(memory_py, global_key="#Memory")
 
